@@ -362,18 +362,110 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     } catch (e) { safeError(res, e); }
   });
 
+  // ===== Doctors cache & query for TMA & Aziza AI =====
+  const doctorsCache = new Map();
+  const DOCTORS_CACHE_TTL = 8 * 60 * 1000; // 8 daqiqalik in-memory cache
+
+  function formatDoctorSpecialty(raw) {
+    if (!raw) return '';
+    const s = raw.toLowerCase().trim();
+    if (s.includes('uzi')) return 'UZI mutaxassisi';
+    if (s.includes('ginekolog')) return 'Akusher-ginekolog';
+    if (s.includes('reproduktolog')) return 'Reproduktolog-ginekolog';
+    if (s.includes('urolog')) return 'Urolog-androlog';
+    if (s.includes('xirurg')) return 'Jarroh (Xirurg)';
+    if (s.includes('pediatr')) return 'Pediatr';
+    if (s.includes('terapevt')) return 'Terapevt';
+    if (s.includes('kardiolog')) return 'Kardiolog';
+    if (s.includes('laborant')) return 'Laborant';
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+  }
+
+  async function getActiveClinicDoctors(tenantId) {
+    const cached = doctorsCache.get(tenantId);
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) {
+      return cached.data;
+    }
+
+    try {
+      const rows = await q(
+        `SELECT d.id, d.first_name, d.last_name, d.specialty, d.specialization, d.status,
+                sm.photo_url, COALESCE(sm.is_active, true) as is_active
+         FROM doctors d
+         LEFT JOIN staff_members sm ON (sm.doctor_id = d.id)
+         WHERE d.tenant_id = $1 AND (d.status IS NULL OR d.status = 'Faol')
+         ORDER BY d.first_name, d.last_name`,
+        [tenantId]
+      );
+
+      const docMap = new Map();
+
+      for (const r of rows) {
+        const fullName = [r.first_name, r.last_name].filter(Boolean).join(' ').trim();
+        if (!fullName) continue;
+
+        let spec = r.specialization || r.specialty || '';
+        if (spec.toLowerCase().includes('musayeva') || spec.toLowerCase().includes('tursunpo') || spec.toLowerCase().includes('mengiqul') || spec.toLowerCase().includes('qurbonov')) {
+          spec = r.specialization || '';
+        }
+        const specLabel = formatDoctorSpecialty(spec);
+
+        let photo = r.photo_url;
+        if (!photo) {
+          const lower = fullName.toLowerCase();
+          if (lower.includes('barno') && lower.includes('musay')) {
+            photo = '/uploads/doctors/barno-musayeva.jpg';
+          } else if (lower.includes('xoltoji') && lower.includes('qurbon')) {
+            photo = '/uploads/doctors/xoltoji-qurbonov.jpg';
+          }
+        }
+
+        if (!docMap.has(fullName)) {
+          docMap.set(fullName, {
+            id: r.id,
+            first_name: r.first_name,
+            last_name: r.last_name,
+            full_name: fullName,
+            specialties: new Set(specLabel ? [specLabel] : []),
+            specialty: specLabel || 'Shifokor',
+            specialization: r.specialization || '',
+            photo_url: photo || null,
+            is_active: r.is_active !== false
+          });
+        } else {
+          const existing = docMap.get(fullName);
+          if (specLabel) existing.specialties.add(specLabel);
+          if (!existing.photo_url && photo) existing.photo_url = photo;
+        }
+      }
+
+      const result = Array.from(docMap.values()).map(d => ({
+        id: d.id,
+        first_name: d.first_name,
+        last_name: d.last_name,
+        full_name: d.full_name,
+        specialty: Array.from(d.specialties).join(', ') || d.specialty,
+        specialization: d.specialization,
+        photo_url: d.photo_url,
+        is_active: d.is_active
+      }));
+
+      doctorsCache.set(tenantId, { data: result, expiresAt: now + DOCTORS_CACHE_TTL });
+      return result;
+    } catch (err) {
+      console.error('[TMA] getActiveClinicDoctors error:', err.message);
+      return [];
+    }
+  }
+
   // ===== Doctors list for TMA =====
   // Tenant bo'yicha filtrlanadi — aks holda boshqa klinikalarning
   // shifokorlari ham aralashib chiqadi (bir bazada bir nechta klinika bor).
   router.get('/doctors', async (req, res) => {
     try {
       const tenantId = getTenantId(req);
-      const docs = await q(
-        // status NULL bo'lgan shifokorlar ham faol hisoblanadi - booking.js
-        // bilan bir xil shart, aks holda ular faqat Mini App'da yo'qolib qoladi
-        "SELECT id, first_name, last_name, specialty, specialization FROM doctors WHERE tenant_id = $1 AND (status IS NULL OR status = 'Faol') ORDER BY first_name",
-        [tenantId]
-      );
+      const docs = await getActiveClinicDoctors(tenantId);
       res.json({ success: true, doctors: docs });
     } catch (e) { safeError(res, e); }
   });
@@ -594,6 +686,9 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         return res.status(400).json({ success: false, error: "Xabar matni talab qilinadi" });
       }
 
+      const tenantId = getTenantId(req);
+      const clinicDoctors = await getActiveClinicDoctors(tenantId);
+
       const telegramId = getTelegramId(req);
       let patient = null;
       if (telegramId && telegramId !== 'guest') {
@@ -610,7 +705,81 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         message,
         history: history || [],
         pregnancy_context: pregnancy_context || {},
-        patient_info: patientInfo
+        patient_info: patientInfo,
+        clinic_doctors: clinicDoctors
+      });
+      res.json({ success: true, ...result });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  router.post('/aziza/voice', async (req, res) => {
+    try {
+      const { message, text, audio_url, history, pregnancy_context } = req.body || {};
+      const userText = message || text;
+      if (!userText && !audio_url) {
+        return res.status(400).json({ success: false, error: "Ovozli xabar yoki matn talab qilinadi" });
+      }
+
+      const tenantId = getTenantId(req);
+      const clinicDoctors = await getActiveClinicDoctors(tenantId);
+
+      const telegramId = getTelegramId(req);
+      let patient = null;
+      if (telegramId && telegramId !== 'guest') {
+        try { patient = await getPatientByTelegram(telegramId); } catch (_) {}
+      }
+
+      const patientInfo = {
+        name: [patient?.first_name, patient?.last_name].filter(Boolean).join(' ') || req.telegramUser?.first_name || 'Bemor (Mehmon)',
+        username: req.telegramUser?.username ? `@${req.telegramUser.username}` : (req.telegramUser?.id ? `ID: ${req.telegramUser.id}` : ''),
+        phone: patient?.phone || ''
+      };
+
+      const result = await midwifeAgent.handler({
+        message: userText || `[Ovozli xabar: ${audio_url}]`,
+        history: history || [],
+        pregnancy_context: pregnancy_context || {},
+        patient_info: patientInfo,
+        clinic_doctors: clinicDoctors
+      });
+      res.json({ success: true, ...result });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  router.post('/aziza/analyze-document', async (req, res) => {
+    try {
+      const { document_type, text_content, image_url, history, pregnancy_context } = req.body || {};
+      if (!text_content && !image_url) {
+        return res.status(400).json({ success: false, error: "Hujjat matni yoki rasm havolasi talab qilinadi" });
+      }
+
+      const tenantId = getTenantId(req);
+      const clinicDoctors = await getActiveClinicDoctors(tenantId);
+
+      const telegramId = getTelegramId(req);
+      let patient = null;
+      if (telegramId && telegramId !== 'guest') {
+        try { patient = await getPatientByTelegram(telegramId); } catch (_) {}
+      }
+
+      const patientInfo = {
+        name: [patient?.first_name, patient?.last_name].filter(Boolean).join(' ') || req.telegramUser?.first_name || 'Bemor (Mehmon)',
+        username: req.telegramUser?.username ? `@${req.telegramUser.username}` : (req.telegramUser?.id ? `ID: ${req.telegramUser.id}` : ''),
+        phone: patient?.phone || ''
+      };
+
+      const docPrompt = `[Bemor yuborgan tibbiy hujjat: ${document_type || "UZI / Laboratoriya tahlili"}]\nMatni / Tavsifi: ${text_content || "Rasm ilova qilingan: " + image_url}\nIltimos, ushbu tahlilni homiladorlik nuqtai nazaridan tushuntirib bering va agar ko'rik zarur bo'lsa, mos mutaxassisni tavsiya qiling.`;
+
+      const result = await midwifeAgent.handler({
+        message: docPrompt,
+        history: history || [],
+        pregnancy_context: pregnancy_context || {},
+        patient_info: patientInfo,
+        clinic_doctors: clinicDoctors
       });
       res.json({ success: true, ...result });
     } catch (e) {

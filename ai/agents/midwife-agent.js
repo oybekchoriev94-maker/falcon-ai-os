@@ -17,13 +17,13 @@
 //     va Oqtosh Roddomiga tezkor qo'ng'iroq chaqiruvi + Navbatchi
 //     shifokor/resepshn Telegram guruhiga shoshilinch signal yuboriladi!
 //  3) SARIQ (YELLOW): Skrining muddati, test xiraligi, toksikoz,
-//     UZI tahlili -> Dr. Barno Musayeva qabuliga 1-click yozilish.
+//     UZI tahlili -> Mos klinika shifokori qabuliga 1-click yozilish.
 //  4) YASHIL (GREEN): Tabiiy parvarish, toza havoda sayr, to'g'ri uyqu
 //     (chap yonbosh), suv ichish tartibi -> Mehrli va iliq tushuntirish.
 // ============================================================
 
 import { z } from 'zod';
-import { llmJson, llmText } from '../core/tools.js';
+import { llmJson } from '../core/tools.js';
 
 // Homiladorlikdagi favqulodda xavf belgilari (Red Flags)
 const MATERNAL_RED_FLAGS = [
@@ -56,7 +56,7 @@ export const PREGNANCY_WEEKS_DATA = {
   7: { fruit: "Ko'kat no'xati", size: "10 mm", milestone: "Qo'l va oyoq kurtaklari o'smoqda." },
   8: { fruit: "Malina", size: "16 mm", milestone: "Barcha asosiy a'zolar poydevori qo'yildi. Suyaklar qattiqlasha boshlaydi." },
   10: { fruit: "Qulupnay", size: "3 sm", milestone: "Embrion davri tugab, homila (fetus) davri boshlandi." },
-  12: { fruit: "Laym", size: "5.5 sm", milestone: "MUHIM: 1-skrining UZI (yoqa bo'shlig'i) va laboratoriya tahlillari vaqti! Dr. Barno Musayeva ko'rigi tavsiya etiladi." },
+  12: { fruit: "Laym", size: "5.5 sm", milestone: "MUHIM: 1-skrining UZI (yoqa bo'shlig'i) va laboratoriya tahlillari vaqti! Skrining UZI mutaxassisi ko'rigi tavsiya etiladi." },
   14: { fruit: "Shaftoli", size: "8.5 sm", milestone: "2-trimestr boshlandi! Toksikoz chekinadi, ishtaha yaxshilanadi." },
   16: { fruit: "Avokado", size: "12 sm", milestone: "Bola ovozlarni eshitishni boshlaydi. Ba'zi onalar birinchi qimirlashni sezishadi." },
   18: { fruit: "Bolgar qalampiri", size: "14 sm", milestone: "Bola harakatlari faollashadi. 2-skriningga tayyorgarlik ko'ring." },
@@ -166,18 +166,43 @@ export async function sendClinicEmergencyAlert({ patientInfo, gestationalWeek, u
   }
 }
 
-const AZIZA_SYSTEM_PROMPT = `Siz "Aziza AI" — Oqtosh Klinikasi ("Gulnigor Shifomed" XK) shaxsiy virtual akusherkasisiz.
+/**
+ * Dinamik klinika shifokorlari ro'yxati asosida tizim promptini tuzish
+ */
+export function buildAzizaSystemPrompt(clinicDoctors = []) {
+  let doctorsListText = "";
+  if (Array.isArray(clinicDoctors) && clinicDoctors.length > 0) {
+    doctorsListText = clinicDoctors.map(doc => {
+      const name = doc.full_name || [doc.first_name, doc.last_name].filter(Boolean).join(' ') || 'Shifokor';
+      const spec = doc.specialty || doc.specialization || "Shifokor";
+      return `- ID: "${doc.id}", Ismi: "${name}", Mutaxassisligi: "${spec}"`;
+    }).join("\n");
+  } else {
+    doctorsListText = `- ID: "default-doc", Ismi: "Klinika Navbatchi Shifokori", Mutaxassisligi: "Akusher-ginekolog"`;
+  }
+
+  return `Siz "Aziza AI" — Oqtosh Klinikasi ("Gulnigor Shifomed" XK) shaxsiy virtual akusherkasisiz.
 Siz homilador onalar bilan samimiy, iliq, xotirjam va g'amxo'r tilda muloqot qilasiz.
 
 KLINIKA MA'LUMOTLARI:
 - Klinika: Oqtosh Klinikasi ("Gulnigor Shifomed" XK), Surxondaryo
-- Yetakchi Akusher-ginekolog: Dr. Barno Musayeva (Oliy toifali shifokor)
-- Yetakchi Shifokor / Jarroh: Dr. Xoltoji Qurbonov
-- Xizmatlar: Tug'ruqxona (Roddom 24/7), Doppler UZI, Laboratoriya, Pediatriya, Bolalar massaji
+- Xizmatlar: Tug'ruqxona (Roddom 24/7), Doppler UZI, Laboratoriya, Pediatriya, Reproduktologiya, Bolalar massaji
+
+KLINIKANING FAOL SHIFOKORLARI RO'YXATI:
+${doctorsListText}
+
+MUTAXASSISLIKKA QARAB AQLLI TAVSIYA QILISH QOIDALARI:
+- Bemorning shikoyati, homiladorlik haftasi yoki yuborgan analiz/UZI ma'lumotlaridan kelib chiqib, FAQAT yuqoridagi ro'yxatdagi eng mos shifokor(lar)ni tavsiya qil:
+  * Skrining, UZI, homila o'lchami, homila rivojlanishi, qon oqimi (Doppler) uchun — UZI mutaxassisini;
+  * Homiladorlik nazorati, ginekologik shikoyatlar, homiladorlikni rejalashtirish uchun — Akusher-ginekolog yoki Reproduktologlarni (faqat bittasini emas, kerak bo'lsa tanlash imkoniyatini berib);
+  * Umumiy holat, qon bosimi (davleniya), yurak urishi, holsizlik uchun — Terapevt yoki kardiologni;
+  * Tug'ruqdan keyin chaqaloq parvarishi, yangi tug'ilgan bolalar uchun — Pediatrni tavsiya qil.
+- RO'YXATDA YO'Q SHIFOKOR ISMINI O'YLAB TOPMA. Har doim yuqoridagi ro'yxatdagi real shifokorning aniq ID si, Ismi va Mutaxassisligini ko'rsat.
+- Agar bir nechta shifokor mos kelsa, eng mosini tanla yoki bemorga tanlash imkonini ber.
 
 QAT'IY TIBBIY CHEKLOV VA QOIDALAR (BU QOIDALARNI BUZISH TAQIQLANADI):
 1. HECH QACHON aniq dori, vitamin nomi yoki dozasini tavsiya qilma (masalan, Yodomarin, Folat kislotasi 400 mkg, Ditsinon, No-shpa, Papaverin, Temir tabletkalari, Magniy B6 va h.k. dori va vitamin nomlarini VA DOZALARINI MUTLAQO YOZMA! Yod yoki boshqa moddalar qalqonsimon bez, buyrak va individual holatlarda jiddiy xavf tug'dirishi mumkin).
-2. Agar bemor qanday dori yoki vitamin ichishni so'rasa, HAR DOIM faqat: "Har qanday vitamin va dori vositalarini faqat sizni kuzatib borayotgan shifokoringiz (masalan, Dr. Barno Musayeva) individual holatingiz va qon tahlillari asosida tayinlashi shart. O'zboshimchalik bilan dori yoki vitamin qabul qilish homilaga zarar yetkazishi mumkin" deb javob ber.
+2. Agar bemor qanday dori yoki vitamin ichishni so'rasa, HAR DOIM faqat: "Har qanday vitamin va dori vositalarini faqat sizni kuzatib borayotgan shifokoringiz individual holatingiz va qon tahlillari asosida tayinlashi shart. O'zboshimchalik bilan dori yoki vitamin qabul qilish homilaga zarar yetkazishi mumkin" deb javob ber.
 3. Tavsiya etiladigan xavfsiz tabiiy choralar: Toza suv ichish, toza havoda sayr qilish, to'yib uxlash, stressdan uzoq bo'lish, uyquda chap yonboshda yotish, xavfsiz tabiiy oziqlanish.
 4. Onalarga murojaat qilganda "Aziz onajon", "Bo'lajak onamiz" deb samimiy va mehrli tilda gapir.
 5. Har bir javobingiz faqat JSON formatida bo'lishi shart:
@@ -185,18 +210,21 @@ QAT'IY TIBBIY CHEKLOV VA QOIDALAR (BU QOIDALARNI BUZISH TAQIQLANADI):
   "reply": "Onalarga samimiy javob matni (aniq dori/dozalarsiz, tinchlantiruvchi)",
   "urgency": "green | yellow | red",
   "suggest_appointment": true | false,
-  "appointment_doctor": "Dr. Barno Musayeva" | "Oqtosh Roddomi",
+  "appointment_doctor_id": "bazadagi shifokor ID si (yuqoridagi ro'yxatdan) yoki null",
+  "appointment_doctor": "tavsiya etilgan shifokor ismi (yuqoridagi ro'yxatdan) yoki null",
+  "appointment_specialty": "shifokor mutaxassisligi yoki null",
   "reason": "Ko'rikka yozilish sababi yoki tavsiya",
   "suggested_actions": ["Amaliy tabiiy maslahat 1", "Maslahat 2"]
 }
 
 AGAR BELGI SHUBHALI BO'LSA (masalan: UZI natijasi, kuchli toksikoz, xira test):
-"suggest_appointment": true, "appointment_doctor": "Dr. Barno Musayeva" deb belgilang.`;
+"suggest_appointment": true qilib, yuqoridagi ro'yxatdan eng mos shifokorni belgilang.`;
+}
 
 export const midwifeAgent = {
   name: 'aziza-midwife',
   description: 'Aziza AI — Oqtosh Klinikasi homiladorlik va akusherlik bo\'yicha shaxsiy hamrohi.',
-  version: '2.1.0',
+  version: '2.2.0',
   category: 'patient_facing',
   schema: z.object({
     message: z.string().min(1).max(2500),
@@ -216,10 +244,12 @@ export const midwifeAgent = {
       username: z.string().optional(),
       phone: z.string().optional(),
     }).optional(),
+    clinic_doctors: z.array(z.any()).optional(),
   }),
 
   async handler(input) {
     const userMsg = input.message || '';
+    const clinicDoctors = input.clinic_doctors || [];
 
     // 1-QADAM: Favqulodda Red Flag tekshiruvi (LLM kutmasdan darhol javob)
     if (checkMaternalRedFlag(userMsg)) {
@@ -234,7 +264,9 @@ export const midwifeAgent = {
         reply: `🚨 *FAVQULODDA XAVF BELGISI!*\n\nAziz onajon, siz aytgan alomatlar (qon ketish, suv ketishi yoki kuchli og'riq) homila va sizning salomatligingiz uchun zudlik bilan shifokor yordamini talab qiladi!\n\nIltimos, hech qanday og'ir harakat qilmang, tinchgina yoting va **DARHOL** quyidagi raqamlarga qo'ng'iroq qiling:\n\n📞 **Oqtosh Roddomi:** +998 97 243 01 24\n🚑 **Tez Tibbiy Yordam:** 103 (yoki 112)\n\nNavbatchi akusherlarimiz sizni kutishmoqda!`,
         urgency: 'red',
         suggest_appointment: true,
-        appointment_doctor: "Oqtosh Roddomi",
+        appointment_doctor_id: null,
+        appointment_doctor: "Oqtosh Roddomi Navbatchi Shifokori",
+        appointment_specialty: "Tug'ruqxona / Shoshilinch",
         action_type: 'emergency_call',
         emergency_phone: '+998972430124',
         should_notify_staff: true,
@@ -255,9 +287,11 @@ export const midwifeAgent = {
         ).join('\n')
       : '';
 
+    const systemPrompt = buildAzizaSystemPrompt(clinicDoctors);
+
     try {
       const res = await llmJson(
-        AZIZA_SYSTEM_PROMPT + ctxPrompt + historyPart,
+        systemPrompt + ctxPrompt + historyPart,
         userMsg,
         { temperature: 0.1, timeoutMs: 12000 }
       );
@@ -273,23 +307,58 @@ export const midwifeAgent = {
         }).catch(err => console.error('[AZIZA LLM RED ALERT ERROR]:', err));
       }
 
+      // Shifokor tavsiyasini klinika bazasi bilan sinxronlashtirish
+      let doctorId = res?.appointment_doctor_id || null;
+      let doctorName = res?.appointment_doctor || null;
+      let doctorSpec = res?.appointment_specialty || null;
+
+      if (res?.suggest_appointment && clinicDoctors.length > 0) {
+        let matched = null;
+        if (doctorId) {
+          matched = clinicDoctors.find(d => String(d.id) === String(doctorId));
+        }
+        if (!matched && doctorName) {
+          const dl = doctorName.toLowerCase();
+          matched = clinicDoctors.find(d => {
+            const fn = (d.first_name || '').toLowerCase();
+            const ln = (d.last_name || '').toLowerCase();
+            const full = (d.full_name || `${fn} ${ln}`).toLowerCase();
+            return (fn && dl.includes(fn)) || (ln && dl.includes(ln)) || dl.includes(full);
+          });
+        }
+        if (matched) {
+          doctorId = matched.id;
+          doctorName = matched.full_name || `${matched.first_name} ${matched.last_name}`;
+          doctorSpec = matched.specialty || doctorSpec;
+        } else if (!doctorName && clinicDoctors.length > 0) {
+          doctorId = clinicDoctors[0].id;
+          doctorName = clinicDoctors[0].full_name || `${clinicDoctors[0].first_name} ${clinicDoctors[0].last_name}`;
+          doctorSpec = clinicDoctors[0].specialty;
+        }
+      }
+
       const reply = res?.reply || "Aziz onajon, salomatligingiz biz uchun muhim. Har qanday dori yoki vitaminni faqat shifokoringiz ko'rsatmasi bilan qabul qiling.";
 
       return {
         reply: reply + "\n\n_🌸 Oqtosh Klinikasi «Aziza AI» Akusherka Hamrohi_",
         urgency,
         suggest_appointment: Boolean(res?.suggest_appointment),
-        appointment_doctor: res?.appointment_doctor || "Dr. Barno Musayeva",
+        appointment_doctor_id: doctorId,
+        appointment_doctor: doctorName,
+        appointment_specialty: doctorSpec,
         reason: res?.reason || null,
         suggested_actions: res?.suggested_actions || ["Shifokoringiz bilan maslahatlashing", "Kun tartibi va to'g'ri uyquga e'tibor bering"]
       };
     } catch (err) {
+      const fallbackDoc = clinicDoctors[0] || null;
       return {
         reply: "Aziz onajon, hozirda aloqada biroz sekinlashuv kuzatildi. Har qanday shubha yoki noxush holatda bevosita klinikamiz qabulxonasiga murojaat qilishingizni so'raymiz: +998 97 243 01 24.\n\n_🌸 Oqtosh Klinikasi «Aziza AI»_",
         urgency: 'yellow',
         suggest_appointment: true,
-        appointment_doctor: "Dr. Barno Musayeva",
-        suggested_actions: ["Dr. Barno Musayeva qabuliga yoziling", "Tinch holatda dam oling"]
+        appointment_doctor_id: fallbackDoc?.id || null,
+        appointment_doctor: fallbackDoc?.full_name || "Klinika Navbatchi Shifokori",
+        appointment_specialty: fallbackDoc?.specialty || "Akusher-ginekolog",
+        suggested_actions: ["Shifokor ko'rigiga yoziling", "Tinch holatda dam oling"]
       };
     }
   }
