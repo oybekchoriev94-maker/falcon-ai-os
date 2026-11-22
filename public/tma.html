@@ -145,8 +145,75 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .text-white{color:#fff}
 .text-xl{font-size:20px}.text-2xl{font-size:24px}.text-4xl{font-size:36px}.text-5xl{font-size:48px}.text-7xl{font-size:80px}
 .border-outline-variant-20{border-color:rgba(195,198,215,0.2)}.border-outline-variant-30{border-color:rgba(195,198,215,0.3)}
-.nav-wrap{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,8px));left:14px;right:14px;width:auto;z-index:50;background:rgba(255,255,255,0.88);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-radius:9999px;border:1px solid rgba(255,255,255,0.7);padding:6px 6px;box-shadow:0 10px 30px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.04)}
-.nav-tab{border-radius:9999px !important;transition:all .25s ease}
+.nav-wrap{
+  position:fixed;
+  bottom:calc(10px + env(safe-area-inset-bottom,6px));
+  left:10px;
+  right:10px;
+  width:auto;
+  z-index:50;
+  background:rgba(255,255,255,0.92);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border-radius:9999px;
+  border:1px solid rgba(255,255,255,0.85);
+  padding:4px 6px;
+  box-shadow:0 10px 30px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.04);
+  box-sizing:border-box;
+}
+.nav-inner{
+  display:flex;
+  align-items:center;
+  gap:2px;
+  overflow-x:auto;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+  -webkit-overflow-scrolling:touch;
+  width:100%;
+}
+.nav-inner::-webkit-scrollbar{display:none}
+.nav-tab{
+  border-radius:9999px !important;
+  transition:all .2s ease;
+  padding:4px 6px !important;
+  font-size:10px !important;
+  flex:1 0 auto;
+  min-width:44px;
+  max-height:42px !important;
+  height:42px !important;
+  box-sizing:border-box;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  outline:none !important;
+  border:none !important;
+}
+.nav-tab span.material-symbols-outlined{
+  font-size:19px !important;
+  line-height:1;
+}
+.nav-tab span:last-child{
+  font-size:10px !important;
+  line-height:1;
+  margin-top:2px;
+  white-space:nowrap;
+}
+@keyframes azizaIdleBreathe{
+  0%,100%{transform:translateY(0px) scale(1)}
+  50%{transform:translateY(-4px) scale(1.015)}
+}
+@keyframes azizaTalkingPulse{
+  0%,100%{transform:scale(1);filter:drop-shadow(0 14px 28px rgba(168,85,247,0.35))}
+  50%{transform:scale(1.025) translateY(-2px);filter:drop-shadow(0 16px 32px rgba(168,85,247,0.5))}
+}
+@keyframes azizaAlertPulse{
+  0%,100%{transform:scale(1);filter:drop-shadow(0 0 25px rgba(239,68,68,0.95)) drop-shadow(0 10px 20px rgba(220,38,38,0.6))}
+  50%{transform:scale(1.03);filter:drop-shadow(0 0 35px rgba(239,68,68,1)) drop-shadow(0 12px 24px rgba(220,38,38,0.75))}
+}
+.aziza-anim-idle{animation:azizaIdleBreathe 4s ease-in-out infinite}
+.aziza-anim-talking{animation:azizaTalkingPulse 1.2s ease-in-out infinite}
+.aziza-anim-alert{animation:azizaAlertPulse 0.8s ease-in-out infinite}
 button:disabled{opacity:0.6;cursor:not-allowed}
 </style>
 </head>
@@ -491,18 +558,17 @@ button:disabled{opacity:0.6;cursor:not-allowed}
 
         <!-- Center Visual Stage: 3D Week Text + Transparent Aziza Video -->
         <div style="position:relative;height:290px;display:flex;align-items:center;justify-content:center;margin-top:6px;overflow:hidden">
-          <!-- Giant 3D Embossed Week Text -->
-          <div id="azizaBgWeekText" style="position:absolute;font-size:54px;font-weight:900;letter-spacing:-0.5px;text-transform:uppercase;color:rgba(255,255,255,0.94);text-shadow:0 1px 0 #fff, 0 3px 0 #ebd5ff, 0 5px 0 #d8b4fe, 0 7px 0 #c084fc, 0 12px 28px rgba(168,85,247,0.25);user-select:none;pointer-events:none;z-index:1;text-align:center;line-height:0.9;top:48%;left:50%;transform:translate(-50%,-50%);width:100%">
+          <!-- Giant 3D Embossed Week Text (raised ~38px behind head) -->
+          <div id="azizaBgWeekText" style="position:absolute;font-size:54px;font-weight:900;letter-spacing:-0.5px;text-transform:uppercase;color:rgba(255,255,255,0.94);text-shadow:0 1px 0 #fff, 0 3px 0 #ebd5ff, 0 5px 0 #d8b4fe, 0 7px 0 #c084fc, 0 12px 28px rgba(168,85,247,0.25);user-select:none;pointer-events:none;z-index:1;text-align:center;line-height:0.9;top:32%;left:50%;transform:translate(-50%,-50%);width:100%">
             16-HAFTA
           </div>
 
-          <!-- Transparent Aziza Video Avatar -->
-          <div id="azizaVideoWrapper" style="position:relative;z-index:3;width:230px;height:290px;display:flex;align-items:flex-end;justify-content:center">
+          <!-- Transparent Aziza Video Avatar (smooth bottom gradient mask) -->
+          <div id="azizaVideoWrapper" style="position:relative;z-index:3;width:230px;height:290px;display:flex;align-items:flex-end;justify-content:center;-webkit-mask-image:linear-gradient(to bottom, black 78%, transparent 100%);mask-image:linear-gradient(to bottom, black 78%, transparent 100%)">
             <video id="azizaVideo" autoplay muted loop playsinline webkit-playsinline style="width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 12px 20px rgba(168,85,247,0.18));transition:all 0.4s ease">
               <source id="azizaSrcWebm" src="/assets/aziza/aziza_idle.webm" type="video/webm">
-              <source id="azizaSrcMov" src="/assets/aziza/aziza_idle.mov" type="video/quicktime">
-              <img src="/assets/aziza/aziza_avatar.png" alt="Aziza AI" style="width:100%;height:100%;object-fit:contain">
             </video>
+            <img id="azizaAvatarImg" class="aziza-anim-idle d-none" src="/assets/aziza/aziza_avatar.png" alt="Aziza AI" style="width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 12px 20px rgba(168,85,247,0.18));transition:all 0.4s ease">
           </div>
         </div>
 
@@ -680,35 +746,35 @@ button:disabled{opacity:0.6;cursor:not-allowed}
   </div>
 
   <!-- BOTTOM NAV -->
-  <div class="nav-wrap" id="navWrap" style="padding:8px 8px;padding-bottom:calc(8px + env(safe-area-inset-bottom,16px))">
-    <div class="d-flex justify-between items-center" style="gap:2px">
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="dashboard" style="border:none;background:var(--secondary-container);padding:6px 4px;flex:1;cursor:pointer;color:var(--primary);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1;font-size:22px">dashboard</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Asosiy</span>
+  <div class="nav-wrap" id="navWrap">
+    <div class="nav-inner">
+      <button class="nav-tab active-tap" data-tab="dashboard" style="border:none;background:var(--secondary-container);cursor:pointer;color:var(--primary);touch-action:manipulation">
+        <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1">dashboard</span>
+        <span>Asosiy</span>
       </button>
-            <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="aziza" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:#ec4899;touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px;color:#ec4899">pregnant_woman</span>
-        <span class="fs-10 fw-700" style="margin-top:2px;color:#ec4899">Aziza AI</span>
+      <button class="nav-tab active-tap" data-tab="aziza" style="border:none;background:transparent;cursor:pointer;color:#ec4899;touch-action:manipulation">
+        <span class="material-symbols-outlined" style="color:#ec4899">pregnant_woman</span>
+        <span style="font-weight:700;color:#ec4899">Aziza AI</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="services" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">medical_services</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Xizmatlar</span>
+      <button class="nav-tab active-tap" data-tab="services" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">medical_services</span>
+        <span>Xizmatlar</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="queue" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">format_list_numbered</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Navbat</span>
+      <button class="nav-tab active-tap" data-tab="queue" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">format_list_numbered</span>
+        <span>Navbat</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="appointments" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">calendar_today</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Qabullar</span>
+      <button class="nav-tab active-tap" data-tab="appointments" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">calendar_today</span>
+        <span>Qabullar</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="consultations" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">description</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Tashxislar</span>
+      <button class="nav-tab active-tap" data-tab="consultations" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">description</span>
+        <span>Tashxislar</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="reminders" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">notification_add</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Eslatmalar</span>
+      <button class="nav-tab active-tap" data-tab="reminders" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">notification_add</span>
+        <span>Eslatmalar</span>
       </button>
     </div>
   </div>
@@ -848,27 +914,51 @@ let azizaChatHistory = [];
 let azizaAudioEnabled = true;
 let azizaWaterCount = 5;
 const AZIZA_VIDEOS = {
-  idle: {
-    webm: '/assets/aziza/aziza_idle.webm',
-    mov: '/assets/aziza/aziza_idle.mov'
-  },
-  talking: {
-    webm: '/assets/aziza/aziza_talking.webm',
-    mov: '/assets/aziza/aziza_talking.mov'
-  },
-  alert: {
-    webm: '/assets/aziza/aziza_alert.webm',
-    mov: '/assets/aziza/aziza_alert.mov'
-  }
+  idle: '/assets/aziza/aziza_idle.webm',
+  talking: '/assets/aziza/aziza_talking.webm',
+  alert: '/assets/aziza/aziza_alert.webm'
 };
 let currentAzizaVideoState = 'idle';
+let isAzizaImgFallback = false;
+
+function checkAzizaVideoSupport() {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const v = document.createElement('video');
+  const canWebm = v.canPlayType && (v.canPlayType('video/webm; codecs="vp9"') !== '' || v.canPlayType('video/webm') !== '');
+  if (isIOS || !canWebm) {
+    enableAzizaImgFallback();
+  }
+}
+
+function enableAzizaImgFallback() {
+  isAzizaImgFallback = true;
+  const vid = document.getElementById('azizaVideo');
+  const img = document.getElementById('azizaAvatarImg');
+  if (vid) vid.classList.add('d-none');
+  if (img) img.classList.remove('d-none');
+}
 
 function setAzizaVideoState(state) {
   if (state === currentAzizaVideoState) return;
   currentAzizaVideoState = state;
   const vid = document.getElementById('azizaVideo');
   const srcWebm = document.getElementById('azizaSrcWebm');
-  const srcMov = document.getElementById('azizaSrcMov');
+  const img = document.getElementById('azizaAvatarImg');
+
+  if (isAzizaImgFallback) {
+    if (img) {
+      img.className = 'aziza-anim-' + state;
+      if (state === 'alert') {
+        img.style.filter = 'drop-shadow(0 0 25px rgba(239, 68, 68, 0.95)) drop-shadow(0 10px 20px rgba(220, 38, 38, 0.6))';
+      } else if (state === 'talking') {
+        img.style.filter = 'drop-shadow(0 14px 28px rgba(168, 85, 247, 0.45))';
+      } else {
+        img.style.filter = 'drop-shadow(0 12px 20px rgba(168, 85, 247, 0.18))';
+      }
+    }
+    return;
+  }
+
   if (!vid || !AZIZA_VIDEOS[state]) return;
 
   if (state === 'alert') {
@@ -879,12 +969,12 @@ function setAzizaVideoState(state) {
     vid.style.filter = 'drop-shadow(0 12px 20px rgba(168, 85, 247, 0.18))';
   }
 
-  if (srcWebm) srcWebm.src = AZIZA_VIDEOS[state].webm;
-  if (srcMov) srcMov.src = AZIZA_VIDEOS[state].mov;
+  if (srcWebm) srcWebm.src = AZIZA_VIDEOS[state];
   vid.load();
-  vid.play().catch(() => {});
+  vid.play().catch(() => {
+    enableAzizaImgFallback();
+  });
 }
-
 function toggleAzizaAudio() {
   azizaAudioEnabled = !azizaAudioEnabled;
   const icon = document.getElementById('azizaAudioIcon');
@@ -948,6 +1038,7 @@ function updateAzizaUI(d) {
 }
 
 function initAzizaSection() {
+  checkAzizaVideoSupport();
   const pName = patientData?.full_name || patientData?.first_name || userName || 'Malika Karimova';
   const nameEl = document.getElementById('azizaPatientName');
   if (nameEl) nameEl.textContent = pName;
@@ -964,11 +1055,12 @@ function initAzizaSection() {
     });
   }
   const vid = document.getElementById('azizaVideo');
-  if (vid) {
-    vid.play().catch(() => {});
+  if (vid && !isAzizaImgFallback) {
+    vid.play().catch(() => {
+      enableAzizaImgFallback();
+    });
   }
 }
-
 function speakAzizaReply(text) {
   if (!azizaAudioEnabled || !('speechSynthesis' in window)) {
     setTimeout(() => {
@@ -1142,7 +1234,6 @@ function bookWithBarno(){
 }
 
 function switchTab(tab){
-
   try{
     ['dashboard','aziza','services','queue','appointments','consultations','reminders'].forEach(t=>{
       const el=document.getElementById('tab-'+t);
@@ -1152,7 +1243,19 @@ function switchTab(tab){
     const target=document.getElementById('tab-'+tab);
     if(target)target.style.display='block';
     const nav=document.querySelector(`.nav-tab[data-tab="${tab}"]`);
-    if(nav){nav.style.background='var(--secondary-container)';nav.style.color='var(--primary)'}
+    if(nav){
+      if(tab === 'aziza'){
+        nav.style.background = '#fce7f3';
+        nav.style.color = '#be185d';
+      } else {
+        nav.style.background = 'var(--secondary-container)';
+        nav.style.color = 'var(--primary)';
+      }
+    }
+    const fab = document.getElementById('fabBtn');
+    if (fab) {
+      fab.style.display = (tab === 'aziza') ? 'none' : 'flex';
+    }
     if(tab==='aziza')initAzizaSection();
     else if(tab==='dashboard')loadDashboard();
     else if(tab==='services'){renderCatalogCategoryPills();renderServicesCatalog();}
@@ -1163,7 +1266,6 @@ function switchTab(tab){
     window.scrollTo({top:0,behavior:'smooth'});
   }catch(e){console.error('switchTab error:',e)}
 }
-
 async function loadDashboard(){
   try{
     const[qD,aD,cD]=await Promise.all([api('GET','/api/tma/my-queue'),api('GET','/api/tma/my-appointments'),api('GET','/api/tma/consultations')]);
