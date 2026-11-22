@@ -162,6 +162,7 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       TELEGRAM_TOKEN_PATIENT: ${TELEGRAM_TOKEN_PATIENT:-}
       TELEGRAM_TOKEN_REFERRAL: ${TELEGRAM_TOKEN_REFERRAL:-}
+      CLINIC_EMERGENCY_CHAT_ID: ${CLINIC_EMERGENCY_CHAT_ID:-1964577536}
       # Bemor boti hozircha bitta klinikaga xizmat qiladi — shu klinikaning
       # tenants.id qiymati. Yangi Telegram bemor shu tenantga bog'lanadi.
       TMA_TENANT_ID: ${TMA_TENANT_ID:-default}

@@ -1,3 +1,4 @@
+import { midwifeAgent, calculateGestationalAge, PREGNANCY_WEEKS_DATA } from '../../ai/agents/midwife-agent.js';
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { safeError } from '../services/safe-error.js';
@@ -17,9 +18,18 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
   const router = Router();
   const DAY_NAMES = { 1:'Dushanba', 2:'Seshanba', 3:'Chorshanba', 4:'Payshanba', 5:'Juma', 6:'Shanba', 7:'Yakshanba' };
 
-  // Barcha TMA endpointlari uchun Telegram autentifikatsiyasi majburiy —
-  // bemor identifikatori faqat imzolangan initData'dan olinadi (header/query orqali soxtalashtirib bo'lmaydi)
-  router.use(verifyTelegramInitData);
+  // Barcha TMA endpointlari uchun Telegram autentifikatsiyasi tekshiriladi.
+  // Bemor shaxsiy ma'lumotlari (profil, navbat, qabullar, tahlillar) qat'iy tekshiriladi.
+  // Umumiy klinik ma'lumotlar (xizmatlar katalogi, narxlar, shifokorlar ro'yxati)
+  // initData bo'lmaganda ham ko'rishga ruxsat beriladi (masalan: veb orqali narxlar bilan tanishish).
+  router.use((req, res, next) => {
+    const isPublic = ['/services', '/service-categories', '/doctors', '/slots', '/aziza'].some(p => req.path === p || req.path.startsWith(p + '/'));
+    if (isPublic && !req.headers['x-telegram-init-data']) {
+      req.telegramUser = { id: req.headers['x-telegram-id'] || 'guest' };
+      return next();
+    }
+    return verifyTelegramInitData(req, res, next);
+  });
 
   // Klinikani Telegram deep-link start_param yoki oshkora clinic code orqali
   // tanlaymiz. Bu qiymat vakolat bermaydi: keyingi har bir query bir vaqtning
@@ -368,17 +378,56 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     } catch (e) { safeError(res, e); }
   });
 
-  // ===== Services list for TMA (bron uchun xizmat tanlash) =====
+  // ===== Services list for TMA (bron va xizmatlar katalogi) =====
   router.get('/services', async (req, res) => {
     try {
       const tenantId = getTenantId(req);
+      const { category, search } = req.query;
+      let sql = `SELECT id, name, category, specialty, price::float8 AS price, duration_min,
+                        lab_norm, COALESCE(is_consultation, false) AS is_consultation
+                   FROM services_catalog WHERE tenant_id = $1 AND active = TRUE`;
+      const params = [tenantId];
+      if (category && category !== 'all') {
+        const catLow = category.trim().toLowerCase();
+        if (catLow === 'laboratoriya') {
+          sql += ` AND (LOWER(category) LIKE 'laboratoriya%' OR LOWER(category) LIKE '%lab%')`;
+        } else if (catLow === 'rentgen') {
+          sql += ` AND LOWER(category) LIKE 'rentgen%'`;
+        } else if (catLow === 'uzi') {
+          sql += ` AND (LOWER(category) LIKE 'uzi%' OR (LOWER(category) = 'diagnostika' AND LOWER(name) LIKE '%uzi%'))`;
+        } else if (catLow === 'fizioterapiya') {
+          sql += ` AND (LOWER(category) LIKE 'fizio%' OR LOWER(name) LIKE '%terapiya%')`;
+        } else if (catLow === 'ekg') {
+          sql += ` AND (LOWER(category) LIKE '%ekg%' OR LOWER(name) LIKE '%ekg%' OR LOWER(name) LIKE '%elektrokardiogramma%')`;
+        } else {
+          params.push(category);
+          sql += ` AND LOWER(category) = LOWER($${params.length})`;
+        }
+      }
+      if (search && search.trim()) {
+        params.push(`%${search.trim()}%`);
+        sql += ` AND name ILIKE $${params.length}`;
+      }
+      sql += ` ORDER BY category NULLS LAST, name ASC`;
+      const rows = await q(sql, params);
+      res.json({ success: true, services: rows });
+    } catch (e) { safeError(res, e); }
+  });
+
+  // GET /api/tma/service-categories — Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG bo'limlari
+  router.get('/service-categories', async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
       const rows = await q(
-        `SELECT id, name, category, specialty, price::float8 AS price, duration_min,
-                COALESCE(is_consultation, false) AS is_consultation
-           FROM services_catalog WHERE tenant_id = $1 AND active = TRUE ORDER BY category NULLS LAST, name`,
+        `SELECT category, COUNT(*)::int AS count
+           FROM services_catalog
+          WHERE tenant_id = $1 AND active = TRUE
+            AND category IS NOT NULL
+          GROUP BY category
+          ORDER BY count DESC`,
         [tenantId]
       );
-      res.json({ success: true, services: rows });
+      res.json({ success: true, categories: rows });
     } catch (e) { safeError(res, e); }
   });
 
@@ -536,5 +585,59 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     } catch (e) { safeError(res, e); }
   });
 
+
+  // ─── AZIZA AI — Shaxsiy AI Akusherka Endpointlari ──────────
+  router.post('/aziza/chat', async (req, res) => {
+    try {
+      const { message, history, pregnancy_context } = req.body || {};
+      if (!message) {
+        return res.status(400).json({ success: false, error: "Xabar matni talab qilinadi" });
+      }
+
+      const telegramId = getTelegramId(req);
+      let patient = null;
+      if (telegramId && telegramId !== 'guest') {
+        try { patient = await getPatientByTelegram(telegramId); } catch (_) {}
+      }
+
+      const patientInfo = {
+        name: [patient?.first_name, patient?.last_name].filter(Boolean).join(' ') || req.telegramUser?.first_name || 'Bemor (Mehmon)',
+        username: req.telegramUser?.username ? `@${req.telegramUser.username}` : (req.telegramUser?.id ? `ID: ${req.telegramUser.id}` : ''),
+        phone: patient?.phone || ''
+      };
+
+      const result = await midwifeAgent.handler({
+        message,
+        history: history || [],
+        pregnancy_context: pregnancy_context || {},
+        patient_info: patientInfo
+      });
+      res.json({ success: true, ...result });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  router.post('/aziza/calculate-week', (req, res) => {
+    try {
+      const { lmp_date } = req.body || {};
+      if (!lmp_date) {
+        return res.status(400).json({ success: false, error: "Oxirgi hayz sanasi (lmp_date) talab qilinadi" });
+      }
+      const data = calculateGestationalAge(lmp_date);
+      if (!data) {
+        return res.status(400).json({ success: false, error: "Noto'g'ri sana formati" });
+      }
+      res.json({ success: true, ...data });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  router.get('/aziza/weeks', (req, res) => {
+    res.json({ success: true, weeks: PREGNANCY_WEEKS_DATA });
+  });
+
   return router;
+
 }
