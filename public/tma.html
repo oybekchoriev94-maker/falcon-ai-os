@@ -687,12 +687,39 @@ button:disabled{opacity:0.6;cursor:not-allowed}
           </div>
         </div>
 
-        <!-- Input Box -->
-        <div class="d-flex gap-2">
-          <input type="text" id="azizaChatInput" placeholder="Savolingizni yozing..." style="flex:1;padding:14px 16px;border-radius:12px;border:1px solid rgba(115,118,134,0.2);background:var(--surface-container-low);color:var(--on-surface);font-size:14px" onkeydown="if(event.key==='Enter')sendAzizaMessage()">
-          <button class="active-tap" id="azizaSendBtn" onclick="sendAzizaMessage()" style="background:#ec4899;color:#fff;border:none;border-radius:12px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
+        <!-- Hidden file input for document/image upload -->
+        <input type="file" id="azizaDocFileInput" accept="image/*" style="display:none" onchange="handleAzizaImageUpload(event)">
+
+        <!-- Input Box & Action Buttons -->
+        <div id="azizaInputControls" class="d-flex items-center gap-2">
+          <!-- 📷 Camera / Photo upload button -->
+          <button type="button" class="active-tap" id="azizaCameraBtn" onclick="document.getElementById('azizaDocFileInput').click()" title="UZI yoki tahlil rasmini tahlil qilish" style="background:#fdf2f8;border:1px solid #fbcfe8;color:#be185d;border-radius:12px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
+            <span class="material-symbols-outlined" style="font-size:22px">photo_camera</span>
+          </button>
+
+          <!-- 🎤 Voice recording button -->
+          <button type="button" class="active-tap" id="azizaMicBtn" onclick="toggleAzizaVoiceRecording()" title="Ovozli savol berish" style="background:#fdf2f8;border:1px solid #fbcfe8;color:#be185d;border-radius:12px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:all 0.2s ease">
+            <span class="material-symbols-outlined" id="azizaMicIcon" style="font-size:22px">mic</span>
+          </button>
+
+          <input type="text" id="azizaChatInput" placeholder="Savolingizni yozing..." style="flex:1;padding:12px 14px;border-radius:12px;border:1px solid rgba(115,118,134,0.2);background:var(--surface-container-low);color:var(--on-surface);font-size:14px" onkeydown="if(event.key==='Enter')sendAzizaMessage()">
+
+          <button type="button" class="active-tap" id="azizaSendBtn" onclick="sendAzizaMessage()" style="background:#ec4899;color:#fff;border:none;border-radius:12px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
             <span class="material-symbols-outlined" style="font-size:22px">send</span>
           </button>
+        </div>
+
+        <!-- Voice Recording Status Pill (shown while recording) -->
+        <div id="azizaRecordingPill" class="d-none items-center justify-between mt-2" style="background:#fee2e2;border:1px solid #fca5a5;border-radius:12px;padding:8px 14px;animation:pulse 1.2s infinite">
+          <div class="d-flex items-center gap-2">
+            <div style="width:10px;height:10px;border-radius:50%;background:#ef4444;box-shadow:0 0 8px #ef4444"></div>
+            <span class="fs-12 fw-700" style="color:#b91c1c" id="azizaRecordTimer">00:00</span>
+            <span class="fs-12" style="color:#7f1d1d">Ovoz yozilmoqda...</span>
+          </div>
+          <div class="d-flex items-center gap-2">
+            <button type="button" onclick="cancelAzizaVoiceRecording()" class="active-tap" style="background:#fff;border:1px solid #f87171;color:#b91c1c;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer">Bekor qilish</button>
+            <button type="button" onclick="stopAndSendAzizaVoiceRecording()" class="active-tap" style="background:#ef4444;border:none;color:#fff;border-radius:8px;padding:4px 12px;font-size:11px;font-weight:700;cursor:pointer">Yuborish ✓</button>
+          </div>
         </div>
       </section>
 
@@ -1063,31 +1090,384 @@ function initAzizaSection() {
     loadDoctors();
   }
 }
-function speakAzizaReply(text) {
-  if (!azizaAudioEnabled || !('speechSynthesis' in window)) {
+let azizaAudioPlayer = null;
+let azizaMediaRecorder = null;
+let azizaAudioChunks = [];
+let azizaIsRecording = false;
+let azizaRecordTimerInterval = null;
+let azizaRecordStartTime = 0;
+
+async function speakAzizaReply(text, urgency) {
+  if (!azizaAudioEnabled) {
     setTimeout(() => {
-      if (currentAzizaVideoState === 'talking') setAzizaVideoState('idle');
+      if (currentAzizaVideoState === 'talking' || currentAzizaVideoState === 'alert') {
+        setAzizaVideoState('idle');
+      }
     }, 4500);
     return;
   }
-  try {
-    window.speechSynthesis.cancel();
-    const cleanText = text.replace(/[*#_~`]/g, '').replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '');
-    const utter = new SpeechSynthesisUtterance(cleanText.slice(0, 220));
-    utter.rate = 1.0;
-    utter.pitch = 1.05;
-    utter.onend = () => {
-      if (currentAzizaVideoState === 'talking') setAzizaVideoState('idle');
-    };
-    utter.onerror = () => {
-      if (currentAzizaVideoState === 'talking') setAzizaVideoState('idle');
-    };
-    window.speechSynthesis.speak(utter);
-  } catch (e) {
-    setTimeout(() => {
-      if (currentAzizaVideoState === 'talking') setAzizaVideoState('idle');
-    }, 4500);
+  
+  if (azizaAudioPlayer) {
+    try { azizaAudioPlayer.pause(); } catch(e){}
+    azizaAudioPlayer = null;
   }
+
+  // Triajga qarab avatar holatini belgilash
+  if (urgency === 'red') {
+    setAzizaVideoState('alert');
+  } else {
+    setAzizaVideoState('talking');
+  }
+
+  try {
+    const res = await fetch('/api/tma/aziza/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+      body: JSON.stringify({ text: text })
+    });
+
+    if (!res.ok) throw new Error('TTS server error: ' + res.status);
+    const blob = await res.blob();
+    const audioUrl = URL.createObjectURL(blob);
+    azizaAudioPlayer = new Audio(audioUrl);
+    
+    azizaAudioPlayer.onended = () => {
+      setAzizaVideoState('idle');
+      URL.revokeObjectURL(audioUrl);
+      azizaAudioPlayer = null;
+    };
+    azizaAudioPlayer.onerror = () => {
+      setAzizaVideoState('idle');
+      URL.revokeObjectURL(audioUrl);
+      azizaAudioPlayer = null;
+    };
+    azizaAudioPlayer.play().catch(err => {
+      console.warn('Audio auto-play prevented:', err);
+      setAzizaVideoState('idle');
+    });
+  } catch (err) {
+    console.warn('Falcon TTS fallback to browser TTS:', err);
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const cleanText = text.replace(/[*#_~`]/g, '');
+        const utter = new SpeechSynthesisUtterance(cleanText.slice(0, 250));
+        utter.rate = 1.0;
+        utter.onend = () => setAzizaVideoState('idle');
+        utter.onerror = () => setAzizaVideoState('idle');
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        setAzizaVideoState('idle');
+      }
+    } else {
+      setTimeout(() => setAzizaVideoState('idle'), 3000);
+    }
+  }
+}
+
+function renderAzizaReply(d) {
+  const chatBox = document.getElementById('azizaChatMessages');
+  const azizaBubble = document.createElement('div');
+  azizaBubble.className = 'd-flex gap-2';
+
+  let extraCta = '';
+  if (d.urgency === 'red') {
+    setAzizaVideoState('alert');
+    extraCta = `
+      <div class="mt-2 p-2" style="background:#fee2e2;border:1px solid #ef4444;border-radius:10px;text-align:center">
+        <div class="fs-12 fw-700" style="color:#b91c1c">⚠️ FAVQULODDA QO'NG'IROQ:</div>
+        <a href="tel:+998972430124" style="display:inline-block;margin-top:4px;background:#dc2626;color:#fff;padding:8px 16px;border-radius:8px;font-weight:700;text-decoration:none;font-size:13px">
+          📞 Oqtosh Roddomiga Qo'ng'iroq (+998 97 243 01 24)
+        </a>
+      </div>
+    `;
+  } else {
+    setAzizaVideoState('talking');
+    if (d.suggest_appointment) {
+      const docIdAttr = d.appointment_doctor_id ? String(d.appointment_doctor_id) : '';
+      const docNameClean = (d.appointment_doctor || "Klinika Shifokori").replace(/'/g, "\\'");
+      const docSpecialty = d.appointment_specialty ? ` (${d.appointment_specialty})` : '';
+      extraCta = `
+        <div class="mt-2 p-2" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;text-align:center">
+          <div class="fs-11 fw-600" style="color:#1e40af">${d.reason || "Mutaxassis ko'rigi tavsiya etiladi"}</div>
+          <button onclick="selectDoctorAndBook('${docIdAttr}', '${docNameClean}')" style="margin-top:6px;background:#2563eb;color:#fff;border:none;padding:8px 16px;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">
+            <span>🩺</span>
+            <span>${d.appointment_doctor || "Shifokor"}${docSpecialty} qabuliga yozilish</span>
+          </button>
+        </div>
+      `;
+    }
+  }
+
+  const formattedReply = (d.reply || '')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+
+  azizaBubble.innerHTML = `
+    <div style="width:36px;height:36px;border-radius:50%;background:#fce7f3;color:#be185d;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">🌸</div>
+    <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:14px;color:#1e293b;line-height:1.4;max-width:85%">
+      <div>${formattedReply}</div>
+      ${extraCta}
+    </div>
+  `;
+  chatBox.appendChild(azizaBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  speakAzizaReply(d.reply, d.urgency);
+}
+
+// 🎤 OVOZLI MULOQOT (STT) FUNKSIYALARI
+async function toggleAzizaVoiceRecording() {
+  if (azizaIsRecording) {
+    stopAndSendAzizaVoiceRecording();
+  } else {
+    startAzizaVoiceRecording();
+  }
+}
+
+async function startAzizaVoiceRecording() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("Brauzeringiz ovoz yozishni qo'llab-quvvatlamaydi", "error");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    azizaAudioChunks = [];
+    azizaMediaRecorder = new MediaRecorder(stream);
+
+    azizaMediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) azizaAudioChunks.push(e.data);
+    };
+
+    azizaMediaRecorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      if (azizaAudioChunks.length > 0) {
+        const audioBlob = new Blob(azizaAudioChunks, { type: azizaMediaRecorder.mimeType || 'audio/webm' });
+        await sendAzizaVoiceAudio(audioBlob);
+      }
+    };
+
+    azizaMediaRecorder.start();
+    azizaIsRecording = true;
+    updateAzizaRecordingUI(true);
+
+    azizaRecordStartTime = Date.now();
+    const timerEl = document.getElementById('azizaRecordTimer');
+    if (timerEl) timerEl.textContent = '00:00';
+    clearInterval(azizaRecordTimerInterval);
+    azizaRecordTimerInterval = setInterval(() => {
+      const diffSec = Math.floor((Date.now() - azizaRecordStartTime) / 1000);
+      const m = String(Math.floor(diffSec / 60)).padStart(2, '0');
+      const s = String(diffSec % 60).padStart(2, '0');
+      if (timerEl) timerEl.textContent = `${m}:${s}`;
+    }, 500);
+
+  } catch (err) {
+    console.error('Mic access error:', err);
+    showToast("Mikrofon ruxsati berilmadi", "error");
+    updateAzizaRecordingUI(false);
+  }
+}
+
+function stopAndSendAzizaVoiceRecording() {
+  clearInterval(azizaRecordTimerInterval);
+  if (azizaMediaRecorder && azizaMediaRecorder.state !== 'inactive') {
+    azizaMediaRecorder.stop();
+  }
+  azizaIsRecording = false;
+  updateAzizaRecordingUI(false);
+}
+
+function cancelAzizaVoiceRecording() {
+  clearInterval(azizaRecordTimerInterval);
+  if (azizaMediaRecorder && azizaMediaRecorder.state !== 'inactive') {
+    azizaAudioChunks = [];
+    azizaMediaRecorder.stop();
+  }
+  azizaIsRecording = false;
+  updateAzizaRecordingUI(false);
+  showToast("Ovoz yozish bekor qilindi");
+}
+
+function updateAzizaRecordingUI(isRec) {
+  const micBtn = document.getElementById('azizaMicBtn');
+  const micIcon = document.getElementById('azizaMicIcon');
+  const recPill = document.getElementById('azizaRecordingPill');
+  const chatInput = document.getElementById('azizaChatInput');
+
+  if (isRec) {
+    if (micBtn) {
+      micBtn.style.background = '#ef4444';
+      micBtn.style.color = '#ffffff';
+      micBtn.style.borderColor = '#dc2626';
+    }
+    if (micIcon) micIcon.textContent = 'stop';
+    if (recPill) {
+      recPill.classList.remove('d-none');
+      recPill.classList.add('d-flex');
+    }
+    if (chatInput) chatInput.placeholder = "Ovozingiz yozilmoqda... Tugatish uchun bosing";
+  } else {
+    if (micBtn) {
+      micBtn.style.background = '#fdf2f8';
+      micBtn.style.color = '#be185d';
+      micBtn.style.borderColor = '#fbcfe8';
+    }
+    if (micIcon) micIcon.textContent = 'mic';
+    if (recPill) {
+      recPill.classList.add('d-none');
+      recPill.classList.remove('d-flex');
+    }
+    if (chatInput) chatInput.placeholder = "Savolingizni yozing...";
+  }
+}
+
+async function sendAzizaVoiceAudio(blob) {
+  const chatBox = document.getElementById('azizaChatMessages');
+  
+  const sendingBubble = document.createElement('div');
+  sendingBubble.className = 'd-flex justify-end';
+  sendingBubble.innerHTML = `
+    <div style="background:#fce7f3;color:#be185d;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:13px;display:flex;align-items:center;gap:6px">
+      <span class="material-symbols-outlined" style="font-size:18px;animation:spin 1.5s linear infinite">sync</span>
+      <span>Ovoz GPU STT orqali tahlil qilinmoqda...</span>
+    </div>
+  `;
+  chatBox.appendChild(sendingBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  const reader = new FileReader();
+  reader.readAsDataURL(blob);
+  reader.onloadend = async () => {
+    const base64Data = reader.result;
+    try {
+      setAzizaVideoState('talking');
+      const res = await fetch('/api/tma/aziza/voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+        body: JSON.stringify({
+          audio_base64: base64Data,
+          patient_id: currentPatientId || null,
+          history: azizaChatHistory,
+          pregnancy_context: azizaPregnancyContext
+        })
+      });
+      sendingBubble.remove();
+      const d = await res.json();
+      if (d.success) {
+        const userBubble = document.createElement('div');
+        userBubble.className = 'd-flex justify-end';
+        userBubble.innerHTML = `
+          <div style="background:var(--primary);color:#fff;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:14px;max-width:85%;line-height:1.4">
+            <div style="font-size:11px;opacity:0.85;margin-bottom:2px">🎤 Ovozli savolingiz:</div>
+            ${d.user_text || 'Ovozli xabar'}
+          </div>
+        `;
+        chatBox.appendChild(userBubble);
+        chatBox.scrollTop = chatBox.scrollHeight;
+
+        azizaChatHistory.push({ role: 'user', content: d.user_text || 'Ovozli savol' });
+        azizaChatHistory.push({ role: 'assistant', content: d.reply });
+
+        renderAzizaReply(d);
+      } else {
+        setAzizaVideoState('idle');
+        showToast(d.error || 'Ovozni aniqlashda xatolik', 'error');
+      }
+    } catch (e) {
+      sendingBubble.remove();
+      setAzizaVideoState('idle');
+      showToast('Ovoz yuborishda tarmoq xatosi', 'error');
+    }
+  };
+}
+
+// 📷 UZI VA HUJJAT VISION TAHLIL FUNKSIYALARI
+async function handleAzizaImageUpload(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+
+  const chatBox = document.getElementById('azizaChatMessages');
+  const previewUrl = URL.createObjectURL(file);
+  const userBubble = document.createElement('div');
+  userBubble.className = 'd-flex justify-end';
+  userBubble.innerHTML = `
+    <div style="background:var(--primary);color:#fff;border-radius:16px 16px 4px 16px;padding:8px;max-width:75%">
+      <div style="font-size:11px;opacity:0.85;margin-bottom:4px;padding:0 4px">📷 Tibbiy hujjat / UZI:</div>
+      <img src="${previewUrl}" style="max-width:100%;max-height:200px;border-radius:10px;display:block;object-fit:cover">
+    </div>
+  `;
+  chatBox.appendChild(userBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  const loadingBubble = document.createElement('div');
+  loadingBubble.className = 'd-flex gap-2 aziza-loading';
+  loadingBubble.innerHTML = `
+    <div style="width:36px;height:36px;border-radius:50%;background:#fce7f3;color:#be185d;display:flex;align-items:center;justify-content:center;flex-shrink:0">🔍</div>
+    <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:13px;color:#be185d">
+      Hujjat / tahlil tahlil qilinmoqda (Groq Vision)...
+    </div>
+  `;
+  chatBox.appendChild(loadingBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  try {
+    const resizedBase64 = await resizeImageToMax(file, 1280, 0.82);
+    setAzizaVideoState('talking');
+
+    const res = await fetch('/api/tma/aziza/analyze-document', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+      body: JSON.stringify({
+        image_base64: resizedBase64,
+        patient_id: currentPatientId || null,
+        pregnancy_context: azizaPregnancyContext
+      })
+    });
+    loadingBubble.remove();
+    const d = await res.json();
+    if (d.success) {
+      azizaChatHistory.push({ role: 'user', content: '[Tibbiy rasm yuklandi]' });
+      azizaChatHistory.push({ role: 'assistant', content: d.reply });
+      renderAzizaReply(d);
+    } else {
+      setAzizaVideoState('idle');
+      showToast(d.error || 'Hujjatni tahlil qilishda xatolik', 'error');
+    }
+  } catch (err) {
+    loadingBubble.remove();
+    setAzizaVideoState('idle');
+    console.error('Vision analysis error:', err);
+    showToast('Tahlil qilishda xatolik yuz berdi', 'error');
+  }
+}
+
+function resizeImageToMax(file, maxDimension, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      let width = img.width;
+      let height = img.height;
+      if (width > maxDimension || height > maxDimension) {
+        if (width > height) {
+          height = Math.round((height * maxDimension) / width);
+          width = maxDimension;
+        } else {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
 }
 
 async function calcAzizaWeek(){
@@ -1169,49 +1549,7 @@ async function sendAzizaMessage(){
     if(d.success){
       azizaChatHistory.push({ role: 'user', content: msg });
       azizaChatHistory.push({ role: 'assistant', content: d.reply });
-
-      const azizaBubble = document.createElement('div');
-      azizaBubble.className = 'd-flex gap-2';
-
-      let extraCta = '';
-      if(d.urgency === 'red'){
-        setAzizaVideoState('alert');
-        extraCta = `
-          <div class="mt-2 p-2" style="background:#fee2e2;border:1px solid #ef4444;border-radius:10px;text-align:center">
-            <div class="fs-12 fw-700" style="color:#b91c1c">FAVQULODDA QO'NG'IROQ:</div>
-            <a href="tel:+998972430124" style="display:inline-block;margin-top:4px;background:#dc2626;color:#fff;padding:8px 16px;border-radius:8px;font-weight:700;text-decoration:none;font-size:13px">
-              📞 Oqtosh Roddomiga Qo'ng'iroq (+998 97 243 01 24)
-            </a>
-          </div>
-        `;
-      } else {
-        setAzizaVideoState('talking');
-        speakAzizaReply(d.reply);
-        if(d.suggest_appointment){
-          const docIdAttr = d.appointment_doctor_id ? String(d.appointment_doctor_id) : '';
-          const docNameClean = (d.appointment_doctor || "Klinika Shifokori").replace(/'/g, "\\'");
-          const docSpecialty = d.appointment_specialty ? ` (${d.appointment_specialty})` : '';
-          extraCta = `
-            <div class="mt-2 p-2" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;text-align:center">
-              <div class="fs-11 fw-600" style="color:#1e40af">${d.reason || "Mutaxassis ko'rigi tavsiya etiladi"}</div>
-              <button onclick="selectDoctorAndBook('${docIdAttr}', '${docNameClean}')" style="margin-top:6px;background:#2563eb;color:#fff;border:none;padding:8px 16px;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">
-                <span>🩺</span>
-                <span>${d.appointment_doctor || "Shifokor"}${docSpecialty} qabuliga yozilish</span>
-              </button>
-            </div>
-          `;
-        }
-      }
-
-      azizaBubble.innerHTML = `
-        <div style="width:36px;height:36px;border-radius:50%;background:#fce7f3;color:#be185d;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">🌸</div>
-        <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:14px;color:#1e293b;line-height:1.4;max-width:85%">
-          <div>${d.reply.replace(/\n/g, '<br>')}</div>
-          ${extraCta}
-        </div>
-      `;
-      chatBox.appendChild(azizaBubble);
-      chatBox.scrollTop = chatBox.scrollHeight;
+      renderAzizaReply(d);
     } else {
       setAzizaVideoState('idle');
       showToast(d.error || 'Xatolik yuz berdi', 'error');

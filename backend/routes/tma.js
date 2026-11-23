@@ -1,4 +1,5 @@
-import { midwifeAgent, calculateGestationalAge, PREGNANCY_WEEKS_DATA } from '../../ai/agents/midwife-agent.js';
+import { midwifeAgent, calculateGestationalAge, PREGNANCY_WEEKS_DATA, sendClinicEmergencyAlert } from '../../ai/agents/midwife-agent.js';
+import { normalizeNumbersInText } from '../services/itn-normalizer.js';
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { safeError } from '../services/safe-error.js';
@@ -714,10 +715,201 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     }
   });
 
+  // Matndan Markdown belgilarini tozalash (TTS ovoz ravon chiqishi uchun)
+  function stripMarkdownForTts(text) {
+    if (!text) return '';
+    return text
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/!\[.*?\]\(.*?\)/g, '')
+      .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/(\*\*|__)(.*?)\1/g, '$2')
+      .replace(/(\*|_)(.*?)\1/g, '$2')
+      .replace(/^\s*[-+*]\s+/gm, '')
+      .replace(/^\s*\d+\.\s+/gm, '')
+      .replace(/^\s*>\s+/gm, '')
+      .replace(/tel:\S+/g, '')
+      .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Ovozni transkripsiya qilish (1-urinish: Klinika GPU-STT 4000ms timeout; 2-urinish: Groq Whisper)
+  async function transcribeAzizaAudio(audioBuffer, filename = 'audio.webm') {
+    const gpuUrls = [
+      process.env.GPU_STT_URL || 'http://host.docker.internal:8081',
+      'http://172.17.0.1:8081',
+      'http://localhost:8081'
+    ];
+
+    // 1-URINISH: Klinika GPU-STT (Reverse Tunnel orqali)
+    for (const baseUrl of gpuUrls) {
+      try {
+        const form = new FormData();
+        form.append('file', new Blob([audioBuffer], { type: 'audio/webm' }), filename);
+        form.append('language', 'uz');
+
+        const res = await fetch(`${baseUrl}/transcribe`, {
+          method: 'POST',
+          body: form,
+          signal: AbortSignal.timeout(4000)
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.text) {
+            console.log(`[AZIZA STT] GPU-STT muvaffaqiyatli transkripsiya qildi (${baseUrl}): "${data.text}"`);
+            return { text: normalizeNumbersInText(data.text), provider: 'clinic-gpu-stt' };
+          }
+        }
+      } catch (err) {
+        console.warn(`[AZIZA STT] GPU-STT (${baseUrl}) xatosi yoki 4s timeout: ${err.message}`);
+      }
+    }
+
+    // 2-URINISH: Groq Whisper (whisper-large-v3) Fallback
+    const groqKey = process.env.GROQ_API_KEY;
+    if (groqKey && groqKey !== '***') {
+      try {
+        console.log('[AZIZA STT] Groq Whisper (whisper-large-v3) fallback ga o\'tilmoqda...');
+        const form = new FormData();
+        form.append('file', new Blob([audioBuffer], { type: 'audio/webm' }), filename);
+        form.append('model', 'whisper-large-v3');
+        form.append('language', 'uz');
+
+        const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${groqKey}` },
+          body: form,
+          signal: AbortSignal.timeout(10000)
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.text) {
+            console.log(`[AZIZA STT] Groq Whisper transkripsiya qildi: "${data.text}"`);
+            return { text: normalizeNumbersInText(data.text), provider: 'groq-whisper' };
+          }
+        }
+      } catch (err) {
+        console.error('[AZIZA STT] Groq Whisper xatosi:', err.message);
+      }
+    }
+
+    return { text: '', error: 'Ovoz aniqlanmadi' };
+  }
+
+  // Vision tahlil: UZI yoki laboratoriya tahlilini Groq Vision (qwen/qwen3.8-27b) orqali o'rganish
+  async function analyzeAzizaVisionDocument({ imageBase64, imageUrl, documentType, textContent, patientInfo, pregnancyContext, clinicDoctors = [] }) {
+    const groqKey = process.env.GROQ_API_KEY;
+    if (!groqKey) {
+      throw new Error("Vision tahlili uchun GROQ_API_KEY sozlanmagan");
+    }
+
+    const doctorsListText = clinicDoctors.length > 0
+      ? clinicDoctors.map(d => `- ID: "${d.id}", Ismi: "${d.full_name || d.first_name}", Mutaxassisligi: "${d.specialty || 'Shifokor'}"`).join('\n')
+      : `- ID: "default", Ismi: "Navbatchi Akusher-ginekolog", Mutaxassisligi: "Akusher-ginekolog"`;
+
+    const systemPrompt = `Siz "Aziza AI" — Oqtosh Klinikasi ("Gulnigor Shifomed" XK) virtual akusherkasisiz.
+Bemor homilador ayol UZI xulosasi yoki laboratoriya tahlili rasmini yubordi.
+Ushbu rasm/hujjatni diqqat bilan o'rganib, undagi asosiy ko'rsatkichlarni (homila o'lchamlari BPR/KTR, suv miqdori, yo'ldosh joylashuvi yoki gemoglobin, oqsil, leykotsitlar) bo'lajak onaga mehrli, tinchlantiruvchi va tushunarli tilda izohlab bering.
+
+QAT'IY TIBBIY QOIDALAR (BUZISH MUTLAQO TAQIQLANADI):
+1. ANIQ TASHXIS QO'YISH VA ANIQ DORI/VITAMIN NOMI VA DOZASINI TAVSIYA QILISH QAT'IYAN TAQIQLANADI! (Hech qachon dori yoki vitamin nomini yozmang, faqat "shifokoringiz bilan maslahatlashing" deb uqtiring).
+2. KLINIKA SHIFOKORLARI RO'YXATI:
+${doctorsListText}
+Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik nazorati bo'lsa — Akusher-ginekologni) ro'yxatdagi eng mos shifokor(lar)ni tavsiya qiling.
+3. TRIAJ (urgency):
+  * "red": Agar xulosada homila xavfi (suvsizlik, retroxorial gematoma, yurak urishi pastligi yoki yo'qligi, og'ir preeklampsiya) ko'rinsa;
+  * "yellow": Ko'rsatkichlar me'yordan biroz og'ishgan bo'lsa yoki navbatdagi skrining ko'rigi zarur bo'lsa;
+  * "green": Barcha ko'rsatkichlar homiladorlik muddatiga to'liq mos va me'yorda bo'lsa.
+4. Javobni FAQAT quyidagi JSON formatida qaytaring:
+{
+  "reply": "Onajonga mehrli, tushunarli izoh (aniq dori/dozalarsiz)",
+  "urgency": "green | yellow | red",
+  "suggest_appointment": true,
+  "appointment_doctor_id": "yuqoridagi ro'yxatdan shifokor ID si yoki null",
+  "appointment_doctor": "shifokor ismi yoki null",
+  "appointment_specialty": "mutaxassisligi yoki null",
+  "reason": "Ko'rik tavsiya qilish sababi",
+  "suggested_actions": ["Tinchlaning va dam oling", "Shifokor ko'rigiga yoziling"]
+}`;
+
+    let finalImgUrl = imageUrl;
+    if (!finalImgUrl && imageBase64) {
+      finalImgUrl = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
+    }
+
+    const userContent = [
+      { type: 'text', text: `Hujjat turi: ${documentType || 'UZI / Laboratoriya tahlili'}. ${textContent ? 'Izoh: ' + textContent : ''}\nIltimos, ushbu tahlilni homiladorlik nuqtai nazaridan tekshirib bering.` }
+    ];
+    if (finalImgUrl) {
+      userContent.push({ type: 'image_url', image_url: { url: finalImgUrl } });
+    }
+
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; FalconAI/1.0)',
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${groqKey}`
+      },
+      body: JSON.stringify({
+        model: 'qwen/qwen3.8-27b',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userContent }
+        ],
+        temperature: 0.1,
+        response_format: { type: 'json_object' }
+      }),
+      signal: AbortSignal.timeout(30000)
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Groq Vision HTTP ${res.status}: ${errText}`);
+    }
+
+    const data = await res.json();
+    const rawContent = data.choices?.[0]?.message?.content || '{}';
+    let parsed = {};
+    try {
+      parsed = JSON.parse(rawContent);
+    } catch (_) {
+      parsed = { reply: rawContent, urgency: 'green', suggest_appointment: false };
+    }
+
+    // RED bayroq aniqlanganda darhol Telegram alert
+    if (parsed.urgency === 'red') {
+      void sendClinicEmergencyAlert({
+        patientInfo,
+        gestationalWeek: pregnancyContext?.weeks,
+        userMsg: `[UZI / Tahlil rasmi tahlilida RED Flag]: ${parsed.reason || parsed.reply?.slice(0, 150)}`
+      }).catch(err => console.error('[AZIZA VISION RED ALERT ERROR]:', err));
+    }
+
+    return parsed;
+  }
+
   router.post('/aziza/voice', async (req, res) => {
     try {
-      const { message, text, audio_url, history, pregnancy_context } = req.body || {};
-      const userText = message || text;
+      const { audio_base64, message, text, audio_url, history, pregnancy_context } = req.body || {};
+      let userText = message || text || '';
+      let sttProvider = null;
+
+      if (audio_base64) {
+        const cleanB64 = audio_base64.replace(/^data:audio\/[^;]+;base64,/, '');
+        const audioBuf = Buffer.from(cleanB64, 'base64');
+        const sttRes = await transcribeAzizaAudio(audioBuf, 'voice.webm');
+        if (!sttRes.text) {
+          return res.status(400).json({ success: false, error: sttRes.error || "Ovoz aniqlanmadi" });
+        }
+        userText = sttRes.text;
+        sttProvider = sttRes.provider;
+      }
+
       if (!userText && !audio_url) {
         return res.status(400).json({ success: false, error: "Ovozli xabar yoki matn talab qilinadi" });
       }
@@ -744,7 +936,42 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         patient_info: patientInfo,
         clinic_doctors: clinicDoctors
       });
-      res.json({ success: true, ...result });
+      res.json({ success: true, user_text: userText, stt_provider: sttProvider, ...result });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  router.post('/aziza/tts', async (req, res) => {
+    try {
+      const { text, voice } = req.body || {};
+      if (!text) {
+        return res.status(400).json({ success: false, error: "Matn talab qilinadi" });
+      }
+
+      const cleanText = stripMarkdownForTts(text).slice(0, 600);
+      const ttsUrl = process.env.FALCON_TTS_URL || 'http://172.17.0.1:8082';
+
+      const ttsRes = await fetch(`${ttsUrl}/synthesize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: cleanText,
+          voice: voice || 'uz-UZ-MadinaNeural',
+          format: 'mp3'
+        }),
+        signal: AbortSignal.timeout(15000)
+      });
+
+      if (!ttsRes.ok) {
+        throw new Error(`TTS HTTP ${ttsRes.status}`);
+      }
+
+      const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', audioBuf.length);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.end(audioBuf);
     } catch (e) {
       safeError(res, e);
     }
@@ -752,9 +979,9 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
 
   router.post('/aziza/analyze-document', async (req, res) => {
     try {
-      const { document_type, text_content, image_url, history, pregnancy_context } = req.body || {};
-      if (!text_content && !image_url) {
-        return res.status(400).json({ success: false, error: "Hujjat matni yoki rasm havolasi talab qilinadi" });
+      const { document_type, text_content, image_url, image_base64, history, pregnancy_context } = req.body || {};
+      if (!text_content && !image_url && !image_base64) {
+        return res.status(400).json({ success: false, error: "Hujjat matni yoki rasmi talab qilinadi" });
       }
 
       const tenantId = getTenantId(req);
@@ -772,7 +999,20 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         phone: patient?.phone || ''
       };
 
-      const docPrompt = `[Bemor yuborgan tibbiy hujjat: ${document_type || "UZI / Laboratoriya tahlili"}]\nMatni / Tavsifi: ${text_content || "Rasm ilova qilingan: " + image_url}\nIltimos, ushbu tahlilni homiladorlik nuqtai nazaridan tushuntirib bering va agar ko'rik zarur bo'lsa, mos mutaxassisni tavsiya qiling.`;
+      if (image_base64 || image_url) {
+        const visionResult = await analyzeAzizaVisionDocument({
+          imageBase64: image_base64,
+          imageUrl: image_url,
+          documentType: document_type,
+          textContent: text_content,
+          patientInfo,
+          pregnancyContext: pregnancy_context,
+          clinicDoctors
+        });
+        return res.json({ success: true, ...visionResult });
+      }
+
+      const docPrompt = `[Bemor yuborgan tibbiy hujjat: ${document_type || "UZI / Laboratoriya tahlili"}]\nMatni / Tavsifi: ${text_content}\nIltimos, ushbu tahlilni homiladorlik nuqtai nazaridan tushuntirib bering va agar ko'rik zarur bo'lsa, mos mutaxassisni tavsiya qiling.`;
 
       const result = await midwifeAgent.handler({
         message: docPrompt,
