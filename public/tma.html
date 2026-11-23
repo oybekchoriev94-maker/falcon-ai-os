@@ -1265,6 +1265,40 @@ function renderAzizaReply(d) {
   speakAzizaReply(d.reply, d.urgency);
 }
 
+function getSupportedAudioMimeType() {
+  if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) {
+    return '';
+  }
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || 
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  
+  const iosTypes = [
+    'audio/mp4',
+    'audio/aac',
+    'audio/m4a',
+    'audio/webm;codecs=opus',
+    'audio/webm'
+  ];
+
+  const standardTypes = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/aac',
+    'audio/ogg;codecs=opus'
+  ];
+
+  const candidateList = isIOS ? iosTypes : standardTypes;
+  for (const mime of candidateList) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) {
+        return mime;
+      }
+    } catch(e){}
+  }
+  return '';
+}
+
 // 🎤 OVOZLI MULOQOT (STT) FUNKSIYALARI
 async function toggleAzizaVoiceRecording() {
   if (azizaIsRecording) {
@@ -1282,21 +1316,43 @@ async function startAzizaVoiceRecording() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     azizaAudioChunks = [];
-    azizaMediaRecorder = new MediaRecorder(stream);
+
+    const selectedMime = getSupportedAudioMimeType();
+    const options = selectedMime ? { mimeType: selectedMime } : {};
+    try {
+      azizaMediaRecorder = new MediaRecorder(stream, options);
+    } catch (e) {
+      console.warn('MediaRecorder options fallback:', e);
+      azizaMediaRecorder = new MediaRecorder(stream);
+    }
 
     azizaMediaRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) azizaAudioChunks.push(e.data);
     };
 
     azizaMediaRecorder.onstop = async () => {
-      stream.getTracks().forEach(t => t.stop());
-      if (azizaAudioChunks.length > 0) {
-        const audioBlob = new Blob(azizaAudioChunks, { type: azizaMediaRecorder.mimeType || 'audio/webm' });
-        await sendAzizaVoiceAudio(audioBlob);
+      try {
+        stream.getTracks().forEach(t => t.stop());
+      } catch(e){}
+
+      if (!azizaAudioChunks || azizaAudioChunks.length === 0) {
+        showToast("Ovoz yozilmadi (audio olingan ma'lumot bo'sh)", "error");
+        return;
       }
+
+      const finalMime = azizaMediaRecorder.mimeType || selectedMime || 'audio/mp4';
+      const audioBlob = new Blob(azizaAudioChunks, { type: finalMime });
+
+      if (audioBlob.size < 100) {
+        showToast(`Ovoz juda qisqa yoki bo'sh (${audioBlob.size} bayt)`, "error");
+        return;
+      }
+
+      await sendAzizaVoiceAudio(audioBlob);
     };
 
-    azizaMediaRecorder.start();
+    // Use timeslice 250ms to ensure iOS WebKit flushes data chunks
+    azizaMediaRecorder.start(250);
     azizaIsRecording = true;
     updateAzizaRecordingUI(true);
 
@@ -1313,14 +1369,15 @@ async function startAzizaVoiceRecording() {
 
   } catch (err) {
     console.error('Mic access error:', err);
-    showToast("Mikrofon ruxsati berilmadi", "error");
+    showToast(`Mikrofon ruxsati berilmadi (${err.message || err})`, "error");
     updateAzizaRecordingUI(false);
   }
 }
 
 function stopAndSendAzizaVoiceRecording() {
   clearInterval(azizaRecordTimerInterval);
-  if (azizaMediaRecorder && azizaMediaRecorder.state !== 'inactive') {
+  if (azizaMediaRecorder && azizaMediaRecorder.state === 'recording') {
+    try { azizaMediaRecorder.requestData(); } catch(e){}
     azizaMediaRecorder.stop();
   }
   azizaIsRecording = false;
@@ -1372,14 +1429,20 @@ function updateAzizaRecordingUI(isRec) {
 }
 
 async function sendAzizaVoiceAudio(blob) {
+  if (!blob || blob.size < 100) {
+    showToast(`Ovoz juda qisqa (${blob ? blob.size : 0} bayt)`, "error");
+    return;
+  }
+
   const chatBox = document.getElementById('azizaChatMessages');
+  const sizeKb = Math.round(blob.size / 1024) || 1;
   
   const sendingBubble = document.createElement('div');
   sendingBubble.className = 'd-flex justify-end';
   sendingBubble.innerHTML = `
     <div style="background:#fce7f3;color:#be185d;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:13px;display:flex;align-items:center;gap:6px">
       <span class="material-symbols-outlined" style="font-size:18px;animation:spin 1.5s linear infinite">sync</span>
-      <span>Ovoz GPU STT orqali tahlil qilinmoqda...</span>
+      <span>Ovoz GPU STT orqali tahlil qilinmoqda (${sizeKb} KB)...</span>
     </div>
   `;
   chatBox.appendChild(sendingBubble);
@@ -1389,6 +1452,13 @@ async function sendAzizaVoiceAudio(blob) {
   reader.readAsDataURL(blob);
   reader.onloadend = async () => {
     const base64Data = reader.result;
+    if (!base64Data || typeof base64Data !== 'string') {
+      sendingBubble.remove();
+      setAzizaVideoState('idle');
+      showToast("Audio ma'lumotini o'qishda xatolik", "error");
+      return;
+    }
+
     try {
       setAzizaVideoState('talking');
       const res = await fetch('/api/tma/aziza/voice', {
@@ -1401,9 +1471,27 @@ async function sendAzizaVoiceAudio(blob) {
           pregnancy_context: azizaPregnancyContext
         })
       });
+
       sendingBubble.remove();
+
+      if (!res.ok) {
+        let errDetail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson && errJson.error) errDetail += `: ${errJson.error}`;
+        } catch (_) {
+          try {
+            const errText = await res.text();
+            if (errText) errDetail += `: ${errText.slice(0, 80)}`;
+          } catch (_) {}
+        }
+        setAzizaVideoState('idle');
+        showToast(`Xatolik (${errDetail})`, "error");
+        return;
+      }
+
       const d = await res.json();
-      if (d.success) {
+      if (d && d.success) {
         const userBubble = document.createElement('div');
         userBubble.className = 'd-flex justify-end';
         userBubble.innerHTML = `
@@ -1421,13 +1509,19 @@ async function sendAzizaVoiceAudio(blob) {
         renderAzizaReply(d);
       } else {
         setAzizaVideoState('idle');
-        showToast(d.error || 'Ovozni aniqlashda xatolik', 'error');
+        showToast((d && d.error) || 'Ovozni aniqlashda xatolik', 'error');
       }
     } catch (e) {
       sendingBubble.remove();
       setAzizaVideoState('idle');
-      showToast('Ovoz yuborishda tarmoq xatosi', 'error');
+      console.error('sendAzizaVoiceAudio fetch error:', e);
+      showToast(`Ovoz yuborishda xatolik: ${e.message || e}`, 'error');
     }
+  };
+  reader.onerror = (err) => {
+    sendingBubble.remove();
+    setAzizaVideoState('idle');
+    showToast("Fayl o'qishda xatolik", "error");
   };
 }
 

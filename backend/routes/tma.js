@@ -735,8 +735,8 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
       .trim();
   }
 
-  // Ovozni transkripsiya qilish (1-urinish: Klinika GPU-STT 4000ms timeout; 2-urinish: Groq Whisper)
-  async function transcribeAzizaAudio(audioBuffer, filename = 'audio.webm') {
+  // Ovozni transkripsiya qilish (1-urinish: Klinika GPU-STT 2500ms timeout; 2-urinish: Groq Whisper)
+  async function transcribeAzizaAudio(audioBuffer, filename = 'voice.webm', mimeType = 'audio/webm') {
     const gpuUrls = [
       process.env.GPU_STT_URL || 'http://host.docker.internal:8081',
       'http://172.17.0.1:8081',
@@ -747,7 +747,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     for (const baseUrl of gpuUrls) {
       try {
         const form = new FormData();
-        form.append('file', new Blob([audioBuffer], { type: 'audio/webm' }), filename);
+        form.append('file', new Blob([audioBuffer], { type: mimeType }), filename);
         form.append('language', 'uz');
 
         const res = await fetch(`${baseUrl}/transcribe`, {
@@ -759,7 +759,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         if (res.ok) {
           const data = await res.json();
           if (data?.text) {
-            console.log(`[AZIZA STT] GPU-STT muvaffaqiyatli transkripsiya qildi (${baseUrl}): "${data.text}"`);
+            console.log(`[AZIZA STT] GPU-STT muvaffaqiyatli transkripsiya qildi (${baseUrl}, ${filename}): "${data.text}"`);
             return { text: normalizeNumbersInText(data.text), provider: 'clinic-gpu-stt' };
           }
         }
@@ -772,15 +772,18 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     const groqKey = process.env.GROQ_API_KEY;
     if (groqKey && groqKey !== '***') {
       try {
-        console.log('[AZIZA STT] Groq Whisper (whisper-large-v3) fallback ga o\'tilmoqda...');
+        console.log(`[AZIZA STT] Groq Whisper (whisper-large-v3) fallback ga o'tilmoqda (${filename}, ${mimeType})...`);
         const form = new FormData();
-        form.append('file', new Blob([audioBuffer], { type: 'audio/webm' }), filename);
+        form.append('file', new Blob([audioBuffer], { type: mimeType }), filename);
         form.append('model', 'whisper-large-v3');
         form.append('language', 'uz');
 
         const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
           method: 'POST',
-          headers: { 'Authorization': `Bearer ${groqKey}` },
+          headers: {
+            'Authorization': `Bearer ${groqKey}`,
+            'User-Agent': 'Mozilla/5.0 (compatible; FalconAI/1.0)'
+          },
           body: form,
           signal: AbortSignal.timeout(10000)
         });
@@ -791,6 +794,9 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
             console.log(`[AZIZA STT] Groq Whisper transkripsiya qildi: "${data.text}"`);
             return { text: normalizeNumbersInText(data.text), provider: 'groq-whisper' };
           }
+        } else {
+          const errBody = await res.text().catch(() => '');
+          console.error(`[AZIZA STT] Groq Whisper HTTP ${res.status}: ${errBody}`);
         }
       } catch (err) {
         console.error('[AZIZA STT] Groq Whisper xatosi:', err.message);
@@ -900,9 +906,47 @@ Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik naz
       let sttProvider = null;
 
       if (audio_base64) {
-        const cleanB64 = audio_base64.replace(/^data:audio\/[^;]+;base64,/, '');
+        const mimeMatch = String(audio_base64).match(/^data:([^;]+);base64,/i);
+        const detectedMime = (mimeMatch ? mimeMatch[1] : '').toLowerCase();
+        const cleanB64 = String(audio_base64).replace(/^data:[^;]+;base64,/i, '').trim();
         const audioBuf = Buffer.from(cleanB64, 'base64');
-        const sttRes = await transcribeAzizaAudio(audioBuf, 'voice.webm');
+
+        if (!audioBuf || audioBuf.length === 0) {
+          return res.status(400).json({ success: false, error: "Audio ma'lumotlari bo'sh (0 bayt)" });
+        }
+
+        let ext = 'webm';
+        let mimeType = 'audio/webm';
+        if (detectedMime.includes('mp4') || detectedMime.includes('m4a') || detectedMime.includes('aac')) {
+          ext = 'm4a';
+          mimeType = 'audio/mp4';
+        } else if (detectedMime.includes('wav')) {
+          ext = 'wav';
+          mimeType = 'audio/wav';
+        } else if (detectedMime.includes('ogg')) {
+          ext = 'ogg';
+          mimeType = 'audio/ogg';
+        } else {
+          // Binarlardan tekshirish (iOS Safari ba'zan data:video/mp4 yuboradi yoki MIME yo'q)
+          if (audioBuf.length >= 8) {
+            const magic = audioBuf.subarray(4, 8).toString('ascii');
+            if (magic === 'ftyp') {
+              ext = 'm4a';
+              mimeType = 'audio/mp4';
+            } else if (audioBuf.subarray(0, 4).toString('ascii') === 'RIFF') {
+              ext = 'wav';
+              mimeType = 'audio/wav';
+            } else if (audioBuf.subarray(0, 4).toString('hex') === '1a45dfa3') {
+              ext = 'webm';
+              mimeType = 'audio/webm';
+            }
+          }
+        }
+
+        const filename = `voice.${ext}`;
+        console.log(`[AZIZA VOICE] Qabul qilindi: ${audioBuf.length} bayt, MIME: ${detectedMime || 'noma\'lum'} -> ${mimeType} (${filename})`);
+
+        const sttRes = await transcribeAzizaAudio(audioBuf, filename, mimeType);
         if (!sttRes.text) {
           return res.status(400).json({ success: false, error: sttRes.error || "Ovoz aniqlanmadi" });
         }
