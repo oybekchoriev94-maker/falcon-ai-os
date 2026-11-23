@@ -810,7 +810,7 @@ button:disabled{opacity:0.6;cursor:not-allowed}
 </div>
 
 <script>
-const API='';let tg=null,telegramId='',userName='',registered=false,patientData=null,clinicCode='';
+const API='';let tg=null,telegramId='',userName='',registered=false,patientData=null,currentPatientId=null,clinicCode='';
 let allServices=[],catalogActiveCat='all',catalogSearchQuery='',bookingActiveCat='all';
 
 const CLINIC_DEPARTMENTS=[
@@ -903,7 +903,7 @@ async function init(){
     try{
       await api('POST','/api/tma/user/sync',{telegram_id:telegramId,first_name:userName,username:initData?.user?.username||'',patient_name:''});
       const data=await api('GET','/api/tma/my-data');
-      if(data?.registered&&data?.patient){registered=true;patientData=data.patient;document.getElementById('greetingLabel').textContent='Xush kelibsiz,'}
+      if(data?.registered&&data?.patient){registered=true;patientData=data.patient;currentPatientId=patientData.id||patientData.patient_id||null;document.getElementById('greetingLabel').textContent='Xush kelibsiz,'}
     }catch(e){console.warn('Sync error:',e)}
     showScreen('main');
     await Promise.all([loadDashboard(),loadDoctors(),loadServices(),loadConsultCatalog()]);
@@ -1466,7 +1466,7 @@ async function sendAzizaVoiceAudio(blob) {
         headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
         body: JSON.stringify({
           audio_base64: base64Data,
-          patient_id: currentPatientId || null,
+          patient_id: (typeof currentPatientId !== 'undefined' && currentPatientId) || (typeof patientData !== 'undefined' && patientData ? (patientData.id || patientData.patient_id) : null) || null,
           history: azizaChatHistory,
           pregnancy_context: azizaPregnancyContext
         })
@@ -1564,7 +1564,7 @@ async function handleAzizaImageUpload(event) {
       headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
       body: JSON.stringify({
         image_base64: resizedBase64,
-        patient_id: currentPatientId || null,
+        patient_id: (typeof currentPatientId !== 'undefined' && currentPatientId) || (typeof patientData !== 'undefined' && patientData ? (patientData.id || patientData.patient_id) : null) || null,
         pregnancy_context: azizaPregnancyContext
       })
     });
