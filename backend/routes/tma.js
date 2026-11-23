@@ -707,7 +707,8 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         history: history || [],
         pregnancy_context: pregnancy_context || {},
         patient_info: patientInfo,
-        clinic_doctors: clinicDoctors
+        clinic_doctors: clinicDoctors,
+        clinic_id: req.headers['x-clinic-code'] || 'oqtosh'
       });
       res.json({ success: true, ...result });
     } catch (e) {
@@ -979,6 +980,7 @@ Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik naz
         pregnancy_context: pregnancy_context || {},
         patient_info: patientInfo,
         clinic_doctors: clinicDoctors,
+        clinic_id: req.headers['x-clinic-code'] || 'oqtosh',
         is_voice: true
       });
       res.json({ success: true, user_text: userText, stt_provider: sttProvider, ...result });
@@ -1092,6 +1094,130 @@ Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik naz
     res.json({ success: true, weeks: PREGNANCY_WEEKS_DATA });
   });
 
-  return router;
+  // ==========================================
+  // AZIZA AI KNOWLEDGE BASE (RAG CRUD)
+  // ==========================================
+  router.get(['/aziza/kb', '/admin/aziza-kb'], async (req, res) => {
+    try {
+      const { category, is_active, q: searchQ, limit = 50, offset = 0 } = req.query;
+      let conditions = [];
+      let params = [];
+      let idx = 1;
 
+      if (category) {
+        conditions.push(`category = $${idx++}`);
+        params.push(category);
+      }
+      if (is_active !== undefined) {
+        conditions.push(`is_active = $${idx++}`);
+        params.push(is_active === 'true' || is_active === true);
+      }
+      if (searchQ) {
+        conditions.push(`(title ILIKE $${idx} OR content ILIKE $${idx} OR $${idx+1}::text = ANY(keywords))`);
+        params.push(`%${searchQ}%`);
+        params.push(searchQ);
+        idx += 2;
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      const queryParams = [...params, Number(limit), Number(offset)];
+
+      const items = await q(`
+        SELECT id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
+        FROM aziza_knowledge_base
+        ${whereClause}
+        ORDER BY created_at DESC
+        LIMIT $${idx++} OFFSET $${idx++}
+      `, queryParams);
+
+      const countRes = await qGet(`
+        SELECT COUNT(*) as total FROM aziza_knowledge_base ${whereClause}
+      `, params);
+
+      res.json({ success: true, items, total: Number(countRes?.total || 0) });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  router.post(['/aziza/kb', '/admin/aziza-kb'], async (req, res) => {
+    try {
+      const { category, title, keywords, content, triage_hint, clinic_id = 'oqtosh', is_active = true } = req.body || {};
+      if (!category || !title || !content) {
+        return res.status(400).json({ success: false, error: 'category, title va content maydonlari majburiy' });
+      }
+
+      const kwArray = Array.isArray(keywords)
+        ? keywords
+        : (typeof keywords === 'string' ? keywords.split(',').map(s => s.trim()).filter(Boolean) : []);
+
+      const validTriage = ['green', 'yellow', 'red'].includes(triage_hint) ? triage_hint : null;
+
+      const newItem = await qGet(`
+        INSERT INTO aziza_knowledge_base (clinic_id, category, title, keywords, content, triage_hint, is_active)
+        VALUES ($1, $2, $3, $4::TEXT[], $5, $6, $7)
+        RETURNING id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
+      `, [clinic_id || 'oqtosh', category, title, kwArray, content, validTriage, is_active ?? true]);
+
+      res.status(201).json({ success: true, item: newItem });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  router.put(['/aziza/kb/:id', '/admin/aziza-kb/:id'], async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { category, title, keywords, content, triage_hint, is_active, clinic_id } = req.body || {};
+
+      const existing = await qGet('SELECT * FROM aziza_knowledge_base WHERE id = $1', [id]);
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Bilim bazasi yozuvi topilmadi' });
+      }
+
+      const kwArray = keywords !== undefined
+        ? (Array.isArray(keywords) ? keywords : String(keywords).split(',').map(s => s.trim()).filter(Boolean))
+        : existing.keywords;
+
+      const validTriage = triage_hint !== undefined
+        ? (['green', 'yellow', 'red'].includes(triage_hint) ? triage_hint : null)
+        : existing.triage_hint;
+
+      const updated = await qGet(`
+        UPDATE aziza_knowledge_base
+        SET
+          category = COALESCE($1, category),
+          title = COALESCE($2, title),
+          keywords = $3::TEXT[],
+          content = COALESCE($4, content),
+          triage_hint = $5,
+          is_active = COALESCE($6, is_active),
+          clinic_id = COALESCE($7, clinic_id),
+          updated_at = NOW()
+        WHERE id = $8
+        RETURNING id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
+      `, [category || null, title || null, kwArray, content || null, validTriage, is_active !== undefined ? is_active : null, clinic_id || null, id]);
+
+      res.json({ success: true, item: updated });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  router.delete(['/aziza/kb/:id', '/admin/aziza-kb/:id'], async (req, res) => {
+    try {
+      const { id } = req.params;
+      const existing = await qGet('SELECT id FROM aziza_knowledge_base WHERE id = $1', [id]);
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Bilim bazasi yozuvi topilmadi' });
+      }
+
+      await q('DELETE FROM aziza_knowledge_base WHERE id = $1', [id]);
+      res.json({ success: true, message: 'Yozuv muvaffaqiyatli o\'chirildi', id });
+    } catch (e) {
+      safeError(res, e);
+    }
+  });
+
+  return router;
 }

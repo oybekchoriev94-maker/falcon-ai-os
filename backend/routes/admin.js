@@ -78,6 +78,32 @@ export default function adminRoutes() {
     }
   });
 
+  router.get('/users', async (req, res) => {
+    try {
+      const users = await q(`
+        SELECT u.id, u.username, u.role, u.created_at, t.name as tenant_name
+        FROM users u
+        JOIN tenants t ON t.id = u.tenant_id
+        ORDER BY u.created_at DESC LIMIT 200
+      `);
+      res.json({ success: true, users: users.map(u => ({ ...u, last_login: null })) });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  router.post('/tenants/:id/status', async (req, res) => {
+    try {
+      const tenant = await qGet("SELECT status FROM tenants WHERE id = $1", [req.params.id]);
+      if (!tenant) return res.status(404).json({ error: 'Tenant topilmadi' });
+      const next = tenant.status === 'suspended' ? 'active' : 'suspended';
+      await q("UPDATE tenants SET status = $1 WHERE id = $2", [next, req.params.id]);
+      res.json({ success: true, status: next });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   router.get('/subscriptions', async (req, res) => {
     try {
       const subs = await q(`
@@ -111,11 +137,12 @@ export default function adminRoutes() {
 
   router.get('/stats', async (req, res) => {
     try {
-      const [totalTenants, activeTenants, totalRevenue, totalPatients, planDist] = await Promise.all([
+      const [totalTenants, activeTenants, totalRevenue, totalPatients, totalUsers, planDist] = await Promise.all([
         qGet("SELECT COUNT(*) as c FROM tenants"),
         qGet("SELECT COUNT(*) as c FROM tenants WHERE status = 'active'"),
         qGet("SELECT COALESCE(SUM(amount), 0) as s FROM payment_transactions WHERE status = 'paid' AND type = 'subscription'"),
         qGet("SELECT COUNT(*) as c FROM patients"),
+        qGet("SELECT COUNT(*) as c FROM users"),
         q("SELECT plan, COUNT(*) as count FROM tenants GROUP BY plan"),
       ]);
       res.json({
@@ -125,6 +152,7 @@ export default function adminRoutes() {
           active_tenants: Number(activeTenants.c),
           total_revenue: Number(totalRevenue.s),
           total_patients: Number(totalPatients.c),
+          active_users: Number(totalUsers.c),
           plan_distribution: planDist.reduce((acc, r) => ({ ...acc, [r.plan]: Number(r.count) }), {}),
         }
       });
@@ -169,6 +197,138 @@ export default function adminRoutes() {
       res.json({ success: true, message: 'Parol tiklandi' });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
+
+  // ==========================================
+  // AZIZA AI KNOWLEDGE BASE (CRUD)
+  // ==========================================
+  router.get('/aziza-kb', async (req, res) => {
+    try {
+      const { category, is_active, q: searchQ, clinic_id, limit = 50, offset = 0 } = req.query;
+      let conditions = [];
+      let params = [];
+      let idx = 1;
+
+      if (category) {
+        conditions.push(`category = $${idx++}`);
+        params.push(category);
+      }
+      if (is_active !== undefined) {
+        conditions.push(`is_active = $${idx++}`);
+        params.push(is_active === 'true' || is_active === true);
+      }
+      if (clinic_id) {
+        conditions.push(`(clinic_id = $${idx} OR clinic_id IS NULL)`);
+        params.push(clinic_id);
+        idx++;
+      }
+      if (searchQ) {
+        conditions.push(`(title ILIKE $${idx} OR content ILIKE $${idx} OR $${idx+1}::text = ANY(keywords))`);
+        params.push(`%${searchQ}%`);
+        params.push(searchQ);
+        idx += 2;
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      const queryParams = [...params, Number(limit), Number(offset)];
+
+      const items = await q(`
+        SELECT id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
+        FROM aziza_knowledge_base
+        ${whereClause}
+        ORDER BY created_at DESC
+        LIMIT $${idx++} OFFSET $${idx++}
+      `, queryParams);
+
+      const countRes = await qGet(`
+        SELECT COUNT(*) as total FROM aziza_knowledge_base ${whereClause}
+      `, params);
+
+      res.json({ success: true, items, total: Number(countRes?.total || 0) });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  router.post('/aziza-kb', async (req, res) => {
+    try {
+      const { category, title, keywords, content, triage_hint, clinic_id = 'oqtosh', is_active = true } = req.body || {};
+      if (!category || !title || !content) {
+        return res.status(400).json({ success: false, error: 'category, title va content maydonlari majburiy' });
+      }
+
+      const kwArray = Array.isArray(keywords)
+        ? keywords
+        : (typeof keywords === 'string' ? keywords.split(',').map(s => s.trim()).filter(Boolean) : []);
+
+      const validTriage = ['green', 'yellow', 'red'].includes(triage_hint) ? triage_hint : null;
+
+      const newItem = await qGet(`
+        INSERT INTO aziza_knowledge_base (clinic_id, category, title, keywords, content, triage_hint, is_active)
+        VALUES ($1, $2, $3, $4::TEXT[], $5, $6, $7)
+        RETURNING id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
+      `, [clinic_id || 'oqtosh', category, title, kwArray, content, validTriage, is_active ?? true]);
+
+      res.status(201).json({ success: true, item: newItem });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  router.put('/aziza-kb/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { category, title, keywords, content, triage_hint, is_active, clinic_id } = req.body || {};
+
+      const existing = await qGet('SELECT * FROM aziza_knowledge_base WHERE id = $1', [id]);
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Bilim bazasi yozuvi topilmadi' });
+      }
+
+      const kwArray = keywords !== undefined
+        ? (Array.isArray(keywords) ? keywords : String(keywords).split(',').map(s => s.trim()).filter(Boolean))
+        : existing.keywords;
+
+      const validTriage = triage_hint !== undefined
+        ? (['green', 'yellow', 'red'].includes(triage_hint) ? triage_hint : null)
+        : existing.triage_hint;
+
+      const updated = await qGet(`
+        UPDATE aziza_knowledge_base
+        SET
+          category = COALESCE($1, category),
+          title = COALESCE($2, title),
+          keywords = $3::TEXT[],
+          content = COALESCE($4, content),
+          triage_hint = $5,
+          is_active = COALESCE($6, is_active),
+          clinic_id = COALESCE($7, clinic_id),
+          updated_at = NOW()
+        WHERE id = $8
+        RETURNING id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
+      `, [category || null, title || null, kwArray, content || null, validTriage, is_active !== undefined ? is_active : null, clinic_id || null, id]);
+
+      res.json({ success: true, item: updated });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  router.delete('/aziza-kb/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const existing = await qGet('SELECT id FROM aziza_knowledge_base WHERE id = $1', [id]);
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Bilim bazasi yozuvi topilmadi' });
+      }
+
+      await q('DELETE FROM aziza_knowledge_base WHERE id = $1', [id]);
+      res.json({ success: true, message: 'Yozuv muvaffaqiyatli o\'chirildi', id });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  return router;
 
   return router;
 }
