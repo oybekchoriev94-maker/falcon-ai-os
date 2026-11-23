@@ -33,9 +33,8 @@ const MATERNAL_RED_FLAGS = [
   "krovotechenie", "krov'", "krov", "mazok qon",
   // Suv ketishi
   "suv ketdi", "suv oqdi", "suvim ketdi", "suv oqib ketdi", "vodi otoshli",
-  // Qattiq og'riq / tosh qotish
-  "qornim toshdek qotdi", "qattiq tosh qot", "chiyidigan og'riq", "to'lg'oq boshlandi",
-  "juda qattiq og'riyapti", "chidab bo'lmas og'riq", "shvatki",
+  // Qattiq og'riq
+  "chiyidigan og'riq", "to'lg'oq boshlandi", "juda qattiq og'riyapti", "chidab bo'lmas og'riq", "shvatki",
   // Homila qimirlamasligi
   "qimirlamayapti", "harakat sezilmayapti", "bola qimirlamay qoldi", "kechadan beri qimirlamadi", "bola jim",
   // Preeklampsiya (qon bosimi / ko'rish)
@@ -177,7 +176,8 @@ export async function searchAzizaKnowledge(query, clinicId = 'oqtosh', limit = 3
   const stopWords = new Set([
     'ga', 'da', 'dan', 'ni', 'ning', 'va', 'yoki', 'uchun', 'bilan',
     'qanday', 'nima', 'haqida', 'kerak', 'mumkinmi', 'boladimi', "bo'ladimi",
-    'emasmi', 'bering', 'aytish', 'kerakmi', 'iltimos', 'mumkin'
+    'emasmi', 'bering', 'aytish', 'kerakmi', 'iltimos', 'mumkin', 'aziza',
+    'qilishim', 'kerak', 'salom', 'qilyapti', 'qolyapti'
   ]);
 
   const tokens = cleanQ
@@ -205,8 +205,7 @@ export async function searchAzizaKnowledge(query, clinicId = 'oqtosh', limit = 3
         AND (clinic_id IS NULL OR clinic_id = $4 OR clinic_id = 'oqtosh' OR clinic_id = 'default')
         AND (
           tsv @@ to_tsquery('simple', $2)
-          OR similarity(title, $1) > 0.10
-          OR similarity(content, $1) > 0.06
+          OR similarity(title, $1) > 0.14
           OR keywords && $3::TEXT[]
           OR EXISTS (SELECT 1 FROM unnest(keywords) kw WHERE lower($1) LIKE '%' || lower(kw) || '%')
         )
@@ -321,7 +320,7 @@ export const midwifeAgent = {
     }
 
     // Agar topilgan bilimlarda triage_hint = 'red' bo'lsa, triaj darajasi kamida 'red' bo'ladi!
-    const hasKbRedHint = kbEntries.some(k => k.triage_hint === 'red');
+    const hasKbRedHint = kbEntries.some(k => k.triage_hint === 'red' && Number(k.rank_score || 0) >= 3.0);
     const isImmediateEmergency = isCodeRed || hasKbRedHint;
 
     if (isImmediateEmergency) {
