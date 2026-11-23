@@ -1067,7 +1067,13 @@ function initAzizaSection() {
   const nameEl = document.getElementById('azizaPatientName');
   if (nameEl) nameEl.textContent = pName;
   
-  if (!azizaPregnancyContext.weeks) {
+  if (!azizaPregnancyContext.weeks && patientData?.pregnancy_weeks) {
+    azizaPregnancyContext.weeks = patientData.pregnancy_weeks;
+    azizaPregnancyContext.lmp_date = patientData.lmp_date;
+    api('POST', '/api/tma/aziza/calculate-week', { weeks: patientData.pregnancy_weeks, lmp_date: patientData.lmp_date })
+      .then(info => { if (info && info.weeks) updateAzizaUI(info); })
+      .catch(_ => {});
+  } else if (!azizaPregnancyContext.weeks) {
     updateAzizaUI({
       weeks: 16,
       days: 2,
@@ -1232,16 +1238,17 @@ function renderAzizaReply(d) {
     `;
   } else {
     setAzizaVideoState('talking');
-    if (d.suggest_appointment) {
-      const docIdAttr = d.appointment_doctor_id ? String(d.appointment_doctor_id) : '';
-      const docNameClean = (d.appointment_doctor || "Klinika Shifokori").replace(/'/g, "\\'");
-      const docSpecialty = d.appointment_specialty ? ` (${d.appointment_specialty})` : '';
+    const hasDoc = d.suggest_appointment || d.appointment_doctor || d.recommended_doctor;
+    if (hasDoc) {
+      const docIdAttr = (d.appointment_doctor_id || d.recommended_doctor_id) ? String(d.appointment_doctor_id || d.recommended_doctor_id) : '';
+      const docNameClean = (d.appointment_doctor || d.recommended_doctor || "Klinika Shifokori").replace(/'/g, "\\'");
+      const docSpecialty = (d.appointment_specialty || d.recommended_specialty) ? ` (${d.appointment_specialty || d.recommended_specialty})` : '';
       extraCta = `
         <div class="mt-2 p-2" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;text-align:center">
           <div class="fs-11 fw-600" style="color:#1e40af">${d.reason || "Mutaxassis ko'rigi tavsiya etiladi"}</div>
-          <button onclick="selectDoctorAndBook('${docIdAttr}', '${docNameClean}')" style="margin-top:6px;background:#2563eb;color:#fff;border:none;padding:8px 16px;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">
-            <span>🩺</span>
-            <span>${d.appointment_doctor || "Shifokor"}${docSpecialty} qabuliga yozilish</span>
+          <button onclick="selectDoctorAndBook('${docIdAttr}', '${docNameClean}')" style="margin-top:6px;background:#2563eb;color:#fff;border:none;padding:10px 18px;border-radius:12px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.25)">
+            <span>📅</span>
+            <span>${docNameClean}${docSpecialty} qabuliga yozilish</span>
           </button>
         </div>
       `;
@@ -1261,6 +1268,13 @@ function renderAzizaReply(d) {
   `;
   chatBox.appendChild(azizaBubble);
   chatBox.scrollTop = chatBox.scrollHeight;
+
+  if (d.saved_pregnancy_week) {
+    azizaPregnancyContext.weeks = d.saved_pregnancy_week;
+    api('POST', '/api/tma/aziza/calculate-week', { weeks: d.saved_pregnancy_week })
+      .then(info => { if (info && info.weeks) updateAzizaUI(info); })
+      .catch(_ => {});
+  }
 
   speakAzizaReply(d.reply, d.urgency);
 }
@@ -1706,9 +1720,9 @@ async function sendAzizaMessage(){
 
 function selectDoctorAndBook(docId, docName){
   switchTab('appointments');
-  setTimeout(()=>{
+  const attemptSelect = (retries = 6) => {
     const drSelect = document.getElementById('bookDoctor');
-    if(drSelect){
+    if(drSelect && drSelect.options.length > 1){
       let selected = false;
       if(docId){
         for(let opt of drSelect.options){
@@ -1730,8 +1744,11 @@ function selectDoctorAndBook(docId, docName){
         }
       }
       drSelect.dispatchEvent(new Event('change'));
+    } else if (retries > 0) {
+      setTimeout(() => attemptSelect(retries - 1), 300);
     }
-  }, 400);
+  };
+  setTimeout(() => attemptSelect(6), 250);
 }
 
 function openDoctorBooking(){

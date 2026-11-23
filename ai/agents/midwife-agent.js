@@ -222,6 +222,98 @@ export async function searchAzizaKnowledge(query, clinicId = 'oqtosh', limit = 3
 }
 
 /**
+ * Matndan homiladorlik haftasini ajratib olish (1 - 42 oralig'ida)
+ */
+export function extractPregnancyWeek(text) {
+  if (!text || typeof text !== 'string') return null;
+  const str = text.toLowerCase();
+
+  // Pattern 1: "14 haftalik", "12-haftadaman", "12 hafta", "14 nedelya"
+  const m1 = str.match(/(?:^|\D)(\d{1,2})\s*[-_–]?\s*(?:hafta(?:lik(?:man)?|damisiz|daman|si)?|nedel(?:ya|i|e)?)/i);
+  if (m1) {
+    const w = parseInt(m1[1], 10);
+    if (w >= 1 && w <= 42) return w;
+  }
+
+  // Pattern 2: "homilam 14", "homiladorligim 12", "haftasi 14"
+  const m2 = str.match(/(?:homila(?:m|dorlik)?|haftasi)\s*(?:taxminan\s*)?(\d{1,2})(?:\s*hafta)?/i);
+  if (m2) {
+    const w = parseInt(m2[1], 10);
+    if (w >= 1 && w <= 42) return w;
+  }
+
+  return null;
+}
+
+/**
+ * Oqtosh Klinikasi Jonli Xizmatlar Katalogidan (services_catalog) qidirish
+ * Bemor narx yoki xizmat so'raganda real narxlarni taqdim etish uchun (<20ms)
+ */
+export async function searchClinicServices(query, tenantId = '72c8cd62-c451-4f9b-af86-fb51777c2821', limit = 5) {
+  const cleanQ = String(query || '').trim();
+  if (!cleanQ || cleanQ.length < 2) return [];
+
+  const stopWords = new Set([
+    'ga', 'da', 'dan', 'ni', 'ning', 'va', 'yoki', 'uchun', 'bilan',
+    'qanday', 'nima', 'haqida', 'kerak', 'mumkinmi', 'boladimi', "bo'ladimi",
+    'emasmi', 'bering', 'aytish', 'kerakmi', 'iltimos', 'mumkin', 'aziza',
+    'qilishim', 'salom', 'qilyapti', 'qolyapti', 'narxi', 'qancha', 'puli', 'som', "so'm",
+    'kerak', 'topshirishim', 'qaysi', 'tahlillarni', 'analizlarni', 'tekshiruv', 'tekshiruvlar'
+  ]);
+
+  const rawTokens = cleanQ
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0400-\u04FF\u02BB\u02BC']/gi, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 2 && !stopWords.has(w));
+
+  const searchTokens = rawTokens.length > 0 ? rawTokens : [cleanQ.toLowerCase()];
+
+  // Agar so'rov UZI / Doppler / Tahlil bo'lsa moslashtiramiz
+  const qLower = cleanQ.toLowerCase();
+  let categoryFilter = '';
+  if (qLower.includes('dopler') || qLower.includes('doppler') || qLower.includes('uzi') || qLower.includes('ekoskopiya')) {
+    categoryFilter = "AND (category = 'UZI' OR name ILIKE '%uzi%' OR name ILIKE '%dopler%')";
+  } else if (qLower.includes('tahlil') || qLower.includes('taxlil') || qLower.includes('analiz') || qLower.includes('qon') || qLower.includes('siydik') || qLower.includes('skrining')) {
+    categoryFilter = "AND (category ILIKE 'Laboratoriya%' OR category = 'UZI' OR name ILIKE '%tahlil%' OR name ILIKE '%skrining%')";
+  }
+
+  const primaryToken = searchTokens[0] || cleanQ;
+
+  const sql = `
+    SELECT id, name, category, price::float8 AS price, duration_min, specialty,
+      (
+        (similarity(name, $1) * 5.0) +
+        (CASE WHEN name ILIKE '%' || $2 || '%' THEN 4.0 ELSE 0.0 END) +
+        (CASE WHEN category ILIKE '%' || $2 || '%' THEN 2.0 ELSE 0.0 END)
+      ) AS rank_score
+    FROM services_catalog
+    WHERE (tenant_id = $3 OR tenant_id = '72c8cd62-c451-4f9b-af86-fb51777c2821')
+      AND active = true
+      AND category != 'Dori-darmon va muolajalar'
+      ${categoryFilter}
+      AND (
+        similarity(name, $1) > 0.10
+        OR name ILIKE '%' || $2 || '%'
+        OR EXISTS (
+          SELECT 1 FROM unnest($4::TEXT[]) tok
+          WHERE name ILIKE '%' || tok || '%'
+        )
+      )
+    ORDER BY rank_score DESC, price ASC
+    LIMIT $5;
+  `;
+
+  try {
+    const rows = await unsafeQuery.q(sql, [cleanQ, primaryToken, tenantId, searchTokens, limit]);
+    return rows || [];
+  } catch (err) {
+    console.warn('[SEARCH CLINIC SERVICES ERROR]:', err.message);
+    return [];
+  }
+}
+
+/**
  * Dinamik klinika shifokorlari ro'yxati asosida tizim promptini tuzish
  */
 export function buildAzizaSystemPrompt(clinicDoctors = []) {
@@ -300,6 +392,7 @@ export const midwifeAgent = {
     }).optional(),
     clinic_doctors: z.array(z.any()).optional(),
     clinic_id: z.string().optional(),
+    tenant_id: z.string().optional(),
     is_voice: z.boolean().optional(),
   }),
 
@@ -307,6 +400,17 @@ export const midwifeAgent = {
     const userMsg = input.message || '';
     const clinicDoctors = input.clinic_doctors || [];
     const clinicId = input.clinic_id || 'oqtosh';
+    const tenantId = input.tenant_id || '72c8cd62-c451-4f9b-af86-fb51777c2821';
+
+    // 0-QADAM: Homiladorlik haftasini xabardan aniqlash va kontekstga kiritish
+    const detectedWeek = extractPregnancyWeek(userMsg);
+    if (detectedWeek) {
+      if (!input.pregnancy_context) input.pregnancy_context = {};
+      input.pregnancy_context.weeks = detectedWeek;
+      if (detectedWeek >= 13 && detectedWeek <= 27) input.pregnancy_context.trimester = 2;
+      else if (detectedWeek >= 28) input.pregnancy_context.trimester = 3;
+      else input.pregnancy_context.trimester = 1;
+    }
 
     // 1-QADAM: Favqulodda Red Flag tekshiruvi (Kod darajasidagi xavfsizlik filtri)
     const isCodeRed = checkMaternalRedFlag(userMsg);
@@ -349,11 +453,19 @@ export const midwifeAgent = {
       };
     }
 
-    // 3-QADAM: LLM Kontekstini shakllantirish
+    // 3-QADAM: PostgreSQL Jonli Xizmatlar Katalogi (services_catalog) orqali xizmat va narxlarni qidirish
+    let clinicServices = [];
+    try {
+      clinicServices = await searchClinicServices(userMsg, tenantId, 5);
+    } catch (svcErr) {
+      console.warn('[AZIZA SERVICES SEARCH ERROR]:', svcErr.message);
+    }
+
+    // 4-QADAM: LLM Kontekstini shakllantirish
     let ctxPrompt = '';
     if (input.pregnancy_context) {
       const p = input.pregnancy_context;
-      ctxPrompt = `\nHOMILADORLIK HOLATI: ${p.first_name || 'Ona'}, ${p.weeks ? p.weeks + '-haftalik' : 'Muddat noma\'lum'}, ${p.trimester ? p.trimester + '-trimestr' : ''}. Shikoyatlar: ${p.complaints || 'yo\'q'}`;
+      ctxPrompt = `\nHOMILADORLIK HOLATI: Bemor ${p.first_name || 'onajon'}, ayni paytda ${p.weeks ? p.weeks + '-haftalik' : 'Muddat noma\'lum'}, ${p.trimester ? p.trimester + '-trimestr' : ''}. Shikoyatlar: ${p.complaints || 'yo\'q'}. Barcha javoblarda bemorning homiladorlik muddatini (haftasini) to'liq inobatga olib javob bering.`;
     }
 
     let voiceInstruction = '';
@@ -369,6 +481,17 @@ export const midwifeAgent = {
         '\n\nQAT\'IY KO\'RSATMA: Yuqoridagi klinika tasdiqlagan bilimlariga to\'liq tayaning. Dori yoki vitamin nomlarini yozmang.';
     }
 
+    // Jonli xizmatlar va narxlar bloki
+    let servicesPrompt = '';
+    if (clinicServices && clinicServices.length > 0) {
+      servicesPrompt = '\n\n### OQTOSH KLINIKASI JONLI XIZMATLARI VA NARXLARI (services_catalog):\n' +
+        clinicServices.map((s, i) => `${i+1}. "${s.name}" (Kategoriya: ${s.category}) — ${Number(s.price).toLocaleString('uz-UZ')} so'm (Davomiyligi: ${s.duration_min || 15} daqiqa)`).join('\n') +
+        '\n\nQAT\'IY NARX VA XIZMAT KO\'RSATMALARI:\n' +
+        '- Agar bemor narx, xizmat yoki tahlillar haqida so\'rasa, FAQAT yuqoridagi ro\'yxatdagi real xizmat va narxlarni ayting (masalan: "Homiladorlik UZI + Doppler tekshiruvi narxi 150 000 so\'m").\n' +
+        '- AGAR SO\'RALGAN XIZMAT YUQORIDAGI RO\'YXATDA BO\'LMASA, HECH QACHON NARX TO\'QIMANG! Bunday holda: "Ushbu xizmatning aniq narxi va qabuli bo\'yicha klinikamiz qabulxonasiga (+998 97 243 01 24) murojaat qilishingiz mumkin" deb tushuntiring.\n' +
+        '- Agar bemor ma\'lum bir muddatdagi tahlillar (masalan, 14-hafta / 2-trimestr) haqida so\'rasa, ushbu muddatdagi tavsiya etiladigan laboratoriya tahlillari (Umumiy qon tahlili, Umumiy siydik tahlili va h.k.) va UZI ko\'rigini tushuntiring, va mos shifokor ko\'rigiga yozilishni tavsiya qiling.';
+    }
+
     const historyPart = input.history?.length
       ? "\n\nSuhbat tarixi:\n" + input.history.slice(-6).map((m) =>
           `${m.role === 'user' ? 'Ona' : 'Aziza AI'}: ${m.content}`
@@ -379,7 +502,7 @@ export const midwifeAgent = {
 
     try {
       const res = await llmJson(
-        systemPrompt + ctxPrompt + kbPrompt + voiceInstruction + historyPart,
+        systemPrompt + ctxPrompt + kbPrompt + servicesPrompt + voiceInstruction + historyPart,
         userMsg,
         { temperature: 0.1, timeoutMs: 12000 }
       );
@@ -440,6 +563,10 @@ export const midwifeAgent = {
         appointment_doctor_id: doctorId,
         appointment_doctor: doctorName,
         appointment_specialty: doctorSpec,
+        recommended_doctor: doctorName,
+        recommended_doctor_id: doctorId,
+        saved_pregnancy_week: input.pregnancy_context?.weeks || null,
+        matched_services: clinicServices.map(s => ({ id: s.id, name: s.name, price: Number(s.price), category: s.category })),
         reason: res?.reason || null,
         suggested_actions: res?.suggested_actions || ["Shifokoringiz bilan maslahatlashing", "Kun tartibi va to'g'ri uyquga e'tibor bering"],
         kb_matches: kbEntries.map(k => ({ id: k.id, title: k.title, category: k.category, triage_hint: k.triage_hint }))
@@ -453,6 +580,10 @@ export const midwifeAgent = {
         appointment_doctor_id: fallbackDoc?.id || null,
         appointment_doctor: fallbackDoc?.full_name || "Klinika Navbatchi Shifokori",
         appointment_specialty: fallbackDoc?.specialty || "Akusher-ginekolog",
+        recommended_doctor: fallbackDoc?.full_name || "Klinika Navbatchi Shifokori",
+        recommended_doctor_id: fallbackDoc?.id || null,
+        saved_pregnancy_week: input.pregnancy_context?.weeks || null,
+        matched_services: clinicServices.map(s => ({ id: s.id, name: s.name, price: Number(s.price), category: s.category })),
         suggested_actions: ["Shifokor ko'rigiga yoziling", "Tinch holatda dam oling"],
         kb_matches: kbEntries.map(k => ({ id: k.id, title: k.title, category: k.category, triage_hint: k.triage_hint }))
       };
