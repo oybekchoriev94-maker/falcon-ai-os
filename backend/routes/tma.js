@@ -753,7 +753,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         const res = await fetch(`${baseUrl}/transcribe`, {
           method: 'POST',
           body: form,
-          signal: AbortSignal.timeout(4000)
+          signal: AbortSignal.timeout(2500)
         });
 
         if (res.ok) {
@@ -764,7 +764,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
           }
         }
       } catch (err) {
-        console.warn(`[AZIZA STT] GPU-STT (${baseUrl}) xatosi yoki 4s timeout: ${err.message}`);
+        console.warn(`[AZIZA STT] GPU-STT (${baseUrl}) xatosi yoki 2.5s timeout: ${err.message}`);
       }
     }
 
@@ -934,7 +934,8 @@ Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik naz
         history: history || [],
         pregnancy_context: pregnancy_context || {},
         patient_info: patientInfo,
-        clinic_doctors: clinicDoctors
+        clinic_doctors: clinicDoctors,
+        is_voice: true
       });
       res.json({ success: true, user_text: userText, stt_provider: sttProvider, ...result });
     } catch (e) {

@@ -1091,11 +1091,49 @@ function initAzizaSection() {
   }
 }
 let azizaAudioPlayer = null;
+let azizaCurrentAudioGeneration = 0;
 let azizaMediaRecorder = null;
 let azizaAudioChunks = [];
 let azizaIsRecording = false;
 let azizaRecordTimerInterval = null;
 let azizaRecordStartTime = 0;
+
+function splitIntoSentencesForTts(text) {
+  if (!text) return [];
+  // Imzo, markdown va emojilarni tozalash
+  let clean = text
+    .replace(/_🌸.*?Hamrohi_?/g, '')
+    .replace(/[*#_~`]/g, '')
+    .replace(/[\u{1F600}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .trim();
+
+  // Gaplar bo'yicha ajratish (. ! ? yoki yangi qator)
+  const parts = clean.split(/(?<=[.!?\n])\s+/);
+  const sentences = [];
+  for (let p of parts) {
+    const s = p.trim();
+    if (s.length >= 3) {
+      sentences.push(s);
+    }
+  }
+  return sentences.length > 0 ? sentences : [clean];
+}
+
+async function fetchSentenceTtsAudio(sentenceText) {
+  try {
+    const res = await fetch('/api/tma/aziza/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+      body: JSON.stringify({ text: sentenceText })
+    });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  } catch (e) {
+    console.warn('Sentence TTS fetch error:', e);
+    return null;
+  }
+}
 
 async function speakAzizaReply(text, urgency) {
   if (!azizaAudioEnabled) {
@@ -1103,7 +1141,7 @@ async function speakAzizaReply(text, urgency) {
       if (currentAzizaVideoState === 'talking' || currentAzizaVideoState === 'alert') {
         setAzizaVideoState('idle');
       }
-    }, 4500);
+    }, 3500);
     return;
   }
   
@@ -1112,55 +1150,66 @@ async function speakAzizaReply(text, urgency) {
     azizaAudioPlayer = null;
   }
 
-  // Triajga qarab avatar holatini belgilash
+  // Triajga qarab avatar holatini darhol yangilash
   if (urgency === 'red') {
     setAzizaVideoState('alert');
   } else {
     setAzizaVideoState('talking');
   }
 
-  try {
-    const res = await fetch('/api/tma/aziza/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
-      body: JSON.stringify({ text: text })
-    });
+  const sentences = splitIntoSentencesForTts(text);
+  if (sentences.length === 0) {
+    setAzizaVideoState('idle');
+    return;
+  }
 
-    if (!res.ok) throw new Error('TTS server error: ' + res.status);
-    const blob = await res.blob();
-    const audioUrl = URL.createObjectURL(blob);
-    azizaAudioPlayer = new Audio(audioUrl);
-    
-    azizaAudioPlayer.onended = () => {
-      setAzizaVideoState('idle');
-      URL.revokeObjectURL(audioUrl);
-      azizaAudioPlayer = null;
-    };
-    azizaAudioPlayer.onerror = () => {
-      setAzizaVideoState('idle');
-      URL.revokeObjectURL(audioUrl);
-      azizaAudioPlayer = null;
-    };
-    azizaAudioPlayer.play().catch(err => {
-      console.warn('Audio auto-play prevented:', err);
-      setAzizaVideoState('idle');
-    });
-  } catch (err) {
-    console.warn('Falcon TTS fallback to browser TTS:', err);
-    if ('speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-        const cleanText = text.replace(/[*#_~`]/g, '');
-        const utter = new SpeechSynthesisUtterance(cleanText.slice(0, 250));
-        utter.rate = 1.0;
-        utter.onend = () => setAzizaVideoState('idle');
-        utter.onerror = () => setAzizaVideoState('idle');
-        window.speechSynthesis.speak(utter);
-      } catch (e) {
-        setAzizaVideoState('idle');
+  const currentGen = ++azizaCurrentAudioGeneration;
+
+  // 1-gapni darhol chaqirib, qolgan gaplarni fonda parallel yuklash (prefetch)
+  const audioPromises = sentences.map(s => fetchSentenceTtsAudio(s));
+
+  try {
+    for (let i = 0; i < sentences.length; i++) {
+      if (currentGen !== azizaCurrentAudioGeneration) return;
+
+      const audioUrl = await audioPromises[i];
+      if (currentGen !== azizaCurrentAudioGeneration) {
+        if (audioUrl) URL.revokeObjectURL(audioUrl);
+        return;
       }
-    } else {
-      setTimeout(() => setAzizaVideoState('idle'), 3000);
+
+      if (!audioUrl) continue;
+
+      // 1-gapni darhol o'ynatish va u tugagach navbatdagisiga uzluksiz o'tish
+      await new Promise((resolve) => {
+        const audio = new Audio(audioUrl);
+        azizaAudioPlayer = audio;
+
+        audio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          if (azizaAudioPlayer === audio) azizaAudioPlayer = null;
+          resolve();
+        };
+
+        audio.onerror = () => {
+          URL.revokeObjectURL(audioUrl);
+          if (azizaAudioPlayer === audio) azizaAudioPlayer = null;
+          resolve();
+        };
+
+        audio.play().catch(err => {
+          console.warn('Audio autoplay blocked:', err);
+          URL.revokeObjectURL(audioUrl);
+          if (azizaAudioPlayer === audio) azizaAudioPlayer = null;
+          resolve();
+        });
+      });
+    }
+  } catch (err) {
+    console.warn('Pipelined TTS audio error:', err);
+  } finally {
+    if (currentGen === azizaCurrentAudioGeneration) {
+      setAzizaVideoState('idle');
     }
   }
 }

@@ -245,6 +245,7 @@ export const midwifeAgent = {
       phone: z.string().optional(),
     }).optional(),
     clinic_doctors: z.array(z.any()).optional(),
+    is_voice: z.boolean().optional(),
   }),
 
   async handler(input) {
@@ -281,6 +282,11 @@ export const midwifeAgent = {
       ctxPrompt = `\nHOMILADORLIK HOLATI: ${p.first_name || 'Ona'}, ${p.weeks ? p.weeks + '-haftalik' : 'Muddat noma\'lum'}, ${p.trimester ? p.trimester + '-trimestr' : ''}. Shikoyatlar: ${p.complaints || 'yo\'q'}`;
     }
 
+    let voiceInstruction = '';
+    if (input.is_voice) {
+      voiceInstruction = "\n\n[OVOZLI REJIM QOIDASI]: Bemor ovozli savol berdi! Javobingizni TTS audio tizimi tez va ravon o'qishi uchun javobingiz QAT'IY ravishda 2-3 ta qisqa va aniq gapdan oshmasin. Hech qanday uzun kirish so'zlari yoki ortiqcha gaplarsiz, to'g'ridan-to'g'ri eng muhim tavsiyani bering.";
+    }
+
     const historyPart = input.history?.length
       ? "\n\nSuhbat tarixi:\n" + input.history.slice(-6).map((m) =>
           `${m.role === 'user' ? 'Ona' : 'Aziza AI'}: ${m.content}`
@@ -291,7 +297,7 @@ export const midwifeAgent = {
 
     try {
       const res = await llmJson(
-        systemPrompt + ctxPrompt + historyPart,
+        systemPrompt + ctxPrompt + voiceInstruction + historyPart,
         userMsg,
         { temperature: 0.1, timeoutMs: 12000 }
       );
@@ -338,9 +344,10 @@ export const midwifeAgent = {
       }
 
       const reply = res?.reply || "Aziz onajon, salomatligingiz biz uchun muhim. Har qanday dori yoki vitaminni faqat shifokoringiz ko'rsatmasi bilan qabul qiling.";
+      const footer = input.is_voice ? "" : "\n\n_🌸 Oqtosh Klinikasi «Aziza AI» Akusherka Hamrohi_";
 
       return {
-        reply: reply + "\n\n_🌸 Oqtosh Klinikasi «Aziza AI» Akusherka Hamrohi_",
+        reply: reply + footer,
         urgency,
         suggest_appointment: Boolean(res?.suggest_appointment),
         appointment_doctor_id: doctorId,
