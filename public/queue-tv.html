@@ -1,0 +1,2204 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Oqtosh Klinikasi | Kutish Zali — Jonli Navbat Ekran (Queue TV)</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,500;0,600;0,700;0,800;0,900;1,800&family=JetBrains+Mono:wght@700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --primary: #004ac6;
+      --primary-hover: #003da6;
+      --primary-container: #2563eb;
+      --on-primary: #ffffff;
+      --primary-fixed: #dbe1ff;
+      --primary-fixed-dim: #b4c5ff;
+      --secondary: #4d661c;
+      --secondary-container: #ceee93;
+      --on-secondary-container: #344810;
+      --background: #f0f6ff;
+      --surface: rgba(255, 255, 255, 0.75);
+      --on-surface: #0f172a;
+      --on-surface-variant: #475569;
+      --outline: #94a3b8;
+      --outline-variant: rgba(148, 163, 184, 0.25);
+      --success: #16a34a;
+      --success-bg: #dcfce7;
+      --card-shadow: 0 12px 36px rgba(0, 74, 198, 0.07);
+      --glass-border: rgba(255, 255, 255, 0.85);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background: radial-gradient(circle at 10% 20%, #f4f8fe 0%, #e2edfd 45%, #eff5ff 90%);
+      color: var(--on-surface);
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* ─── TOP HEADER ─── */
+    header {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1.5px solid var(--glass-border);
+      padding: 12px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 4px 20px rgba(0, 74, 198, 0.04);
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #004ac6 0%, #2563eb 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(0, 74, 198, 0.28);
+    }
+
+    .brand-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      color: var(--primary);
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--on-surface-variant);
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 2px;
+    }
+
+    .header-center {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(195, 198, 215, 0.6);
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #0f172a;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #16a34a;
+      box-shadow: 0 0 8px #16a34a;
+      animation: pulse-dot 1.5s infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    .callcenter-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(219, 225, 255, 0.6);
+      border: 1px solid rgba(180, 197, 255, 0.8);
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-action {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(195, 198, 215, 0.6);
+      color: var(--on-surface);
+      font-size: 12px;
+      font-weight: 800;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      height: 38px;
+    }
+
+    .btn-action:hover {
+      background: #ffffff;
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary-action {
+      background: linear-gradient(135deg, #004ac6 0%, #1d4ed8 100%);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 3px 10px rgba(0, 74, 198, 0.25);
+    }
+
+    .btn-primary-action:hover {
+      background: linear-gradient(135deg, #003da6 0%, #1e40af 100%);
+      color: #ffffff;
+    }
+
+    .btn-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(195, 198, 215, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--on-surface-variant);
+      transition: all 0.2s ease;
+    }
+
+    .btn-icon:hover {
+      color: var(--primary);
+      border-color: var(--primary);
+      background: #fff;
+    }
+
+    .clock-box {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1.5px solid var(--glass-border);
+      padding: 4px 16px;
+      border-radius: 12px;
+      text-align: right;
+      box-shadow: 0 2px 10px rgba(0, 74, 198, 0.04);
+      min-width: 145px;
+    }
+
+    .clock-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 19px;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+    }
+
+    .clock-date {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--on-surface-variant);
+      text-transform: capitalize;
+    }
+
+    /* ─── MAIN LAYOUT ─── */
+    main {
+      flex: 1;
+      padding: 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-width: 1800px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* ─── HERO SERVING CARD (SHU RASMDAGI GLASS DIZAYN) ─── */
+    .glass-hero-card {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(238, 246, 255, 0.78) 50%, rgba(245, 250, 255, 0.85) 100%);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      border-radius: 28px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 74, 198, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .call-active-pop {
+      animation: hero-glow-pop 1.2s ease-out;
+    }
+
+    @keyframes hero-glow-pop {
+      0% { transform: scale(0.98); box-shadow: 0 0 0 rgba(37, 99, 235, 0); }
+      30% { transform: scale(1.01); box-shadow: 0 0 50px rgba(37, 99, 235, 0.35); }
+      100% { transform: scale(1); box-shadow: 0 20px 50px rgba(0, 74, 198, 0.08); }
+    }
+
+    /* Katta yarim-shaffof ism watermarki */
+    .glass-bg-watermark {
+      position: absolute;
+      left: 140px;
+      top: -10px;
+      font-size: clamp(100px, 13vw, 180px);
+      font-weight: 900;
+      color: rgba(255, 255, 255, 0.88);
+      text-shadow: 0 6px 36px rgba(0, 74, 198, 0.10);
+      letter-spacing: -0.04em;
+      text-transform: uppercase;
+      line-height: 0.9;
+      pointer-events: none;
+      z-index: 1;
+      user-select: none;
+      white-space: nowrap;
+      transition: opacity 0.5s ease;
+    }
+
+    .glass-hero-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 36px 20px 24px;
+      position: relative;
+      z-index: 3;
+      gap: 24px;
+    }
+
+    /* 1-Ustun: Shifokor Cutout Surati */
+    .glass-doctor-col {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: flex-end;
+      position: relative;
+      z-index: 4;
+    }
+
+    .glass-doctor-portrait-box {
+      width: clamp(180px, 16vw, 250px);
+      height: clamp(210px, 19vw, 290px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      position: relative;
+    }
+
+    .glass-doctor-cutout {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      object-position: bottom center;
+      filter: drop-shadow(0 14px 28px rgba(0, 74, 198, 0.15));
+      transition: all 0.4s ease;
+    }
+
+    /* Cutout bo'lmaganda doiraviy avatar zaxira */
+    .doctor-avatar-circle-fallback {
+      width: 130px;
+      height: 130px;
+      border-radius: 50%;
+      border: 4px solid #ffffff;
+      box-shadow: 0 10px 30px rgba(0, 74, 198, 0.2);
+      overflow: hidden;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .doctor-avatar-circle-fallback img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .doctor-avatar-initials {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 44px;
+      color: var(--primary);
+      background: linear-gradient(135deg, #dbe1ff 0%, #b4c5ff 100%);
+    }
+
+    /* 2-Ustun: Shifokor va Bemor Navbati */
+    .glass-content-col {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      z-index: 4;
+    }
+
+    .serving-top-pills {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .serving-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #16a34a;
+      color: #ffffff;
+      padding: 6px 16px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.25);
+    }
+
+    .live-dot-green {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 10px #ffffff;
+      animation: pulse-dot 1.2s infinite;
+    }
+
+    .cabinet-glass-pill {
+      background: rgba(255, 255, 255, 0.85);
+      border: 1.5px solid rgba(255, 255, 255, 0.95);
+      color: var(--primary);
+      padding: 6px 18px;
+      border-radius: 9999px;
+      font-size: 14px;
+      font-weight: 800;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+    }
+
+    .doctor-meta-block {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .doctor-kicker {
+      font-size: 15px;
+      font-weight: 700;
+      color: #475569;
+      letter-spacing: 0.01em;
+    }
+
+    .doctor-hero-name {
+      font-size: clamp(28px, 2.7vw, 42px);
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-top: 2px;
+    }
+
+    .doctor-hero-spec {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: clamp(14px, 1.2vw, 17px);
+      font-weight: 700;
+      color: #2563eb;
+      margin-top: 4px;
+    }
+
+    /* Bemor Navbat Plashkasi (Glass Queue Plaque) */
+    .glass-active-ticket-box {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      margin-top: 8px;
+      background: rgba(255, 255, 255, 0.7);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1.5px solid rgba(255, 255, 255, 0.95);
+      border-radius: 20px;
+      padding: 12px 24px;
+      box-shadow: 0 8px 24px rgba(0, 74, 198, 0.06);
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    .glass-ticket-badge {
+      background: linear-gradient(135deg, #004ac6 0%, #1e40af 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 6px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 90px;
+      box-shadow: 0 4px 14px rgba(0, 74, 198, 0.28);
+    }
+
+    .ticket-label-sm {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      opacity: 0.85;
+    }
+
+    .ticket-code-lg {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 34px;
+      font-weight: 900;
+      line-height: 1;
+      margin-top: 2px;
+    }
+
+    .glass-ticket-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ticket-patient-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+
+    .ticket-patient-name {
+      font-size: clamp(22px, 2.2vw, 32px);
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 3-Ustun: 3D Translucent Glass Soha Belgisi */
+    .glass-icon-col {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 4;
+      padding-right: 10px;
+    }
+
+    .glass-3d-symbol-wrap {
+      width: clamp(170px, 16vw, 250px);
+      height: clamp(170px, 16vw, 250px);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: float-glass 4.5s ease-in-out infinite;
+    }
+    .glass-3d-symbol-wrap::before {
+      content: '';
+      position: absolute;
+      width: 130%;
+      height: 130%;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(147, 197, 253, 0.5) 0%, rgba(59, 130, 246, 0.15) 45%, transparent 70%);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .glass-3d-symbol-img {
+      position: relative;
+      z-index: 2;
+      filter: drop-shadow(0 14px 28px rgba(37, 99, 235, 0.22)) drop-shadow(0 0 20px rgba(147, 197, 253, 0.6));
+    }
+
+    @keyframes float-glass {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(1.5deg); }
+    }
+
+    .glass-3d-symbol-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 16px 32px rgba(37, 99, 235, 0.22));
+    }
+
+    /* Yulduzcha uchqunlar */
+    .glass-sparkle-star {
+      position: absolute;
+      color: #60a5fa;
+      font-size: 18px;
+      pointer-events: none;
+      animation: sparkle-pulse 2s infinite ease-in-out;
+    }
+    .glass-sparkle-star.s1 { top: 15%; right: 18%; font-size: 22px; color: #fbbf24; animation-delay: 0.2s; }
+    .glass-sparkle-star.s2 { bottom: 22%; left: 10%; font-size: 16px; color: #38bdf8; animation-delay: 0.9s; }
+    .glass-sparkle-star.s3 { top: 48%; right: 5%; font-size: 14px; color: #93c5fd; animation-delay: 1.4s; }
+
+    @keyframes sparkle-pulse {
+      0%, 100% { opacity: 0.3; transform: scale(0.8); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+
+    /* Ko'p shifokorli indikator */
+    .multi-doctor-tray {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 24px;
+      background: rgba(255, 255, 255, 0.5);
+      border-top: 1px solid rgba(255, 255, 255, 0.8);
+      overflow-x: auto;
+      scrollbar-width: none;
+      position: relative;
+      z-index: 4;
+    }
+    .multi-doctor-tray::-webkit-scrollbar { display: none; }
+
+    .multi-doc-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(195, 198, 215, 0.6);
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e293b;
+      white-space: nowrap;
+      transition: all 0.3s ease;
+    }
+    .multi-doc-pill.active {
+      background: #004ac6;
+      color: #ffffff;
+      border-color: #004ac6;
+      box-shadow: 0 4px 12px rgba(0, 74, 198, 0.25);
+    }
+    .multi-doc-pill .code-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 900;
+    }
+
+    /* ─── KUTAYOTGANLAR RO'YXATI (WAITING LIST) ─── */
+    .waiting-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .waiting-card {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1.5px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 18px 24px 24px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      box-shadow: var(--card-shadow);
+    }
+
+    .waiting-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .waiting-title-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #0f172a;
+    }
+
+    .waiting-title-box .material-symbols-outlined {
+      color: var(--primary);
+      font-size: 26px;
+    }
+
+    .waiting-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+    }
+
+    .waiting-count-badge {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1d4ed8;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 5px 14px;
+      border-radius: 9999px;
+    }
+
+    .waiting-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 14px;
+      overflow-y: auto;
+      max-height: 480px;
+      padding-right: 4px;
+    }
+
+    .waiting-list::-webkit-scrollbar { width: 6px; }
+    .waiting-list::-webkit-scrollbar-track { background: rgba(0,0,0,0.02); border-radius: 8px; }
+    .waiting-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+
+    .queue-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(255, 255, 255, 0.95);
+      border-radius: 18px;
+      box-shadow: 0 4px 16px rgba(0, 74, 198, 0.04);
+      transition: all 0.2s ease;
+    }
+
+    .queue-row:hover {
+      background: #ffffff;
+      border-color: #93c5fd;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0, 74, 198, 0.08);
+    }
+
+    .queue-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .queue-code-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 22px;
+      font-weight: 900;
+      background: #ffffff;
+      color: var(--primary);
+      border: 1.5px solid #bfdbfe;
+      padding: 6px 14px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0, 74, 198, 0.06);
+      min-width: 76px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .queue-patient-name {
+      font-size: 19px;
+      font-weight: 800;
+      color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .queue-doctor-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+      padding: 2px 10px 2px 3px;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    .queue-doc-avatar-mini {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      flex-shrink: 0;
+    }
+
+    .queue-doc-avatar-mini img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .queue-doc-avatar-mini span {
+      font-size: 9px;
+      font-weight: 800;
+      color: #2563eb;
+    }
+
+    .queue-right {
+      flex-shrink: 0;
+      margin-left: 12px;
+    }
+
+    .queue-time-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 800;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      color: #475569;
+      padding: 6px 12px;
+      border-radius: 9999px;
+    }
+
+    .empty-queue {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 24px;
+      color: #94a3b8;
+      gap: 12px;
+    }
+
+    .empty-queue .material-symbols-outlined {
+      font-size: 48px;
+      opacity: 0.6;
+    }
+
+    /* ─── YUGURUVCHI SATR (TICKER) ─── */
+    footer {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1.5px solid var(--glass-border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.02);
+    }
+
+    .ticker-tag {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #004ac6;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      flex-shrink: 0;
+    }
+
+    .ticker-content {
+      flex: 1;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .ticker-text {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #334155;
+      animation: ticker 36s linear infinite;
+    }
+
+    @keyframes ticker {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #ffffff;
+      padding: 10px 24px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 1000;
+      display: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    }
+
+    /* Modal Backdrop */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 24px;
+      max-width: 480px;
+      width: 90%;
+      box-shadow: 0 20px 48px rgba(0,0,0,0.25);
+    }
+    .modal-title { font-size: 18px; font-weight: 900; margin-bottom: 6px; }
+    .modal-desc { font-size: 12px; color: #64748b; margin-bottom: 16px; }
+    .form-group { margin-bottom: 16px; }
+    .form-label { font-size: 12px; font-weight: 800; margin-bottom: 6px; display: block; }
+    .form-input {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    /* ─── RESPONSIVE MOSLASHUVLAR ─── */
+    @media (min-width: 901px) {
+      body {
+        height: 100vh;
+        overflow: hidden;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .waiting-section {
+        flex: 1;
+        min-height: 0;
+      }
+      .waiting-card {
+        flex: 1;
+        min-height: 0;
+      }
+      .waiting-list {
+        flex: 1;
+        min-height: 0;
+        max-height: none;
+      }
+    }
+
+    /* 43" Smart TV (1280x720 / 1366x768 / 1080p@150% DPI) uchun ixcham moslashuv */
+    @media (max-height: 840px), (max-width: 1440px) and (min-width: 901px) {
+      header {
+        padding: 8px 20px;
+      }
+      .brand-logo {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+      }
+      .brand-title {
+        font-size: 16px;
+      }
+      .brand-sub {
+        font-size: 10px;
+      }
+      .status-pill, .callcenter-pill, .btn-action {
+        padding: 4px 11px;
+        font-size: 11px;
+        height: 32px;
+      }
+      .btn-icon {
+        width: 32px;
+        height: 32px;
+      }
+      .clock-box {
+        padding: 3px 12px;
+        min-width: 124px;
+      }
+      .clock-time {
+        font-size: 16px;
+      }
+      main {
+        padding: 12px 20px;
+        gap: 12px;
+      }
+      .glass-hero-card {
+        border-radius: 22px;
+      }
+      .glass-bg-watermark {
+        left: 110px;
+        top: -6px;
+        font-size: clamp(64px, 10vh, 120px);
+      }
+      .glass-hero-inner {
+        padding: 14px 24px 12px 18px;
+        gap: 18px;
+      }
+      .glass-doctor-portrait-box {
+        width: clamp(120px, 13vw, 180px);
+        height: clamp(135px, 21vh, 200px);
+      }
+      .doctor-avatar-circle-fallback {
+        width: 105px;
+        height: 105px;
+      }
+      .doctor-avatar-initials {
+        font-size: 34px;
+      }
+      .glass-content-col {
+        gap: 7px;
+      }
+      .serving-live-pill, .cabinet-glass-pill {
+        padding: 4px 12px;
+        font-size: 11.5px;
+      }
+      .doctor-kicker {
+        font-size: 12.5px;
+      }
+      .doctor-hero-name {
+        font-size: clamp(22px, 3vw, 32px);
+      }
+      .doctor-hero-spec {
+        font-size: 13.5px;
+      }
+      .glass-active-ticket-box {
+        padding: 8px 16px;
+        gap: 14px;
+        margin-top: 4px;
+        border-radius: 16px;
+      }
+      .glass-ticket-badge {
+        padding: 5px 14px;
+        min-width: 74px;
+        border-radius: 12px;
+      }
+      .ticket-code-lg {
+        font-size: clamp(22px, 3vh, 28px);
+      }
+      .ticket-patient-name {
+        font-size: clamp(17px, 2.2vw, 25px);
+      }
+      .glass-3d-symbol-wrap {
+        width: clamp(115px, 17vh, 175px);
+        height: clamp(115px, 17vh, 175px);
+      }
+      .multi-doctor-tray {
+        padding: 7px 18px;
+        gap: 8px;
+      }
+      .multi-doc-pill {
+        padding: 4px 12px;
+        font-size: 11.5px;
+      }
+      .waiting-card {
+        border-radius: 20px;
+        padding: 12px 18px 14px;
+      }
+      .waiting-header {
+        margin-bottom: 10px;
+      }
+      .waiting-title {
+        font-size: 16px;
+      }
+      .waiting-title-box .material-symbols-outlined {
+        font-size: 22px;
+      }
+      .waiting-count-badge {
+        font-size: 11.5px;
+        padding: 4px 11px;
+      }
+      .waiting-list {
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 10px;
+      }
+      .queue-row {
+        padding: 9px 14px;
+        border-radius: 14px;
+      }
+      .queue-left {
+        gap: 10px;
+      }
+      .queue-code-badge {
+        font-size: 17px;
+        padding: 4px 10px;
+        min-width: 62px;
+        border-radius: 10px;
+      }
+      .queue-patient-name {
+        font-size: 15px;
+      }
+      .queue-doctor-chip {
+        font-size: 11.5px;
+        margin-top: 2px;
+      }
+      .queue-time-badge {
+        font-size: 11.5px;
+        padding: 4px 10px;
+      }
+      footer {
+        padding: 7px 20px;
+      }
+      .ticker-tag {
+        font-size: 10px;
+        padding: 4px 10px;
+      }
+      .ticker-text {
+        font-size: 12px;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .glass-hero-inner {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 20px;
+      }
+      .glass-icon-col {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+      }
+      .glass-3d-symbol-wrap {
+        width: 120px;
+        height: 120px;
+      }
+      .glass-bg-watermark {
+        left: 20px;
+        font-size: 80px;
+      }
+      .waiting-list {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header>
+    <div class="brand-wrap">
+      <div class="brand-logo">
+        <span class="material-symbols-outlined" style="font-size: 26px;">local_hospital</span>
+      </div>
+      <div>
+        <div class="brand-title" id="clinic-name-display">OQTOSH KLINIKASI</div>
+        <div class="brand-sub">
+          <span>"Gulnigor Shifomed" XK</span>
+          <span>•</span>
+          <span style="color: var(--primary);">24/7 Ochiq</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="header-center">
+      <div class="status-pill">
+        <span class="status-dot"></span>
+        <span>Jonli Elektron Navbat</span>
+      </div>
+      <div class="callcenter-pill">
+        <span class="material-symbols-outlined" style="font-size: 16px;">call</span>
+        <span>11-52 • +998 97 243 01 24</span>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <!-- 32" TV Masshtab tezkor tugmasi -->
+      <button class="btn-action" id="btn-quick-scale" title="TV masshtabini o'zgartirish (+ / -)">
+        <span class="material-symbols-outlined" style="font-size: 18px; color: var(--primary);">tv</span>
+        <span id="quick-scale-label">Katta (100%)</span>
+      </button>
+
+      <!-- Qayta e'lon qilish / Ovozli chaqiruv tugmasi -->
+      <button class="btn-action btn-primary-action" id="btn-test-voice" title="Hozirgi qabuldagi bemorni ovozli chaqirish">
+        <span class="material-symbols-outlined" style="font-size: 18px">campaign</span>
+        <span>Qayta chaqirish</span>
+      </button>
+
+      <!-- Mute/Unmute toggle -->
+      <button class="btn-icon" id="btn-toggle-sound" title="Ovozni yoqish / o'chirish">
+        <span class="material-symbols-outlined" id="icon-sound-off" style="font-size: 22px">volume_off</span>
+        <span class="material-symbols-outlined" id="icon-sound-on" style="display:none; font-size: 22px; color: var(--primary);">volume_up</span>
+      </button>
+
+      <!-- Fullscreen toggle -->
+      <button class="btn-icon" id="btn-fullscreen" title="To'liq ekranga o'tish">
+        <span class="material-symbols-outlined" style="font-size: 22px">fullscreen</span>
+      </button>
+
+      <!-- Settings button -->
+      <button class="btn-icon" id="btn-settings" title="Ekran sozlamalari">
+        <span class="material-symbols-outlined" style="font-size: 22px">tune</span>
+      </button>
+
+      <!-- Soat va sana -->
+      <div class="clock-box">
+        <div class="clock-time" id="clock-time">00:00:00</div>
+        <div class="clock-date" id="clock-date">--/--/----</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN FULL-SCREEN QUEUE BOARD -->
+  <main id="main-grid">
+
+    <!-- HOZIR QABULDA (HERO GLASS CARD) -->
+    <section class="serving-section">
+      <div class="glass-hero-card" id="serving-container">
+        <!-- Giant Semi-transparent Name Watermark in Background -->
+        <div class="glass-bg-watermark" id="serving-bg-watermark">BARNO</div>
+
+        <div class="glass-hero-inner">
+          <!-- 1. Shifokor Cutout Surati -->
+          <div class="glass-doctor-col">
+            <div class="glass-doctor-portrait-box">
+              <img id="serving-doctor-cutout" src="/uploads/doctors/doctor_barno_cutout.png" alt="Doctor" class="glass-doctor-cutout" />
+              <div class="doctor-avatar-circle-fallback" id="serving-doctor-fallback-circle" style="display:none;">
+                <img id="serving-doctor-photo" src="" alt="Shifokor" style="display:none;" />
+                <div class="doctor-avatar-initials" id="serving-doctor-initials">BM</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Shifokor va Bemor Navbat Ma'lumotlari -->
+          <div class="glass-content-col">
+            <div class="serving-top-pills">
+              <div class="serving-live-pill">
+                <span class="live-dot-green"></span>
+                <span>Hozir Qabulda</span>
+              </div>
+              <div class="cabinet-glass-pill" id="serving-cabinet-badge">12-Qabul Xonasi</div>
+            </div>
+
+            <div class="doctor-meta-block">
+              <div class="doctor-kicker" id="serving-doctor-kicker">Qabul Shifokori</div>
+              <h1 class="doctor-hero-name" id="serving-doctor-hero-name">Dr. Barno Musayeva</h1>
+              <div class="doctor-hero-spec" id="serving-doctor-hero-spec">
+                <span class="material-symbols-outlined" style="font-size: 19px;">verified</span>
+                <span id="serving-doctor-spec-text">Akusher-ginekolog • Oliy toifali mutaxassis</span>
+              </div>
+            </div>
+
+            <!-- Bemor Navbat Plashkasi -->
+            <div class="glass-active-ticket-box">
+              <div class="glass-ticket-badge">
+                <span class="ticket-label-sm">Navbat</span>
+                <span class="ticket-code-lg" id="serving-code">—</span>
+              </div>
+              <div class="glass-ticket-info">
+                <div class="ticket-patient-label">Qabuldagi Bemor</div>
+                <div class="ticket-patient-name" id="serving-patient">Hozir qabul bo'sh</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. 3D Translucent Glass Soha Belgisi (Glass Icon) -->
+          <div class="glass-icon-col">
+            <div class="glass-3d-symbol-wrap">
+              <img id="serving-glass-icon" src="/uploads/doctors/glass_maternity.png" alt="Soha belgisi" class="glass-3d-symbol-img" />
+              <div class="glass-sparkle-star s1">✦</div>
+              <div class="glass-sparkle-star s2">✦</div>
+              <div class="glass-sparkle-star s3">✦</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ko'p shifokorli qabul indikatori -->
+        <div class="multi-doctor-tray" id="multi-doctor-tray" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- KUTAYOTGANLAR RO'YXATI (WAITING LIST) -->
+    <section class="waiting-section">
+      <div class="waiting-card">
+        <div class="waiting-header">
+          <div class="waiting-title-box">
+            <span class="material-symbols-outlined">format_list_numbered</span>
+            <div class="waiting-title">Navbatdagi Bemorlar (Kutish zali)</div>
+          </div>
+          <div class="waiting-count-badge" id="waiting-count-badge">0 ta kutmoqda</div>
+        </div>
+
+        <div class="waiting-list" id="waiting-list-container">
+          <div class="empty-queue">
+            <span class="material-symbols-outlined">how_to_reg</span>
+            <div>Hozircha navbatda bemor yo'q</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <audio id="tv-voice-player" preload="auto" playsinline style="display:none;"></audio>
+
+  <!-- YUGURUVCHI SATR (TICKER) -->
+  <footer>
+    <div class="ticker-tag">
+      <span class="material-symbols-outlined" style="font-size: 16px">campaign</span>
+      <span>E'lonlar</span>
+    </div>
+    <div class="ticker-content">
+      <div class="ticker-text" id="ticker-text-content">
+        🏥 Oqtosh klinikasiga xush kelibsiz! &nbsp;•&nbsp; Ish tartibi: 24/7 kechayu kunduz &nbsp;•&nbsp; Qabul elektron navbat tartibida amalga oshiriladi &nbsp;•&nbsp; Navbatingiz kelganda ovozli e'lon orqali chaqiriladi &nbsp;•&nbsp; Malakali statsionar, tug'ruqxona, jarrohlik va UZI/Rentgen xizmatlari &nbsp;•&nbsp; Tezkor aloqa: 11-52 yoki +998 (97) 243-01-24
+      </div>
+    </div>
+  </footer>
+
+  <!-- SOZLAMALAR MODALI -->
+  <div class="modal-backdrop" id="modal-settings">
+    <div class="modal-card">
+      <div class="modal-title">TV Ekran Sozlamalari</div>
+      <div class="modal-desc">Televizor masshtabi va kiosk tokenini sozlashingiz mumkin.</div>
+
+      <div class="form-group">
+        <label class="form-label">📺 Televizor Masshtabi (Ekran O'lchami)</label>
+        <div style="display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-action btn-primary-action" id="btn-scale-preset-100" style="padding: 6px 12px; font-size: 11px; height: auto;" onclick="selectScalePreset(1.00, 'Katta TV (100% Tavsiya)')">🖥️ 100% (Katta TV)</button>
+          <button type="button" class="btn-action" id="btn-scale-preset-88" style="padding: 6px 12px; font-size: 11px; height: auto;" onclick="selectScalePreset(0.88, '43\'\'-50\'\' TV (88%)')">📺 43"-50" TV (88%)</button>
+          <button type="button" class="btn-action" id="btn-scale-preset-80" style="padding: 6px 12px; font-size: 11px; height: auto;" onclick="selectScalePreset(0.80, '32\'\' TV (80%)')">📺 32" TV (80%)</button>
+          <button type="button" class="btn-action" id="btn-scale-preset-75" style="padding: 6px 12px; font-size: 11px; height: auto;" onclick="selectScalePreset(0.75, '32\'\' Kichikroq (75%)')">📺 75%</button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <input type="range" id="setting-scale-range" min="65" max="115" step="5" value="100" style="flex: 1;" oninput="onScaleRangeChange(this.value)">
+          <span id="setting-scale-value" style="font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 13px; min-width: 48px;">100%</span>
+        </div>
+        <div style="font-size: 11px; color: var(--on-surface-variant); margin-top: 4px;">Pult yoki klaviaturada <b>+</b> / <b>-</b> / <b>0</b> orqali ham masshtabni tez o'zgartirish mumkin.</div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Qurilma Tokeni (X-Kiosk-Token)</label>
+        <input type="text" id="setting-kiosk-token" class="form-input" value="kd_oqtosh_tv_queue_2026_live">
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-action" id="btn-cancel-settings">Bekor qilish</button>
+        <button class="btn-action btn-primary-action" id="btn-save-settings">Saqlash</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ============================================================
+    // 1. JONLI SOAT VA SANA (DARHOL ISHGA TUSHIRISH - Smart TV xatolarsiz)
+    // ============================================================
+    (function initLiveClock() {
+      var clockTimeEl = document.getElementById('clock-time');
+      var clockDateEl = document.getElementById('clock-date');
+      var MONTHS = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+      var DAYS = ['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
+
+      function tick() {
+        try {
+          var now = new Date();
+          var h = String(now.getHours()).padStart(2, '0');
+          var m = String(now.getMinutes()).padStart(2, '0');
+          var s = String(now.getSeconds()).padStart(2, '0');
+          if (clockTimeEl) clockTimeEl.textContent = h + ':' + m + ':' + s;
+          if (clockDateEl) clockDateEl.textContent = now.getDate() + '-' + MONTHS[now.getMonth()] + ' ' + now.getFullYear() + ', ' + DAYS[now.getDay()];
+        } catch (e) {
+          console.error('Clock tick error:', e);
+        }
+      }
+      tick();
+      setInterval(tick, 1000);
+    })();
+
+    // ============================================================
+    // 2. SMART TV XAVFSIZ STORAGE VA URL PARAMETRLARI
+    // ============================================================
+    function safeStorageGet(key, def) {
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          var val = localStorage.getItem(key);
+          return val !== null ? val : def;
+        }
+      } catch (e) {}
+      return def;
+    }
+
+    function safeStorageSet(key, val) {
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          localStorage.setItem(key, val);
+        }
+      } catch (e) {}
+    }
+
+    function getQueryParam(name) {
+      try {
+        if (window.URLSearchParams) {
+          var p = new URLSearchParams(window.location.search).get(name);
+          if (p) return p;
+        }
+      } catch (e) {}
+      var match = RegExp('[?&]' + name + '=([^&#]*)').exec(window.location.search);
+      return match ? decodeURIComponent(match[1].replace(/\+/g, ' ')) : null;
+    }
+
+    // ============================================================
+    // 3. SHIFOKORLAR REESTRI, SOHA BELGILARI VA CUTOUT RASMLARI
+    // ============================================================
+    var DOCTOR_REGISTRY = {
+      'barno musayeva': {
+        photo: '/uploads/doctors/barno-musayeva.jpg',
+        cutout: '/uploads/doctors/doctor_barno_cutout.png',
+        watermark: 'BARNO',
+        spec: 'Akusher-ginekolog • Oliy toifali mutaxassis',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'BM',
+        cabinet: '12-Qabul Xonasi'
+      },
+      'xoltoji qurbonov': {
+        photo: '/uploads/doctors/xoltoji-qurbonov.jpg',
+        cutout: '/uploads/doctors/doctor_xoltoji_cutout.png',
+        watermark: 'XOLTOJI',
+        spec: 'Reproduktolog • Bosh mutaxassis',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'XQ',
+        cabinet: '14-Qabul Xonasi'
+      },
+      'qurbonov xoltoji': {
+        photo: '/uploads/doctors/xoltoji-qurbonov.jpg',
+        cutout: '/uploads/doctors/doctor_xoltoji_cutout.png',
+        watermark: 'XOLTOJI',
+        spec: 'Reproduktolog • Bosh mutaxassis',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'XQ',
+        cabinet: '14-Qabul Xonasi'
+      },
+      'jamshid tursunpo\'latov': {
+        photo: '/uploads/doctors/jamshid-tursunpolatov.jpg',
+        cutout: null,
+        watermark: 'JAMSHID',
+        spec: 'Xirurg / Urolog • Oliy toifa',
+        glassIcon: '/uploads/doctors/glass_surgery.png',
+        initials: 'JT',
+        cabinet: '15-Jarrohlik Xonasi'
+      },
+      'akmal mirzayev': {
+        photo: '/uploads/doctors/akmal-mirzayev.jpg',
+        cutout: null,
+        watermark: 'AKMAL',
+        spec: 'Xirurg / Urolog mutaxassisi',
+        glassIcon: '/uploads/doctors/glass_surgery.png',
+        initials: 'AM',
+        cabinet: '16-Qabul Xonasi'
+      },
+      'behruz tursunpulatov': {
+        photo: '/uploads/doctors/behruz-tursunpulatov.jpg',
+        cutout: null,
+        watermark: 'BEHRUZ',
+        spec: 'Xirurg / Urolog mutaxassisi',
+        glassIcon: '/uploads/doctors/glass_surgery.png',
+        initials: 'BT',
+        cabinet: '17-Qabul Xonasi'
+      },
+      'mansur mengiqulov': {
+        photo: '/uploads/doctors/mansur-mengiqluov.jpg',
+        cutout: null,
+        watermark: 'MANSUR',
+        spec: 'Umumiy amaliyot shifokori',
+        glassIcon: '/uploads/doctors/glass_surgery.png',
+        initials: 'MM',
+        cabinet: '10-Qabul Xonasi'
+      },
+      'dildora jo\'rayeva': {
+        photo: '/uploads/doctors/dildora-jorayeva.jpg',
+        cutout: null,
+        watermark: 'DILDORA',
+        spec: 'Reproduktologiya mutaxassisi',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'DJ',
+        cabinet: '11-Qabul Xonasi'
+      },
+      'faroxat aramova': {
+        photo: '/uploads/doctors/faroxat-aramova.jpg',
+        cutout: null,
+        watermark: 'FAROXAT',
+        spec: 'Reproduktologiya mutaxassisi',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'FA',
+        cabinet: '11-Qabul Xonasi'
+      },
+      'zamira bobokulova': {
+        photo: '/uploads/doctors/zamira-bobokulova.jpg',
+        cutout: null,
+        watermark: 'ZAMIRA',
+        spec: 'Reproduktologiya mutaxassisi',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'ZB',
+        cabinet: '18-Qabul Xonasi'
+      },
+      'islom tursunpulatov': {
+        photo: '/uploads/doctors/islom-tursunpulatov.jpg',
+        cutout: null,
+        watermark: 'ISLOM',
+        spec: 'Reproduktologiya mutaxassisi',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'IT',
+        cabinet: '19-Qabul Xonasi'
+      },
+      'nargiza eshboriyeva': {
+        photo: '/uploads/doctors/nargiza-eshboriyeva.jpg',
+        cutout: null,
+        watermark: 'NARGIZA',
+        spec: 'Reproduktologiya mutaxassisi',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'NE',
+        cabinet: '20-Qabul Xonasi'
+      },
+      'dilshoda chorieva': {
+        photo: '/uploads/doctors/dilshoda-chorieva.jpg',
+        cutout: null,
+        watermark: 'DILSHODA',
+        spec: 'Reproduktologiya mutaxassisi',
+        glassIcon: '/uploads/doctors/glass_maternity.png',
+        initials: 'DCh',
+        cabinet: '21-Qabul Xonasi'
+      }
+    };
+
+    function findDoctorMeta(docName, dept) {
+      if (!docName || docName === 'Qabul' || docName === 'Shifokor') {
+        return {
+          photo: '',
+          cutout: null,
+          watermark: 'OQTOSH',
+          spec: dept || 'Qabul Xonasi',
+          glassIcon: '/uploads/doctors/glass_surgery.png',
+          initials: 'DR',
+          cabinet: 'Qabul Xonasi'
+        };
+      }
+      var clean = String(docName).toLowerCase().replace(/^dr\.?\s*/i, '').trim();
+      for (var k in DOCTOR_REGISTRY) {
+        if (clean.indexOf(k) !== -1 || k.indexOf(clean) !== -1) {
+          var item = DOCTOR_REGISTRY[k];
+          return {
+            photo: item.photo,
+            cutout: item.cutout,
+            watermark: item.watermark,
+            spec: dept || item.spec,
+            glassIcon: item.glassIcon,
+            initials: item.initials,
+            cabinet: item.cabinet
+          };
+        }
+      }
+      var parts = clean.split(/\s+/);
+      var initials = 'DR';
+      if (parts.length >= 2) initials = (parts[0][0] + parts[1][0]).toUpperCase();
+      else if (parts[0]) initials = parts[0].slice(0, 2).toUpperCase();
+      var slug = clean.replace(/[^a-z0-9]/gi, '-').toLowerCase();
+      var wmark = parts[0] ? parts[0].toUpperCase() : 'SHIFOKOR';
+      return {
+        photo: '/uploads/doctors/' + slug + '.jpg',
+        cutout: null,
+        watermark: wmark,
+        spec: dept || 'Qabul Shifokori',
+        glassIcon: '/uploads/doctors/glass_surgery.png',
+        initials: initials,
+        cabinet: 'Qabul Xonasi'
+      };
+    }
+
+    // ============================================================
+    // 4. ASOSIY SOZLAMALAR VA HOLATLAR
+    // ============================================================
+    var CONFIG = {
+      defaultToken: 'kd_oqtosh_tv_queue_2026_live',
+      apiBase: window.location.origin,
+      pollIntervalMs: 5000
+    };
+
+    var kioskToken = getQueryParam('token') || safeStorageGet('falcon_kiosk_token', CONFIG.defaultToken);
+    safeStorageSet('falcon_kiosk_token', kioskToken);
+
+    var isMuted = safeStorageGet('tv_sound_muted', 'false') === 'true';
+    var announcedCodes = new Set();
+    var lastServingCode = null;
+
+    // DOM Elementlari
+    var clinicNameDisplay = document.getElementById('clinic-name-display');
+    var servingContainer = document.getElementById('serving-container');
+    var servingBgWatermark = document.getElementById('serving-bg-watermark');
+    var servingDoctorCutout = document.getElementById('serving-doctor-cutout');
+    var servingDoctorFallback = document.getElementById('serving-doctor-fallback-circle');
+    var servingDoctorPhotoEl = document.getElementById('serving-doctor-photo');
+    var servingDoctorInitialsEl = document.getElementById('serving-doctor-initials');
+    var servingCabinetBadge = document.getElementById('serving-cabinet-badge');
+    var servingDoctorKicker = document.getElementById('serving-doctor-kicker');
+    var servingDoctorHeroName = document.getElementById('serving-doctor-hero-name');
+    var servingDoctorSpecText = document.getElementById('serving-doctor-spec-text');
+    var servingGlassIcon = document.getElementById('serving-glass-icon');
+    var servingCodeEl = document.getElementById('serving-code');
+    var servingPatientEl = document.getElementById('serving-patient');
+    var multiDoctorTray = document.getElementById('multi-doctor-tray');
+
+    var waitingListContainer = document.getElementById('waiting-list-container');
+    var waitingCountBadge = document.getElementById('waiting-count-badge');
+    var modalSettings = document.getElementById('modal-settings');
+    var btnSettings = document.getElementById('btn-settings');
+    var btnCancelSettings = document.getElementById('btn-cancel-settings');
+    var btnSaveSettings = document.getElementById('btn-save-settings');
+    var btnFullscreen = document.getElementById('btn-fullscreen');
+    var btnToggleSound = document.getElementById('btn-toggle-sound');
+    var iconSoundOff = document.getElementById('icon-sound-off');
+    var iconSoundOn = document.getElementById('icon-sound-on');
+    var btnTestVoice = document.getElementById('btn-test-voice');
+
+    if (iconSoundOff && iconSoundOn) {
+      iconSoundOff.style.display = isMuted ? 'block' : 'none';
+      iconSoundOn.style.display = isMuted ? 'none' : 'block';
+    }
+
+    function showToast(msg) {
+      var t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(function() { t.style.display = 'none'; }, 3000);
+    }
+
+    // ============================================================
+    // 5. MASSHTAB / ZOOM BOSHQARUVI (Smart TV moslashuvi)
+    // ============================================================
+    var currentScale = 1.00;
+    var storedScale = safeStorageGet('tv_scale', null);
+    var scaleParam = getQueryParam('scale');
+
+    if (scaleParam) {
+      var s = scaleParam.toLowerCase();
+      if (s === '32' || s === '32tv') currentScale = 0.80;
+      else if (s === '75') currentScale = 0.75;
+      else if (s === '43' || s === '43tv') currentScale = 0.88;
+      else if (s === '55' || s === '100') currentScale = 1.00;
+      else {
+        var parsed = parseFloat(s);
+        currentScale = parsed > 2 ? parsed / 100 : parsed;
+      }
+    } else if (storedScale) {
+      currentScale = parseFloat(storedScale) || 1.00;
+    }
+
+    function applyScale(scaleVal, label) {
+      currentScale = parseFloat(scaleVal);
+      if (isNaN(currentScale) || currentScale < 0.55 || currentScale > 1.35) currentScale = 1.00;
+      currentScale = Math.round(currentScale * 100) / 100;
+
+      try {
+        if ('zoom' in document.body.style) {
+          document.body.style.zoom = currentScale;
+        } else {
+          document.body.style.transform = 'scale(' + currentScale + ')';
+          document.body.style.transformOrigin = 'top left';
+          document.body.style.width = (100 / currentScale) + '%';
+        }
+        if (window.innerWidth > 900) {
+          document.body.style.height = currentScale === 1 ? '100vh' : (100 / currentScale) + 'vh';
+        }
+      } catch (e) {}
+
+      var percent = Math.round(currentScale * 100);
+      var quickLabel = document.getElementById('quick-scale-label');
+      if (quickLabel) {
+        if (percent === 100) quickLabel.textContent = 'Katta (100%)';
+        else if (percent === 88) quickLabel.textContent = '43" TV (88%)';
+        else if (percent === 80) quickLabel.textContent = '32" TV (80%)';
+        else quickLabel.textContent = percent + '% TV';
+      }
+
+      var rangeInput = document.getElementById('setting-scale-range');
+      var rangeVal = document.getElementById('setting-scale-value');
+      if (rangeInput) rangeInput.value = percent;
+      if (rangeVal) rangeVal.textContent = percent + '%';
+
+      ['100', '88', '80', '75'].forEach(function(id) {
+        var btn = document.getElementById('btn-scale-preset-' + id);
+        if (!btn) return;
+        var targetPercent = parseInt(id, 10);
+        if (percent === targetPercent) {
+          btn.classList.add('btn-primary-action');
+        } else {
+          btn.classList.remove('btn-primary-action');
+        }
+      });
+
+      safeStorageSet('tv_scale', currentScale);
+      if (label) showToast('📺 Masshtab: ' + label);
+    }
+
+    function selectScalePreset(val, label) {
+      applyScale(val, label);
+    }
+
+    function onScaleRangeChange(val) {
+      applyScale(parseInt(val, 10) / 100, val + '%');
+    }
+
+    function cycleNextScale() {
+      var p = Math.round(currentScale * 100);
+      if (p === 100) applyScale(0.88, '43"-50" TV (88%)');
+      else if (p === 88) applyScale(0.80, '32" TV (80%)');
+      else if (p === 80) applyScale(0.75, '32" Kichikroq (75%)');
+      else applyScale(1.00, 'Katta TV (100%)');
+    }
+
+    function changeScaleStep(delta) {
+      applyScale(currentScale + delta, Math.round((currentScale + delta) * 100) + '%');
+    }
+
+    applyScale(currentScale);
+
+    window.addEventListener('keydown', function(e) {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      if (e.key === '+' || e.key === '=') changeScaleStep(0.05);
+      else if (e.key === '-' || e.key === '_') changeScaleStep(-0.05);
+      else if (e.key === '0') applyScale(1.00, 'Katta TV (100%)');
+      else if (e.key === 'f' || e.key === 'F') {
+        try {
+          if (!document.fullscreenElement) {
+            var el = document.documentElement;
+            var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+            if (rfs) rfs.call(el);
+          } else {
+            var efs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+            if (efs) efs.call(document);
+          }
+        } catch (err) {}
+      }
+    });
+
+    var btnQuickScale = document.getElementById('btn-quick-scale');
+    if (btnQuickScale) {
+      btnQuickScale.addEventListener('click', cycleNextScale);
+    }
+
+    // ============================================================
+    // 6. OVOZLI DVIJOK (AUDIOCONTEXT + NEYRON MADINA TTS)
+    // ============================================================
+    var sharedAudioCtx = null;
+    var isAudioEngineUnlocked = false;
+
+    function getAudioContext() {
+      try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume().catch(function() {});
+        }
+        return sharedAudioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function unlockAudioEngine() {
+      if (isAudioEngineUnlocked) return;
+      var ctx = getAudioContext();
+      if (ctx) {
+        if (ctx.state === 'suspended') {
+          ctx.resume().then(function() { isAudioEngineUnlocked = true; }).catch(function() {});
+        } else {
+          isAudioEngineUnlocked = true;
+        }
+      }
+    }
+
+    ['click', 'touchstart', 'keydown'].forEach(function(evt) {
+      window.addEventListener(evt, function() { unlockAudioEngine(); }, { once: true, passive: true });
+    });
+
+    function playHospitalChime() {
+      if (isMuted) return;
+      try {
+        var ctx = getAudioContext();
+        if (!ctx) return;
+        var now = ctx.currentTime;
+        var notes = [
+          { freq: 523.25, time: 0.00, dur: 0.45 },
+          { freq: 659.25, time: 0.15, dur: 0.55 },
+          { freq: 783.99, time: 0.32, dur: 0.75 }
+        ];
+
+        notes.forEach(function(n) {
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(n.freq, now + n.time);
+
+          gain.gain.setValueAtTime(0, now + n.time);
+          gain.gain.linearRampToValueAtTime(0.35, now + n.time + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + n.time + n.dur);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(now + n.time);
+          osc.stop(now + n.time + n.dur);
+        });
+      } catch (e) {
+        console.warn('Chime audio error:', e);
+      }
+    }
+
+    var voiceQueue = [];
+    var isPlayingVoice = false;
+
+    function queueVoiceAnnouncement(code, patientName, doctor) {
+      voiceQueue.push({ code: code, patientName: patientName, doctor: doctor });
+      processVoiceQueue();
+    }
+
+    async function processVoiceQueue() {
+      if (isPlayingVoice || voiceQueue.length === 0) return;
+      isPlayingVoice = true;
+      var item = voiceQueue.shift();
+
+      try {
+        await playAnnouncementAudio(item.code, item.patientName, item.doctor);
+      } catch (err) {
+        console.warn('Voice play error:', err);
+      } finally {
+        isPlayingVoice = false;
+        if (voiceQueue.length > 0) {
+          setTimeout(processVoiceQueue, 700);
+        }
+      }
+    }
+
+    function buildAnnouncementText(code, patientName, doctor) {
+      var cleanDoctor = doctor && doctor !== 'Qabul' && doctor !== 'Shifokor biriktirilmagan'
+        ? doctor.replace(/^Dr\.?\s*/i, '').trim()
+        : '';
+      var doctorPhrase = cleanDoctor ? 'shifokor ' + cleanDoctor + ' qabuliga marhamat' : 'shifokor qabuliga marhamat';
+
+      var cleanName = String(patientName || '').trim();
+      cleanName = cleanName.replace(/\s[A-Za-zА-Яа-яЎўҚқҒғҲҳ]\.$/, '').trim();
+
+      var namePhrase = cleanName ? 'Hurmatli ' + cleanName + '!' : 'Diqqat, navbatdagi bemor!';
+
+      var numMatch = String(code || '').match(/^(?:N|№)?(\d+)$/i);
+      if (numMatch) {
+        var num = numMatch[1];
+        return 'Diqqat, ' + num + '-raqamli navbat. ' + namePhrase + ' ' + doctorPhrase + '.';
+      }
+
+      return namePhrase + ' ' + doctorPhrase + '.';
+    }
+
+    function playAnnouncementAudio(code, patientName, doctor) {
+      return new Promise(function(resolve) {
+        unlockAudioEngine();
+        playHospitalChime();
+
+        var text = buildAnnouncementText(code, patientName, doctor);
+        var audioUrl = '/api/tts/speak?text=' + encodeURIComponent(text) + '&voice=uz-UZ-MadinaNeural';
+
+        var player = document.getElementById('tv-voice-player') || new Audio();
+        player.src = audioUrl;
+        player.volume = 1.0;
+
+        var finished = false;
+        var done = function() {
+          if (finished) return;
+          finished = true;
+          resolve();
+        };
+
+        player.onended = done;
+
+        player.onerror = function(e) {
+          console.warn('[TV Audio TTS fallback to SpeechSynthesis]:', e);
+          if ('speechSynthesis' in window) {
+            var utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'uz-UZ';
+            utterance.rate = 0.9;
+            utterance.pitch = 1.1;
+            utterance.onend = done;
+            utterance.onerror = done;
+            window.speechSynthesis.speak(utterance);
+          } else {
+            done();
+          }
+        };
+
+        setTimeout(function() {
+          var playPromise = player.play();
+          if (playPromise !== undefined) {
+            playPromise.catch(function(err) {
+              console.warn('[Audio Play error]:', err);
+              showToast("⚠️ Ovoz chiqishi uchun ekranga bosing");
+              if ('speechSynthesis' in window) {
+                var utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'uz-UZ';
+                utterance.rate = 0.9;
+                utterance.pitch = 1.1;
+                utterance.onend = done;
+                utterance.onerror = done;
+                window.speechSynthesis.speak(utterance);
+              } else {
+                done();
+              }
+            });
+          }
+        }, 1100);
+
+        setTimeout(done, 12000);
+      });
+    }
+
+    // ============================================================
+    // 7. MULTI-DOCTOR CAROUSEL VA SHIFOKOR HERO KARTASI
+    // ============================================================
+    var currentServingList = [];
+    var servingCarouselIdx = 0;
+    var carouselTimer = null;
+
+    function updateServingDisplay() {
+      if (!currentServingList || currentServingList.length === 0) {
+        if (servingCodeEl) servingCodeEl.textContent = '—';
+        if (servingPatientEl) servingPatientEl.textContent = 'Hozir qabul bo\'sh';
+        if (servingDoctorHeroName) servingDoctorHeroName.textContent = 'Keyingi bemor kutilmoqda';
+        if (servingDoctorKicker) servingDoctorKicker.textContent = 'Qabul Xonasi';
+        if (servingDoctorSpecText) servingDoctorSpecText.textContent = 'Bemorlarni elektron navbat tartibida qabul qilish';
+        if (servingCabinetBadge) servingCabinetBadge.textContent = 'Qabul Xonasi';
+        if (servingBgWatermark) servingBgWatermark.textContent = 'OQTOSH';
+        if (servingGlassIcon) servingGlassIcon.src = '/uploads/doctors/glass_surgery.png';
+        if (multiDoctorTray) multiDoctorTray.style.display = 'none';
+        return;
+      }
+
+      if (servingCarouselIdx >= currentServingList.length) {
+        servingCarouselIdx = 0;
+      }
+
+      var cur = currentServingList[servingCarouselIdx];
+      var docName = cur.doctor ? ('Dr. ' + cur.doctor.replace(/^Dr\.?\s*/i, '')) : 'Qabul Shifokori';
+      var meta = findDoctorMeta(cur.doctor, cur.department);
+
+      // 1. Watermark (Orqa fondagi katta ism)
+      if (servingBgWatermark) {
+        servingBgWatermark.textContent = meta.watermark || 'SHIFOKOR';
+      }
+
+      // 2. Shifokor Cutout surati yoki doiraviy fallback
+      if (servingDoctorCutout && servingDoctorFallback) {
+        if (meta.cutout) {
+          servingDoctorCutout.src = meta.cutout;
+          servingDoctorCutout.style.display = 'block';
+          servingDoctorFallback.style.display = 'none';
+        } else if (meta.photo) {
+          servingDoctorCutout.style.display = 'none';
+          servingDoctorFallback.style.display = 'flex';
+          if (servingDoctorPhotoEl) {
+            servingDoctorPhotoEl.src = meta.photo;
+            servingDoctorPhotoEl.style.display = 'block';
+            servingDoctorPhotoEl.onerror = function() {
+              this.style.display = 'none';
+              if (servingDoctorInitialsEl) servingDoctorInitialsEl.style.display = 'flex';
+            };
+          }
+          if (servingDoctorInitialsEl) servingDoctorInitialsEl.style.display = 'none';
+        } else {
+          servingDoctorCutout.style.display = 'none';
+          servingDoctorFallback.style.display = 'flex';
+          if (servingDoctorPhotoEl) servingDoctorPhotoEl.style.display = 'none';
+          if (servingDoctorInitialsEl) {
+            servingDoctorInitialsEl.style.display = 'flex';
+            servingDoctorInitialsEl.textContent = meta.initials;
+          }
+        }
+      }
+
+      // 3. Shifokor nomi va mutaxassisligi
+      if (servingDoctorHeroName) servingDoctorHeroName.textContent = docName;
+      if (servingDoctorKicker) servingDoctorKicker.textContent = 'Shifokor Qabulida';
+      if (servingDoctorSpecText) servingDoctorSpecText.textContent = meta.spec;
+      if (servingCabinetBadge) servingCabinetBadge.textContent = cur.department || meta.cabinet || 'Qabul Xonasi';
+
+      // 4. 3D Glass Soha Belgisi (Maternity yoki Surgery)
+      if (servingGlassIcon && meta.glassIcon) {
+        servingGlassIcon.src = meta.glassIcon;
+      }
+
+      // 5. Faol Bemor va Navbat Kodi
+      if (servingCodeEl) servingCodeEl.textContent = cur.code;
+      if (servingPatientEl) servingPatientEl.textContent = cur.patient_name || cur.display_name || 'Bemor';
+
+      // 6. Ko'p shifokorli tray
+      if (currentServingList.length === 1) {
+        if (multiDoctorTray) multiDoctorTray.style.display = 'none';
+      } else {
+        if (servingCabinetBadge) {
+          servingCabinetBadge.textContent = (cur.department || meta.cabinet) + ' (' + (servingCarouselIdx + 1) + '/' + currentServingList.length + ')';
+        }
+        if (multiDoctorTray) {
+          multiDoctorTray.style.display = 'flex';
+          multiDoctorTray.innerHTML = currentServingList.map(function(item, idx) {
+            var itemMeta = findDoctorMeta(item.doctor, item.department);
+            return '<div class="multi-doc-pill ' + (idx === servingCarouselIdx ? 'active' : '') + '">' +
+                   '<span class="code-tag">' + item.code + '</span>' +
+                   '<span>Dr. ' + (item.doctor ? item.doctor.replace(/^Dr\.?\s*/i, '').split(' ')[0] : 'Shifokor') + '</span>' +
+                   '</div>';
+          }).join('');
+        }
+      }
+    }
+
+    if (!carouselTimer) {
+      carouselTimer = setInterval(function() {
+        if (currentServingList && currentServingList.length > 1) {
+          servingCarouselIdx = (servingCarouselIdx + 1) % currentServingList.length;
+          updateServingDisplay();
+        }
+      }, 5500);
+    }
+
+    // ============================================================
+    // 8. NAVBAT MA'LUMOTLARINI TORTISH VA CHIZISH
+    // ============================================================
+    var isInitialLoad = true;
+
+    function renderQueue(items) {
+      var serving = items.filter(function(i) { return i.status === 'in_progress'; });
+      var waiting = items.filter(function(i) { return i.status !== 'in_progress'; });
+
+      currentServingList = serving;
+
+      if (isInitialLoad) {
+        isInitialLoad = false;
+        serving.forEach(function(item) { announcedCodes.add(item.code); });
+        if (serving.length > 0) {
+          var cur = serving[0];
+          var callName = cur.patient_name || cur.display_name;
+          queueVoiceAnnouncement(cur.code, callName, cur.doctor);
+        }
+      } else {
+        var newlyCalledIndex = -1;
+        serving.forEach(function(item, idx) {
+          if (!announcedCodes.has(item.code)) {
+            announcedCodes.add(item.code);
+            var callName = item.patient_name || item.display_name;
+            queueVoiceAnnouncement(item.code, callName, item.doctor);
+            newlyCalledIndex = idx;
+          }
+        });
+
+        if (newlyCalledIndex !== -1) {
+          servingCarouselIdx = newlyCalledIndex;
+          if (servingContainer) {
+            servingContainer.classList.remove('call-active-pop');
+            void servingContainer.offsetWidth;
+            servingContainer.classList.add('call-active-pop');
+          }
+        }
+      }
+
+      updateServingDisplay();
+
+      // Kutayotganlar ro'yxatini chizish
+      if (waitingCountBadge) {
+        waitingCountBadge.textContent = waiting.length + ' ta kutmoqda';
+      }
+
+      if (waiting.length === 0) {
+        waitingListContainer.innerHTML = '<div class="empty-queue">' +
+          '<span class="material-symbols-outlined">how_to_reg</span>' +
+          '<div>Hozircha navbatda bemor yo\'q</div>' +
+          '</div>';
+        return;
+      }
+
+      waitingListContainer.innerHTML = waiting.map(function(item) {
+        var estWait = item.wait_minutes > 0 ? ('~' + item.wait_minutes + ' daq') : 'Tez orada';
+        var meta = findDoctorMeta(item.doctor, item.department);
+        var docName = item.doctor ? ('Dr. ' + item.doctor.replace(/^Dr\.?\s*/i, '')) : 'Umumiy qabul';
+
+        return '<div class="queue-row">' +
+          '<div class="queue-left">' +
+            '<div class="queue-code-badge">' + item.code + '</div>' +
+            '<div>' +
+              '<div class="queue-patient-name">' + (item.display_name || 'Bemor') + '</div>' +
+              '<div class="queue-doctor-chip">' +
+                '<span class="queue-doc-avatar-mini">' +
+                  (meta.photo ? '<img src="' + meta.photo + '" onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'block\';" />' : '') +
+                  '<span style="' + (meta.photo ? 'display:none;' : 'display:block;') + '">' + meta.initials + '</span>' +
+                '</span>' +
+                '<span>' + docName + '</span>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="queue-right">' +
+            '<span class="queue-time-badge">' + estWait + '</span>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    async function fetchQueueData() {
+      try {
+        var res = await fetch(CONFIG.apiBase + '/api/kiosk/queue', {
+          headers: { 'X-Kiosk-Token': kioskToken },
+          cache: 'no-store'
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        var data = await res.json();
+        if (data.success && Array.isArray(data.queue)) {
+          renderQueue(data.queue);
+        }
+      } catch (err) {
+        console.warn('Queue poll warning:', err.message);
+      }
+    }
+
+    async function fetchClinicProfile() {
+      try {
+        var res = await fetch(CONFIG.apiBase + '/api/kiosk/config', {
+          headers: { 'X-Kiosk-Token': kioskToken },
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          var data = await res.json();
+          if (data.clinic && data.clinic.name && clinicNameDisplay) {
+            clinicNameDisplay.textContent = data.clinic.name.toUpperCase();
+          }
+        }
+      } catch (e) {}
+    }
+
+    // Darhol ma'lumotlarni tortish va davriy polling
+    fetchClinicProfile();
+    fetchQueueData();
+    setInterval(fetchQueueData, CONFIG.pollIntervalMs);
+
+    // ============================================================
+    // 9. FOYDALANUVCHI INTERFEYSI VA TUGMALAR HODISALARI
+    // ============================================================
+    if (btnTestVoice) {
+      btnTestVoice.addEventListener('click', function() {
+        unlockAudioEngine();
+        isMuted = false;
+        if (iconSoundOff) iconSoundOff.style.display = 'none';
+        if (iconSoundOn) iconSoundOn.style.display = 'block';
+        safeStorageSet('tv_sound_muted', 'false');
+
+        if (currentServingList && currentServingList.length > 0) {
+          var cur = currentServingList[servingCarouselIdx] || currentServingList[0];
+          var callName = cur.patient_name || cur.display_name;
+          playAnnouncementAudio(cur.code, callName, cur.doctor);
+        } else {
+          playHospitalChime();
+          showToast('🔔 Chaqiruv sinov qo\'ng\'irog\'i chalindi');
+        }
+      });
+    }
+
+    if (btnToggleSound) {
+      btnToggleSound.addEventListener('click', function() {
+        unlockAudioEngine();
+        isMuted = !isMuted;
+        safeStorageSet('tv_sound_muted', isMuted ? 'true' : 'false');
+        if (iconSoundOff) iconSoundOff.style.display = isMuted ? 'block' : 'none';
+        if (iconSoundOn) iconSoundOn.style.display = isMuted ? 'none' : 'block';
+        showToast(isMuted ? '🔇 TV ovozi o\'chirildi' : '🔊 TV ovozi yoqildi');
+      });
+    }
+
+    if (btnFullscreen) {
+      btnFullscreen.addEventListener('click', function() {
+        try {
+          if (!document.fullscreenElement) {
+            var el = document.documentElement;
+            var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+            if (rfs) rfs.call(el);
+          } else {
+            var efs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+            if (efs) efs.call(document);
+          }
+        } catch (e) {}
+      });
+    }
+
+    if (btnSettings && modalSettings) {
+      btnSettings.addEventListener('click', function() {
+        var tokenInput = document.getElementById('setting-kiosk-token');
+        if (tokenInput) tokenInput.value = kioskToken;
+        modalSettings.classList.add('open');
+      });
+    }
+
+    if (btnCancelSettings && modalSettings) {
+      btnCancelSettings.addEventListener('click', function() {
+        modalSettings.classList.remove('open');
+      });
+    }
+
+    if (btnSaveSettings && modalSettings) {
+      btnSaveSettings.addEventListener('click', function() {
+        var tokenInput = document.getElementById('setting-kiosk-token');
+        if (tokenInput && tokenInput.value.trim()) {
+          kioskToken = tokenInput.value.trim();
+          safeStorageSet('falcon_kiosk_token', kioskToken);
+        }
+        modalSettings.classList.remove('open');
+        showToast('✅ Sozlamalar saqlandi');
+        fetchClinicProfile();
+        fetchQueueData();
+      });
+    }
+  </script>
+</body>
+</html>
