@@ -78,6 +78,32 @@ export default function adminRoutes() {
     }
   });
 
+  router.get('/users', async (req, res) => {
+    try {
+      const users = await q(`
+        SELECT u.id, u.username, u.role, u.created_at, t.name as tenant_name
+        FROM users u
+        JOIN tenants t ON t.id = u.tenant_id
+        ORDER BY u.created_at DESC LIMIT 200
+      `);
+      res.json({ success: true, users: users.map(u => ({ ...u, last_login: null })) });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  router.post('/tenants/:id/status', async (req, res) => {
+    try {
+      const tenant = await qGet("SELECT status FROM tenants WHERE id = $1", [req.params.id]);
+      if (!tenant) return res.status(404).json({ error: 'Tenant topilmadi' });
+      const next = tenant.status === 'suspended' ? 'active' : 'suspended';
+      await q("UPDATE tenants SET status = $1 WHERE id = $2", [next, req.params.id]);
+      res.json({ success: true, status: next });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   router.get('/subscriptions', async (req, res) => {
     try {
       const subs = await q(`
@@ -111,11 +137,12 @@ export default function adminRoutes() {
 
   router.get('/stats', async (req, res) => {
     try {
-      const [totalTenants, activeTenants, totalRevenue, totalPatients, planDist] = await Promise.all([
+      const [totalTenants, activeTenants, totalRevenue, totalPatients, totalUsers, planDist] = await Promise.all([
         qGet("SELECT COUNT(*) as c FROM tenants"),
         qGet("SELECT COUNT(*) as c FROM tenants WHERE status = 'active'"),
         qGet("SELECT COALESCE(SUM(amount), 0) as s FROM payment_transactions WHERE status = 'paid' AND type = 'subscription'"),
         qGet("SELECT COUNT(*) as c FROM patients"),
+        qGet("SELECT COUNT(*) as c FROM users"),
         q("SELECT plan, COUNT(*) as count FROM tenants GROUP BY plan"),
       ]);
       res.json({
@@ -125,6 +152,7 @@ export default function adminRoutes() {
           active_tenants: Number(activeTenants.c),
           total_revenue: Number(totalRevenue.s),
           total_patients: Number(totalPatients.c),
+          active_users: Number(totalUsers.c),
           plan_distribution: planDist.reduce((acc, r) => ({ ...acc, [r.plan]: Number(r.count) }), {}),
         }
       });

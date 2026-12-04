@@ -266,11 +266,11 @@ export default function copilotRoutes(pool, authMiddleware, checkRole, upload) {
       if (row.action_kind === 'prescription' && row.admission_id) {
         const id = uuidv4();
         await client.query(
-          `INSERT INTO prescriptions (id, admission_id, doctor_id, doctor_name,
+          `INSERT INTO prescriptions (id, tenant_id, admission_id, doctor_id, doctor_name,
              medicine_name, dosage, route, frequency, start_date, end_date)
-           VALUES ($1, $2, $3, $4, $5, $6, 'ichish', $7, CURRENT_DATE,
-                   CASE WHEN $8::int > 0 THEN CURRENT_DATE + ($8 || ' days')::interval ELSE NULL END)`,
-          [id, row.admission_id, req.user?.id || null, req.user?.name || null,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'ichish', $8, CURRENT_DATE,
+                   CASE WHEN $9::int > 0 THEN CURRENT_DATE + ($9 || ' days')::interval ELSE NULL END)`,
+          [id, tenantId, row.admission_id, req.user?.id || null, req.user?.name || null,
            payload.medicine_name, payload.dosage || null, payload.frequency || null,
            payload.duration_days || 0]
         );
