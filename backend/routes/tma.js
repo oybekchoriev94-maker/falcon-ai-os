@@ -8,6 +8,7 @@ import { checkInAppointment } from '../services/appointment-checkin.js';
 import { generateMrn } from '../services/patient-store.js';
 import { listConsultations } from '../services/consultation-catalog.js';
 import { bindTenantDbContext } from '../request-tenant-context.js';
+import { isTtsEnabled, synthesize } from '../services/tts-client.js';
 
 // bookingCore - booking.js bilan BIR XIL bron yozish/vaqt hisoblash mantig'i
 // (backend/routes/booking.js: createBookingCore). Shu tufayli Telegram orqali
@@ -1102,25 +1103,18 @@ Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik naz
       }
 
       const cleanText = stripMarkdownForTts(text).slice(0, 600);
-      const ttsUrl = process.env.FALCON_TTS_URL || 'http://172.17.0.1:8082';
 
-      const ttsRes = await fetch(`${ttsUrl}/synthesize`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: cleanText,
-          voice: voice || 'uz-UZ-MadinaNeural',
-          format: 'mp3'
-        }),
-        signal: AbortSignal.timeout(15000)
-      });
-
-      if (!ttsRes.ok) {
-        throw new Error(`TTS HTTP ${ttsRes.status}`);
+      // Faqat klinikadagi OmniVoice (tts-client). Bemor matni bulutga
+      // (Edge-TTS) CHIQMAYDI. Klinika ovozi TTS_VOICE env orqali tanlanadi;
+      // mijoz yuborgan `voice` (eski Edge ovoz nomi) e'tiborsiz.
+      if (!isTtsEnabled()) {
+        return res.status(503).json({ success: false, code: 'TTS_DISABLED', error: 'TTS xizmati ulanmagan' });
       }
-
-      const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
-      res.setHeader('Content-Type', 'audio/mpeg');
+      const audioBuf = await synthesize(cleanText, { voice: process.env.TTS_VOICE || null });
+      if (!audioBuf) {
+        return res.status(502).json({ success: false, error: 'TTS sintez xatosi' });
+      }
+      res.setHeader('Content-Type', 'audio/wav');
       res.setHeader('Content-Length', audioBuf.length);
       res.setHeader('Cache-Control', 'public, max-age=86400');
       return res.end(audioBuf);
