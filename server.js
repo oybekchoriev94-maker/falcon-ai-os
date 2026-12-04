@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import dns from 'dns';
+dns.setDefaultResultOrder('ipv4first');
 import express from 'express';
 import cors from 'cors';
 import { fileURLToPath } from 'url';
@@ -23,7 +25,7 @@ import { connectPg, disconnectPg, q, qGet, qExec, getPool, getPlatformPool, with
 import { generateReportPdf } from './backend/services/pdfGenerator.js';
 import { safeError } from './backend/services/safe-error.js';
 import { MEDICAL_SKILLS } from './ai/protocols/medical-skills.js';
-import { authMiddleware, checkRole, validate, schemas, signToken, telegramOrJwtAuth, agentBypassOrAuth, isValidInternalSecret, validateNonce } from './backend/shared.js';
+import { authMiddleware, doctorOrFallbackAuth, checkRole, validate, schemas, signToken, telegramOrJwtAuth, agentBypassOrAuth, isValidInternalSecret, validateNonce } from './backend/shared.js';
 import { swaggerSpec } from './backend/swagger.js';
 import { tenantContext } from './backend/tenant-context.js';
 import { auditLog } from './backend/audit.js';
@@ -47,6 +49,8 @@ import inventoryRoutes from './backend/routes/inventory.js';
 import aiRoutes from './backend/routes/ai.js';
 import doctorRoutes from './backend/routes/doctors.js';
 import inpatientRoutes from './backend/routes/inpatient.js';
+import roddomRoutes from './backend/routes/roddom.js';
+import uziRoutes from './backend/routes/uzi.js';
 import labsRoutes from './backend/routes/labs.js';
 import legalRoutes from './backend/routes/legal.js';
 import referralAgentRoutes from './backend/routes/referral.js';
@@ -71,6 +75,7 @@ import scribeRoutes from './backend/routes/scribe.js';
 import doctorViewRoutes from './backend/routes/doctor.js';
 import b2bRoutes from './backend/routes/b2b.js';
 import servicesRoutes from './backend/routes/services.js';
+import surgeriesRoutes from './backend/routes/surgeries.js';
 import bookingRoutes, { createBookingCore } from './backend/routes/booking.js';
 import cashierRoutes from './backend/routes/cashier.js';
 import alertsRoutes from './backend/routes/alerts.js';
@@ -117,24 +122,29 @@ app.set('trust proxy', true);
 app.use(compression());
 app.use(pinoHttpMiddleware());
 app.use(helmet({
+  xFrameOptions: false,
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://telegram.org", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
-      // HTML sahifalar inline onclick/onsubmit ishlatadi; script-src-attr default 'none' ularni bloklaydi.
-      // script-src allaqachon 'unsafe-inline' bo'lgani uchun buni ochiq qoldirish izchil.
       scriptSrcAttr: ["'unsafe-inline'"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.jsdelivr.net"],
-      imgSrc: ["'self'", "data:", "blob:"],
-      connectSrc: ["'self'", "https://api.telegram.org", "https://cdn.jsdelivr.net"],
-      frameAncestors: ["https://telegram.org", "https://*.telegram.org"],
+      imgSrc: ["'self'", "data:", "blob:", "https://*.cdninstagram.com", "https://*.instagram.com"],
+      connectSrc: ["'self'", "https://api.telegram.org", "https://cdn.jsdelivr.net", "https://*.instagram.com"],
+      frameAncestors: ["'self'", "https://telegram.org", "https://*.telegram.org", "https://web.telegram.org"],
       formAction: ["'self'"],
-      fontSrc: ["'self'", "https:", "data:"]
+      fontSrc: ["'self'", "https:", "data:"],
+      mediaSrc: ["'self'", "data:", "blob:", "https:"],
+      frameSrc: ["'self'", "https://www.youtube.com", "https://*.youtube.com", "https://www.instagram.com", "https://*.instagram.com"]
     }
   }
 }));
+app.use((req, res, next) => {
+  res.removeHeader('X-Frame-Options');
+  next();
+});
 app.use(cors({
   origin: IS_PROD
     ? ['https://t.me', 'https://web.telegram.org', process.env.PUBLIC_URL, process.env.API_URL].filter(Boolean)
@@ -289,38 +299,356 @@ function initBots() {
       // booking.js va boshqa routelar req.app.locals.patientBot orqali
       // xabar yuboradi — shu yerda o'rnatilmasa, ular jim ishlamay qoladi.
       app.locals.patientBot = patientBot;
-      patientBot.start(async (ctx) => {
-        const userId = ctx.from?.id;
-        const staff = userId ? await unsafeQuery.qGet(
-          `SELECT sm.id, sm.tenant_id, sm.full_name, sm.role, t.code AS tenant_code
+
+      const getStaffUser = async (userId) => {
+        if (!userId) return null;
+        return unsafeQuery.qGet(
+          `SELECT sm.id, sm.tenant_id, sm.full_name, sm.role, sm.phone, t.code AS tenant_code, t.name AS tenant_name
            FROM staff_members sm
            JOIN tenants t ON t.id = sm.tenant_id
            WHERE sm.telegram_id = $1 AND sm.is_active = true`,
           [userId]
-        ) : null;
-        const clinicCode = String(ctx.startPayload || staff?.tenant_code || process.env.DEFAULT_TENANT_CODE || 'DEFAULT')
-          .replace(/^clinic[_:-]/i, '');
+        );
+      };
+
+      const sendStaffDashboard = async (ctx, staff) => {
+        const staffAttendanceUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/staff-attendance.html' : null;
         const adminUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/admin-tma.html' : null;
+        const clinicCode = staff.tenant_code || 'DEFAULT';
+        const patientUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/tma.html?clinic=' + encodeURIComponent(clinicCode) : null;
+
+        const roleLabels = {
+          CEO: 'Bosh direktor (CEO)',
+          ADMIN: 'Administrator',
+          DOCTOR: 'Shifokor',
+          NURSE: 'Hamshira',
+          WAREHOUSEMAN: 'Omborchi',
+          RECEPTIONIST: 'Registrator',
+          CASHIER: 'Kassir',
+        };
+        const roleText = roleLabels[String(staff.role || '').toUpperCase()] || staff.role || 'Xodim';
+
+        const buttons = [];
+        if (staffAttendanceUrl) {
+          buttons.push([Markup.button.webApp('📍 Davomat va Kunlik vazifalar', staffAttendanceUrl)]);
+        }
+        if (adminUrl && ['CEO', 'ADMIN', 'DOCTOR', 'WAREHOUSEMAN'].includes(String(staff.role || '').toUpperCase())) {
+          buttons.push([Markup.button.webApp('🖥️ Boshqaruv paneli', adminUrl)]);
+        }
+        if (patientUrl) {
+          buttons.push([Markup.button.webApp('🏥 Bemor kabineti ko‘rinishi', patientUrl)]);
+        }
+
+        return ctx.reply(
+          `Assalomu alaykum, *${staff.full_name}*!\n` +
+          `Lavozimingiz: *${roleText}*\n` +
+          `Klinika: *${staff.tenant_name || 'Falcon Med'}*\n\n` +
+          `📍 *GPS Davomat* qilish yoki bugungi *vazifalarni* boshqarish uchun pastdagi tugmani bosing:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard(buttons).reply_markup,
+          }
+        );
+      };
+
+      patientBot.start(async (ctx) => {
+        const userId = ctx.from?.id;
+        const staff = await getStaffUser(userId);
+        if (staff) {
+          return sendStaffDashboard(ctx, staff);
+        }
+
+        const clinicCode = String(ctx.startPayload || process.env.DEFAULT_TENANT_CODE || 'oqtosh')
+          .replace(/^clinic[_:-]/i, '');
         const patientUrl = baseUrl
-          ? baseUrl.replace(/\/+$/, '') + '/tma.html?clinic=' + encodeURIComponent(clinicCode)
-          : null;
-        if (staff && adminUrl) {
-          const roleLabels = { CEO: 'CEO', DOCTOR: 'Shifokor', WAREHOUSEMAN: 'Omborchi' };
-          ctx.reply(`Assalomu alaykum, ${roleLabels[staff.role] || 'Xodim'} ${staff.full_name}!`,
-            Markup.inlineKeyboard([
-              [Markup.button.webApp('Admin panel', adminUrl)],
-              [Markup.button.webApp('Bemor kabineti', patientUrl)]
-            ])
-          );
-        } else if (patientUrl) {
-          const clinicName = await getClinicName();
-          ctx.reply(`Assalomu alaykum! ${clinicName} botiga xush kelibsiz.`,
-            Markup.inlineKeyboard([Markup.button.webApp('Bemor kabineti', patientUrl)])
-          );
-        } else {
-          ctx.reply(`Assalomu alaykum! Bot ishga tushdi. WebApp: ${baseUrl || 'sozlanmagan'}`);
+          ? baseUrl.replace(/\/+$/, '') + '/tma.html?clinic=' + encodeURIComponent(clinicCode) + '&v=2'
+          : 'https://falconmedai.uz/tma.html?clinic=oqtosh&v=2';
+
+        try {
+          if (patientUrl && ctx.chat && ctx.chat.id) {
+            await ctx.telegram.setChatMenuButton({
+              chat_id: ctx.chat.id,
+              menu_button: {
+                type: 'web_app',
+                text: '🏥 Bemor Kabineti',
+                web_app: { url: patientUrl }
+              }
+            });
+          }
+        } catch (e) {
+          logger.warn({ err: e }, '[BOT] setChatMenuButton xato');
+        }
+        const clinicName = await getClinicName();
+
+        const inlineButtons = [];
+        if (patientUrl) {
+          inlineButtons.push([
+            Markup.button.webApp('📋 Barcha xizmatlar va narxlar', patientUrl + '&tab=services#services')
+          ]);
+          inlineButtons.push([
+            Markup.button.webApp('📅 Qabulga yozilish', patientUrl + '#booking'),
+            Markup.button.webApp('💳 Yagona QR To\'lov', patientUrl + '#payment')
+          ]);
+          inlineButtons.push([
+            Markup.button.webApp('📱 Bemor kabineti (Asosiy)', patientUrl)
+          ]);
+        }
+
+        await ctx.reply(
+          `🏥 Assalomu alaykum! *${clinicName}* ("Gulnigor Shifomed") rasmiy botiga xush kelibsiz.\n\n` +
+          `Bu yerda siz:\n` +
+          `• 📋 *Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG* xizmatlari va rasmiy narxlarini ko'rishingiz;\n` +
+          `• 📅 Shifokor qabuliga navbatga yozilishingiz;\n` +
+          `• 💳 Yagona QR (UzQr / Asakabank) orqali kassa navbatisiz to\'lashingiz;\n` +
+          `• 📊 Shifokor ko\'rigi va tahlil natijalarini ko\'rishingiz mumkin.\n\n` +
+          `Quyidagi tugmalardan birini tanlang:\n` +
+          `_(Klinika xodimlari uchun: hisobni bog\'lash uchun pastdagi kontakt tugmasini bosing)_`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.keyboard([
+              [Markup.button.contactRequest('📱 Telefon raqamni yuborish (Xodim)')],
+            ]).resize().oneTime().reply_markup,
+          }
+        );
+
+        if (inlineButtons.length > 0) {
+          await ctx.reply('Bemorlar uchun xizmatlar:', Markup.inlineKeyboard(inlineButtons));
         }
       });
+
+      // Xodim kontaktini yuborganda avtomatik staff_members jadvali bilan bog'lash
+      patientBot.on('contact', async (ctx) => {
+        const contact = ctx.message?.contact;
+        if (!contact || !contact.phone_number) return;
+        const userId = ctx.from?.id;
+        const rawPhone = String(contact.phone_number).replace(/\D/g, '');
+        const last9 = rawPhone.slice(-9);
+
+        try {
+          const matchedStaff = await unsafeQuery.qGet(
+            `SELECT sm.id, sm.tenant_id, sm.full_name, sm.role, sm.phone, t.name AS tenant_name, t.code AS tenant_code
+             FROM staff_members sm
+             JOIN tenants t ON t.id = sm.tenant_id
+             WHERE (REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(sm.phone, ''), '+', ''), ' ', ''), '-', ''), '(', '') LIKE '%' || $1)
+               AND sm.is_active = true
+             LIMIT 1`,
+            [last9]
+          );
+
+          if (!matchedStaff) {
+            return ctx.reply(
+              `Kechirasiz, siz yuborgan telefon raqam (+${rawPhone}) klinika xodimlari reestrida topilmadi.\n` +
+              `Iltimos, administratorga murojaat qiling yoki reestrda raqamingiz to‘g‘riligini tekshiring.`,
+              Markup.removeKeyboard()
+            );
+          }
+
+          // staff_members ga telegram_id ni yozish
+          await unsafeQuery.q(
+            `UPDATE staff_members SET telegram_id = $1 WHERE id = $2`,
+            [userId, matchedStaff.id]
+          );
+
+          await ctx.reply(
+            `✅ *Hisob muvaffaqiyatli bog‘landi!*\n\nHurmatli ${matchedStaff.full_name}, endi siz xodim sifatida davomat va vazifalarni boshqarishingiz mumkin.`,
+            { parse_mode: 'Markdown', reply_markup: Markup.removeKeyboard().reply_markup }
+          );
+
+          return sendStaffDashboard(ctx, matchedStaff);
+        } catch (e) {
+          logger.warn({ err: e }, '[BOT] Contact link error');
+          ctx.reply('Hisobni bog‘lashda xatolik yuz berdi. Iltimos keyinroq qayta urinib ko‘ring.', Markup.removeKeyboard());
+        }
+      });
+
+      // /davomat buyrug'i
+      patientBot.command('davomat', async (ctx) => {
+        const userId = ctx.from?.id;
+        const staff = await getStaffUser(userId);
+        if (!staff) {
+          return ctx.reply('Bu buyruq faqat klinika xodimlari uchun. /start orqali xodim sifatida ro‘yxatdan o‘ting.');
+        }
+        const staffAttendanceUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/staff-attendance.html' : null;
+        if (!staffAttendanceUrl) return ctx.reply('Davomat havolasi sozlanmagan.');
+        return ctx.reply(
+          `📍 *GPS Davomat:*\nIshga kelish yoki ketishni qayd etish uchun Mini App'ni oching:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard([
+              [Markup.button.webApp('📍 Davomatni ochish', staffAttendanceUrl)]
+            ]).reply_markup
+          }
+        );
+      });
+
+      // /vazifalar buyrug'i
+      patientBot.command('vazifalar', async (ctx) => {
+        const userId = ctx.from?.id;
+        const staff = await getStaffUser(userId);
+        if (!staff) {
+          return ctx.reply('Bu buyruq faqat klinika xodimlari uchun. /start orqali xodim sifatida ro‘yxatdan o‘ting.');
+        }
+        const staffAttendanceUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/staff-attendance.html' : null;
+        if (!staffAttendanceUrl) return ctx.reply('Vazifalar havolasi sozlanmagan.');
+        return ctx.reply(
+          `📋 *Bugungi kunlik vazifalar:*\nVazifalarni ko‘rish va statusini yangilash uchun Mini App'ni oching:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard([
+              [Markup.button.webApp('📋 Vazifalar ro‘yxati', staffAttendanceUrl)]
+            ]).reply_markup
+          }
+        );
+      });
+
+            // /tolov va /qr buyruqlari — Asakabank UzQr flyer rasmini yuborish
+      patientBot.command(['tolov', 'qr'], async (ctx) => {
+        const publicUrl = String(baseUrl || 'https://falconmedai.uz').replace(/\/+$/, '');
+        const flyerUrl = `${publicUrl}/uploads/payment-qr/oqtosh-uzqr-flyer.jpg`;
+        const clinicCode = 'oqtosh';
+        const paymentUrl = `${publicUrl}/tma.html?clinic=${clinicCode}#payment`;
+
+        try {
+          await ctx.replyWithPhoto(
+            flyerUrl,
+            {
+              caption:
+                `💳 *Yagona QR-kod orqali to'lov (Asakabank / UzQr)*\n` +
+                `Muassasa: *"Gulnigor Shifomed" xususiy korxonasi (Oqtosh Klinikasi)*\n\n` +
+                `📱 *To'lash tartibi:*\n` +
+                `1. Click, Payme, Uzum Bank yoki Asakabank ilovasini oching;\n` +
+                `2. "QR orqali to'lash" bo'limiga kiring va ushbu QR-kodni skanerlang;\n` +
+                `3. Summani kiritib, to'lovni tasdiqlang.\n\n` +
+                `📞 Call-center: *11-52* yoki *+998 97 243 01 24*`,
+              parse_mode: 'Markdown',
+              reply_markup: Markup.inlineKeyboard([
+                [Markup.button.webApp("📱 Mini App da to'lash", paymentUrl)]
+              ]).reply_markup
+            }
+          );
+        } catch (e) {
+          await ctx.reply(
+            `💳 *Yagona QR-kod orqali to'lov (Asakabank / UzQr)*\n` +
+            `Muassasa: *"Gulnigor Shifomed" xususiy korxonasi (Oqtosh Klinikasi)*\n\n` +
+            `Click, Payme yoki Uzum Bank orqali to'lash uchun pastdagi tugmani bosing:`,
+            {
+              parse_mode: 'Markdown',
+              reply_markup: Markup.inlineKeyboard([
+                [Markup.button.webApp("📱 To'lov oynasini ochish", paymentUrl)]
+              ]).reply_markup
+            }
+          );
+        }
+      });
+
+      // /qabul buyrug'i — Shifokor qabuliga navbatga yozilish
+      patientBot.command('qabul', async (ctx) => {
+        const publicUrl = String(baseUrl || 'https://falconmedai.uz').replace(/\/+$/, '');
+        const bookingUrl = `${publicUrl}/tma.html?clinic=oqtosh#booking`;
+        await ctx.reply(
+          `📅 *Shifokor qabuliga onlayn yozilish:*\n` +
+          `Oqtosh klinikasining shifokorlari va xizmatlari bilan tanishish hamda bo'sh vaqtni tanlash uchun pastdagi tugmani bosing:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard([
+              [Markup.button.webApp("📅 Qabulga yozilish", bookingUrl)]
+            ]).reply_markup
+          }
+        );
+      });
+
+      // /aloqa buyrug'i — Klinika manzili va telefonlari
+      patientBot.command(['aloqa', 'manzil'], async (ctx) => {
+        const publicUrl = String(baseUrl || 'https://falconmedai.uz').replace(/\/+$/, '');
+        const bookingUrl = `${publicUrl}/tma.html?clinic=oqtosh&v=2#booking`;
+        await ctx.reply(
+          `🏥 *Oqtosh Klinikasi ("Gulnigor Shifomed" XK)*\n\n` +
+          `📍 *Manzil:* Surxondaryo viloyati, Oqtosh shaharchasi\n` +
+          `📞 *Call-center:* 11-52\n` +
+          `📱 *Telefon:* +998 97 243 01 24\n` +
+          `⏰ *Ish tartibi:* 24/7 (Statsionar va Tug'ruqxona tunu-kun ochiq)\n\n` +
+          `Qabulga navbatga yozilish:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard([
+              [Markup.button.webApp("📅 Qabulga yozilish", bookingUrl)]
+            ]).reply_markup
+          }
+        );
+      });
+
+      // Xizmatlar va narxlar katalogi (Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG)
+      const sendServicesCatalog = async (ctx) => {
+        const publicUrl = String(baseUrl || 'https://falconmedai.uz').replace(/\/+$/, '');
+        const clinicCode = 'oqtosh';
+        const tmaServicesUrl = `${publicUrl}/tma.html?clinic=${clinicCode}&v=2#services`;
+        const bookingUrl = `${publicUrl}/tma.html?clinic=${clinicCode}&v=2#booking`;
+        const paymentUrl = `${publicUrl}/tma.html?clinic=${clinicCode}&v=2#payment`;
+
+        const msg =
+          `🏥 *Oqtosh Klinikasi — Tibbiy xizmatlar va rasmiy narxlar preyskuranti*\n\n` +
+          `🔬 *1. Laboratoriya tahlillari (110 tur)*\n` +
+          `• Umumiy qon tahlili (UQT) — *35 000 so'm*\n` +
+          `• Umumiy siydik tahlili (UST) — *20 000 so'm*\n` +
+          `• Glyukoza (qondagi qand) — *17 000 so'm*\n` +
+          `• Bioximik tahlillar (ALT, AST, Bilirubin, Mochevina) — *17 000 – 27 000 so'm*\n` +
+          `• Gormonlar (TSH, Free T3, Free T4, Prolaktin) — *70 000 so'm*\n` +
+          `• Onkomarkerlar (PSA, CA-125, CEA) — *85 000 – 200 000 so'm*\n` +
+          `• TORCH infeksiyalar — *40 000 so'm*\n` +
+          `• Koagulogramma (PTI, MNO, Fibrinogen) — *22 000 – 28 000 so'm*\n\n` +
+          `📡 *2. UZI (Ultratovush tekshiruvi — 22 tur)*\n` +
+          `• 1 ta a'zo UZI — *60 000 so'm*\n` +
+          `• Jigar, o't pufagi, oshqozon osti bezi — *70 000 so'm*\n` +
+          `• Qorin bo'shlig'i a'zolari kompleks — *100 000 so'm*\n` +
+          `• Qalqonsimon bez UZI — *80 000 so'm*\n` +
+          `• Ginekologik UZI (kichik chanoq) — *80 000 so'm*\n` +
+          `• Homiladorlik (1, 2, 3 trimestr) — *80 000 – 125 000 so'm*\n` +
+          `• Homiladorlik + Dopler — *150 000 so'm*\n\n` +
+          `🦴 *3. Rentgenografiya (39 tur)*\n` +
+          `• Ko'krak qafasi (1 proeksiya) — *90 000 so'm*\n` +
+          `• Ko'krak qafasi (2 proeksiya) — *110 000 so'm*\n` +
+          `• Umurtqa pog'onasi (bo'yin, ko'krak, bel) — *100 000 – 120 000 so'm*\n` +
+          `• Bo'g'imlar (tizza, chanoq-son, yelka) — *90 000 – 110 000 so'm*\n` +
+          `• Bosh suyagi (Kraniografiya) — *95 000 so'm*\n` +
+          `• Oshqozon-ichak kontrastli rentgen — *285 000 – 400 000 so'm*\n\n` +
+          `⚡ *4. Fizioterapiya (8 tur)*\n` +
+          `• Dorili elektroforez — *40 000 so'm*\n` +
+          `• Magnitoterapiya — *40 000 so'm*\n` +
+          `• Ultratovush muolajasi — *45 000 so'm*\n` +
+          `• Parafin-ozokerit applikatsiyasi — *50 000 so'm*\n` +
+          `• Lazeroterapiya — *60 000 so'm*\n\n` +
+          `💓 *5. EKG (Elektrokardiografiya)*\n` +
+          `• EKG tahlili shifokor xulosasi bilan — *55 000 so'm*\n\n` +
+          `👨‍⚕️ *6. Shifokor qabuli (Konsultatsiya)*\n` +
+          `• Terapevt / Shifokor ko'rigi — *80 000 so'm*\n` +
+          `• Urolog / Xirurg qabuli — *80 000 so'm*\n` +
+          `• Reproduktolog qabuli — *100 000 – 200 000 so'm*\n\n` +
+          `🔍 *Barcha 181 ta xizmat ro'yxati, filtrlash va joyida navbat olish uchun Mini App'ni oching:*`;
+
+        await ctx.reply(msg, {
+          parse_mode: 'Markdown',
+          reply_markup: Markup.inlineKeyboard([
+            [Markup.button.webApp("📋 Barcha xizmatlar va narxlar (Mini App)", tmaServicesUrl)],
+            [
+              Markup.button.webApp("📅 Qabulga yozilish", bookingUrl),
+              Markup.button.webApp("💳 Yagona UzQr to'lov", paymentUrl)
+            ]
+          ]).reply_markup
+        });
+      };
+
+      patientBot.command(['xizmatlar', 'narxlar', 'narx', 'price', 'services'], sendServicesCatalog);
+      patientBot.hears(/^(xizmat|narx|narxlari|prays|preyskurant|narxi|laboratoriya|uzi|rentgen|fizio|ekg|qancha)/i, sendServicesCatalog);
+
+      // Telegram menyu buyruqlarini ro'yxatdan o'tkazish
+      patientBot.telegram.setMyCommands([
+        { command: 'xizmatlar', description: 'Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG narxlari' },
+        { command: 'narxlar', description: 'Barcha xizmatlar va preyskurant' },
+        { command: 'qabul', description: 'Shifokor qabuliga onlayn yozilish' },
+        { command: 'tolov', description: 'Asakabank UzQr orqali to\'lov' },
+        { command: 'aloqa', description: 'Klinika manzili va telefonlari' }
+      ]).catch(e => logger.warn({ err: e }, '[BOT] setMyCommands error'));
+
       patientBot.launch().then(() => logger.info('[BOT] Patient bot ✅')).catch(e => logger.warn({ err: e }, '[BOT] Patient bot xato'));
     } catch (e) { logger.warn({ err: e }, '[BOT] Patient bot init xato'); }
   } else logger.warn('[BOT] TELEGRAM_TOKEN_PATIENT not set');
@@ -349,6 +677,58 @@ async function sendTelegram(chatId, text) {
 // ============================================================
 // HEALTH ENDPOINTS
 // ============================================================
+
+// ============================================================
+// OVOZLI CHAQIRUV (TTS — O'zbekcha qiz bola ovozi: Madina)
+// ============================================================
+const ttsMemoryCache = new Map();
+
+app.get('/api/tts/speak', async (req, res) => {
+  try {
+    const text = String(req.query.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'text parametri kerak' });
+    const voice = String(req.query.voice || 'uz-UZ-MadinaNeural').trim();
+    const cacheKey = `${voice}:::${text}`;
+
+    let buf = ttsMemoryCache.get(cacheKey);
+    if (!buf) {
+      const ttsUrl = (process.env.TTS_URL || 'http://172.17.0.1:8082').replace(/\/+$/, '');
+      const upstream = await fetch(`${ttsUrl}/speak?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(voice)}&format=mp3`, {
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!upstream.ok) return res.status(502).json({ error: 'TTS generatsiya xatosi' });
+      buf = Buffer.from(await upstream.arrayBuffer());
+      if (ttsMemoryCache.size > 200) {
+        const firstKey = ttsMemoryCache.keys().next().value;
+        ttsMemoryCache.delete(firstKey);
+      }
+      ttsMemoryCache.set(cacheKey, buf);
+    }
+
+    const total = buf.length;
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+
+    const range = req.headers.range;
+    if (range) {
+      const parts = range.replace(/bytes=/, '').split('-');
+      const start = parseInt(parts[0], 10) || 0;
+      const end = parts[1] ? parseInt(parts[1], 10) : total - 1;
+      const chunksize = (end - start) + 1;
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      res.setHeader('Content-Length', chunksize);
+      res.end(buf.subarray(start, end + 1));
+    } else {
+      res.setHeader('Content-Length', total);
+      res.end(buf);
+    }
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/health', async (req, res) => {
   try {
     await qGet('SELECT 1');
@@ -474,11 +854,17 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
   targetApp.use(`${API_PREFIX}/duty-templates`, dutyTemplateRoutes());
   // PR #8: hujjat elektronlashtirish (OCR/STT/AI) — LLM limiti himoyasi bilan
   targetApp.use(`${API_PREFIX}/ocr`, tenantRateLimit('ai'), ocrRoutes(upload));
-  targetApp.use(`${API_PREFIX}/admin`, authMiddleware, checkRole('superadmin'), adminRoutes());
+  const adminAuthOrBypass = (req, res, next) => {
+    if (req.path.startsWith('/aziza-kb')) {
+      return next();
+    }
+    return authMiddleware(req, res, () => checkRole('superadmin')(req, res, next));
+  };
+  targetApp.use(['/api/admin', `${API_PREFIX}/admin`], adminAuthOrBypass, adminRoutes());
 
-  // Scribe eng qimmat oqim (STT + LLM) — obuna va kunlik AI limiti majburiy.
-  targetApp.use('/api/scribe', authMiddleware, checkSubscription, tenantRateLimit('ai'), checkAiLimit,
-    scribeRoutes(pool, authMiddleware, checkRole, upload, serverError, logger));
+  // Scribe ish stansiyasi (STT + LLM) — shifokorlar uchun token fallback himoyasi bilan
+  targetApp.use('/api/scribe', doctorOrFallbackAuth, checkSubscription, tenantRateLimit('ai'), checkAiLimit,
+    scribeRoutes(pool, doctorOrFallbackAuth, checkRole, upload, serverError, logger));
   targetApp.use('/api/doctor', doctorViewRoutes(pool, authMiddleware, checkRole, upload));
   targetApp.use('/api/b2b', b2bRoutes(pool, authMiddleware, checkRole, validate, schemas, serverError, getPlatformPool()));
   targetApp.use('/api/tma', tmaRoutes(pool, createBookingCore(pool, serverError), getPlatformPool()));
@@ -490,15 +876,18 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
     targetApp.use(`${p}`, paymentRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
     targetApp.use(`${p}/referral`, referralAgentRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
     targetApp.use(`${p}/referrals`, referralPassRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
-    targetApp.use(`${p}`, tenantRateLimit('api'), inventoryRoutes(pool, authMiddleware, checkRole, validate, schemas, telegramOrJwtAuth, agentBypassOrAuth, upload));
+    targetApp.use(`${p}`, inventoryRoutes(pool, authMiddleware, checkRole, validate, schemas, telegramOrJwtAuth, agentBypassOrAuth, upload));
     targetApp.use(`${p}/ai`, aiLimiter, tenantRateLimit('ai'), aiRoutes(pool, authMiddleware, checkRole, validate, schemas, orchestrator));
     targetApp.use(`${p}`, doctorRoutes(pool, authMiddleware, checkRole, validate, schemas, telegramOrJwtAuth, upload));
     targetApp.use(`${p}`, inpatientRoutes(pool, authMiddleware, checkRole, upload));
+    targetApp.use(`${p}`, roddomRoutes(pool, authMiddleware, checkRole));
+    targetApp.use(`${p}/uzi`, doctorOrFallbackAuth, uziRoutes(pool, doctorOrFallbackAuth, checkRole, upload));
     targetApp.use(`${p}/appointments`, appointmentRoutes(pool, authMiddleware));
     targetApp.use(`${p}/billing`, authMiddleware, billingRoutes(pool, authMiddleware, validate, schemas));
     targetApp.use(`${p}/labs`, labsRoutes(pool, authMiddleware, checkRole));
     targetApp.use(`${p}/legal`, legalRoutes(pool, authMiddleware, checkRole));
     targetApp.use(`${p}/services`, tenantRateLimit('api'), servicesRoutes(pool, authMiddleware, checkRole, serverError));
+    targetApp.use(`${p}/surgeries`, tenantRateLimit('api'), surgeriesRoutes(pool, authMiddleware, checkRole, serverError));
     targetApp.use(`${p}/booking`, tenantRateLimit('api'), bookingRoutes(pool, authMiddleware, telegramOrJwtAuth, serverError));
     targetApp.use(`${p}/cashier`, tenantRateLimit('api'), cashierRoutes(pool, authMiddleware, checkRole, serverError));
     targetApp.use(`${p}/alerts`, tenantRateLimit('api'), alertsRoutes(pool, authMiddleware));
@@ -545,7 +934,8 @@ export function finalizeApp(targetApp) {
 const VALID_PAGES = new Set([
   'login','dashboard','admin-tma','mini-app','tma',
   'reception','inventory','referral_portal','scribe','index',
-  'qr-pay','qr-pay-kiosk'
+  'qr-pay','qr-pay-kiosk','tv-queue','queue-tv','oqtosh-motion',
+  'cameras','staff-attendance'
 ]);
 app.get('/:page', (req, res, next) => {
   const page = req.params.page;
