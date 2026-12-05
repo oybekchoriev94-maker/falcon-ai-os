@@ -13,7 +13,7 @@ export const JWT_VERIFY_OPTIONS = Object.freeze({
   audience: JWT_AUDIENCE,
 });
 
-export function signToken(user) {
+export function signToken(user, options = {}) {
   const tenantId = user.tenant_id || user.clinic_id;
   if (!tenantId && user.role !== 'superadmin') {
     throw new Error('Token yaratish uchun tenant_id talab qilinadi');
@@ -24,7 +24,7 @@ export function signToken(user) {
     id: user.id,
     username: user.username,
     role: user.role || 'doctor',
-    name: user.name || user.first_name + ' ' + (user.last_name || ''),
+    name: user.name || (user.first_name ? (user.first_name + ' ' + (user.last_name || '')).trim() : (user.full_name || user.username || '')),
     tenant_id: tenantId || 'default',
     specialization: user.specialization || null,
     doctor_id: user.doctor_id || user.id,
@@ -33,17 +33,24 @@ export function signToken(user) {
     algorithm: 'HS256',
     issuer: JWT_ISSUER,
     audience: JWT_AUDIENCE,
-    expiresIn: JWT_EXPIRES,
+    expiresIn: options.expiresIn || JWT_EXPIRES,
   });
 }
 
 export async function authMiddleware(req, res, next) {
   const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
+  let tokenStr = null;
+  if (header && header.startsWith('Bearer ')) {
+    tokenStr = header.slice(7).trim();
+  } else if (req.query?.token) {
+    tokenStr = String(req.query.token).trim();
+  }
+
+  if (!tokenStr) {
     return res.status(401).json({ error: 'Token talab qilinadi' });
   }
   try {
-    const decoded = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET, JWT_VERIFY_OPTIONS);
+    const decoded = jwt.verify(tokenStr, process.env.JWT_SECRET, JWT_VERIFY_OPTIONS);
     if (!decoded.jti || !decoded.id || !decoded.tenant_id) {
       return res.status(403).json({ error: 'Token tenant kontekstiga ega emas' });
     }
@@ -79,15 +86,41 @@ export async function authMiddleware(req, res, next) {
  * boshqasining ma'lumotini so'ray oladi. JWT esa soxtalashtirilmaydi, shuning
  * uchun token mavjud bo'lsa u har doim ustun turishi kerak.
  */
-export function optionalAuth(req, _res, next) {
+export async function optionalAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) return next();
+
+  let decoded;
   try {
-    const decoded = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET);
-    req.user = decoded;
-    if (decoded.tenant_id) req.tenant_id = decoded.tenant_id;
-  } catch { /* yaroqsiz token — ochiq foydalanuvchi sifatida davom etadi */ }
-  next();
+    // JWT_VERIFY_OPTIONS (issuer + audience) qo'shildi. Ilgari oddiy
+    // `jwt.verify` ishlatilardi, ya'ni boshqa xizmat uchun berilgan,
+    // lekin bir xil sir bilan imzolangan token ham qabul qilinardi.
+    decoded = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET, JWT_VERIFY_OPTIONS);
+  } catch {
+    return next();   // yaroqsiz token — ochiq foydalanuvchi sifatida davom etadi
+  }
+
+  // BEKOR QILINGAN TOKEN TEKSHIRUVI. Ilgari bu yerda yo'q edi: xodim
+  // tizimdan chiqqach uning tokeni authMiddleware'da rad etilardi, lekin
+  // optionalAuth'li endpointlarda (masalan /api/doctors) HAMON ishlar va
+  // xodim darajasidagi ma'lumot berardi.
+  try {
+    const pool = req.app?.locals?.pool || (await import('./db.js')).getPool();
+    if (pool && decoded.jti) {
+      const r = await pool.query('SELECT 1 FROM token_blacklist WHERE jti = $1', [decoded.jti]);
+      if (r.rows.length) return next();   // bekor qilingan — anonim davom etadi
+    }
+  } catch {
+    // Tekshirib bo'lmadi. Bu ochiq endpoint, shuning uchun 503 qaytarmaymiz —
+    // xavfsiz tomonga og'amiz va tokenni HISOBGA OLMAYMIZ.
+    return next();
+  }
+
+  req.user = decoded;
+  if (!decoded.tenant_id) return next();
+  req.tenant_id = decoded.tenant_id;
+  // RLS konteksti — tokendagi tenant sarlavhadagidan ustun turadi
+  return bindTenantDbContext(decoded.tenant_id, res, next);
 }
 
 export function checkRole(...allowedRoles) {
@@ -240,7 +273,10 @@ export function verifyTelegramAuth(req, res, next) {
         req.user = {
           id: tgUser.id?.toString(),
           username: tgUser.username || 'tg_' + tgUser.id,
-          role: staff.role === 'CEO' ? 'ceo' : staff.role === 'DOCTOR' ? 'doctor' : 'admin',
+          role: ({
+            ceo: 'ceo', admin: 'admin', doctor: 'doctor', nurse: 'nurse',
+            receptionist: 'receptionist', cashier: 'cashier',
+          })[String(staff.role || '').trim().toLowerCase()] || 'staff',
           name: staff.full_name,
           staff_id: staff.id,
           tenant_id: staff.tenant_id,
@@ -351,7 +387,10 @@ export const schemas = {
     cost_price: z.number().nonnegative().optional(),
     min_stock: z.number().nonnegative().optional(),
     batch_number: z.string().max(100).optional(),
-    expiration_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+    expiration_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    // Shtrix-kod: EAN-8/13, Code128, QR — turli uzunlik va belgilar
+    // bo'lishi mumkin, shuning uchun qat'iy format majburlanmaydi.
+    barcode: z.string().trim().min(4).max(64).optional()
   }),
   inventoryConsume: z.object({
     procedure_name: z.string().min(2).max(255).optional(),
@@ -376,10 +415,18 @@ export const schemas = {
     phone: z.string().max(50).optional(),
     doctor_name: z.string().max(255).optional(),
     department: z.string().max(100).optional(),
-    notes: z.string().optional(),
+    service_id: z.string().uuid().optional().nullable(),
+    service_name: z.string().max(255).optional().nullable(),
+    citizenship: z.string().max(50).optional().nullable(),
+    discount_percent: z.coerce.number().min(0).max(100).optional().nullable(),
+    amount: z.coerce.number().min(0).optional().nullable(),
+    passport_number: z.string().max(30).optional().nullable(),
+    region: z.string().max(100).optional().nullable(),
+    district: z.string().max(100).optional().nullable(),
+    notes: z.string().optional().nullable(),
     id: z.number().int().positive().optional(),
     status: z.enum(['waiting', 'in_progress', 'completed', 'cancelled']).optional(),
-    appointment_time: z.string().max(30).optional()
+    appointment_time: z.string().max(30).optional().nullable()
   }),
   scribeTranscribe: z.object({
     doctor_id: z.string().optional()

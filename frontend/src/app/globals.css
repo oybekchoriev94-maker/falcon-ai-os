@@ -4,6 +4,25 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+  --font-sans: "Plus Jakarta Sans", var(--font-plus-jakarta), "Inter", system-ui, sans-serif;
+  --color-medical-bg: #f8fafc;
+  --color-medical-primary: #0284c7;
+  --color-medical-teal: #0d9488;
+}
+
+/* Ingichka va toza scrollbar (Sidebar uchun) */
+.scrollbar-thin::-webkit-scrollbar {
+  width: 5px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -131,4 +150,39 @@
 @utility bg-grid {
   background-image: radial-gradient(var(--color-border) 1px, transparent 0);
   background-size: 24px 24px;
+}
+
+/* ============================================================
+   80mm / 58mm POS Termal Printer Chek Stil Sozlamalari
+   ============================================================ */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  header, aside, nav, button, .no-print, [role="dialog"] > div:first-child {
+    display: none !important;
+  }
+  #printable-ticket, .printable-pos-receipt {
+    display: block !important;
+    width: 80mm !important;
+    max-width: 80mm !important;
+    margin: 0 auto !important;
+    padding: 3mm 4mm !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+    font-family: monospace, system-ui, sans-serif !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  #printable-ticket * {
+    color: #000000 !important;
+    border-color: #333333 !important;
+  }
 }

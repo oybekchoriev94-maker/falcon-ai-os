@@ -230,7 +230,29 @@ export default function(pool, authMiddleware, checkRole, upload) {
         [req.params.id]
       );
 
-      res.json({ success: true, data: { ...admission, notes, prescriptions, services } });
+      // Qo'shimcha bog'liq tibbiy tarix (7 ta DIGIMED shabloni) ma'lumotlari
+      const [intakes, epis, clinical_diagnoses, operation_protocols, case_extracts] = await Promise.all([
+        q('SELECT * FROM patient_intake_examinations WHERE admission_id = $1 ORDER BY examined_at DESC', [req.params.id]).catch(() => []),
+        q('SELECT * FROM patient_epi_anamnesis WHERE admission_id = $1 ORDER BY collected_at DESC', [req.params.id]).catch(() => []),
+        q('SELECT * FROM clinical_diagnoses WHERE admission_id = $1 ORDER BY created_at DESC', [req.params.id]).catch(() => []),
+        q('SELECT * FROM operation_protocols WHERE admission_id = $1 ORDER BY created_at DESC', [req.params.id]).catch(() => []),
+        q('SELECT * FROM medical_case_extracts WHERE admission_id = $1 ORDER BY created_at DESC', [req.params.id]).catch(() => []),
+      ]);
+
+      res.json({
+        success: true,
+        data: {
+          ...admission,
+          notes,
+          prescriptions,
+          services,
+          intakes,
+          epis,
+          clinical_diagnoses,
+          operation_protocols,
+          case_extracts
+        }
+      });
     } catch (e) {
       res.status(500).json({ success: false, error: e.message });
     }
@@ -502,10 +524,10 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
       const id = uuidv4();
       await q(
-        `INSERT INTO prescriptions (id, admission_id, doctor_id, doctor_name,
+        `INSERT INTO prescriptions (id, tenant_id, admission_id, doctor_id, doctor_name,
            medicine_name, dosage, route, frequency, start_date, end_date)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [id, admission_id, req.user?.id || null, req.user?.name || null,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [id, tenantId, admission_id, req.user?.id || null, req.user?.name || null,
          medicine_name, dosage || null, route || 'ichish', frequency || null,
          start_date || null, end_date || null]
       );
@@ -538,7 +560,7 @@ export default function(pool, authMiddleware, checkRole, upload) {
   });
 
   // PATCH /api/inpatient/prescriptions/:id — Dori statusini o'zgartirish
-  router.patch('/inpatient/prescriptions/:id', authMiddleware, async (req, res) => {
+  router.patch('/inpatient/prescriptions/:id', authMiddleware, checkRole('ceo', 'admin', 'doctor'), async (req, res) => {
     try {
       const tenantId = getTenantId(req);
       const preCheck = await qGet('SELECT p.id FROM prescriptions p JOIN admissions a ON a.id = p.admission_id WHERE p.id = $1 AND a.tenant_id = $2', [req.params.id, tenantId]);
@@ -560,7 +582,7 @@ export default function(pool, authMiddleware, checkRole, upload) {
   // ============================================================
 
   // POST /api/inpatient/services — Xizmat qo'shish
-  router.post('/inpatient/services', authMiddleware, async (req, res) => {
+  router.post('/inpatient/services', authMiddleware, checkRole('ceo', 'admin', 'doctor'), async (req, res) => {
     try {
       const tenantId = getTenantId(req);
       const { admission_id, service_name, quantity, price, performed_by, performed_by_name, date } = req.body;
@@ -575,9 +597,9 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
       const id = uuidv4();
       await q(
-        `INSERT INTO inpatient_services (id, admission_id, service_name, quantity, price, total, performed_by, performed_by_name, date)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [id, admission_id, service_name, qty, parseFloat(price), total,
+        `INSERT INTO inpatient_services (id, tenant_id, admission_id, service_name, quantity, price, total, performed_by, performed_by_name, date)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [id, tenantId, admission_id, service_name, qty, parseFloat(price), total,
          performed_by || null, performed_by_name || null,
          date || new Date().toISOString().split('T')[0]]
       );
@@ -605,10 +627,10 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
       const id = uuidv4();
       await q(
-        `INSERT INTO discharges (id, admission_id, discharge_date, discharge_type,
+        `INSERT INTO discharges (id, tenant_id, admission_id, discharge_date, discharge_type,
            diagnosis_final, icd10_code, recommendations, follow_up_date, epicrisis_text)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [id, admission_id,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [id, tenantId, admission_id,
          discharge_date || new Date().toISOString().split('T')[0],
          discharge_type || 'tuzalgan',
          diagnosis_final || admission.diagnosis_initial,
@@ -814,10 +836,13 @@ export default function(pool, authMiddleware, checkRole, upload) {
       ) : { first_name: admission.patient_name || 'Noma\'lum', phone: admission.patient_phone };
 
       // Barcha bog'liq ma'lumotlarni parallel yig'amiz
-      const [intakes, epis, dailyNotes, prescriptions, executions, labs, services, consents, contracts, acts, dischargeArr] =
+      const [intakes, epis, clinicalDiagnoses, operationProtocols, caseExtracts, dailyNotes, prescriptions, executions, labs, services, consents, contracts, acts, dischargeArr] =
         await Promise.all([
-          q(`SELECT * FROM patient_intake_examinations WHERE tenant_id = $1 AND admission_id = $2 ORDER BY examined_at`, [tenantId, admId]),
-          q(`SELECT * FROM patient_epi_anamnesis WHERE tenant_id = $1 AND admission_id = $2 ORDER BY collected_at`, [tenantId, admId]),
+          q(`SELECT * FROM patient_intake_examinations WHERE tenant_id = $1 AND admission_id = $2 ORDER BY examined_at`, [tenantId, admId]).catch(() => []),
+          q(`SELECT * FROM patient_epi_anamnesis WHERE tenant_id = $1 AND admission_id = $2 ORDER BY collected_at`, [tenantId, admId]).catch(() => []),
+          q(`SELECT * FROM clinical_diagnoses WHERE tenant_id = $1 AND admission_id = $2 ORDER BY created_at`, [tenantId, admId]).catch(() => []),
+          q(`SELECT * FROM operation_protocols WHERE tenant_id = $1 AND admission_id = $2 ORDER BY start_time, created_at`, [tenantId, admId]).catch(() => []),
+          q(`SELECT * FROM medical_case_extracts WHERE tenant_id = $1 AND admission_id = $2 ORDER BY created_at`, [tenantId, admId]).catch(() => []),
           q(`SELECT * FROM daily_notes WHERE tenant_id = $1 AND admission_id = $2 ORDER BY date, created_at`, [tenantId, admId]),
           q(`SELECT * FROM prescriptions WHERE tenant_id = $1 AND admission_id = $2 ORDER BY created_at`, [tenantId, admId]),
           q(`SELECT * FROM prescription_executions WHERE tenant_id = $1 AND admission_id = $2 ORDER BY executed_at`, [tenantId, admId]),
@@ -833,7 +858,11 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
       const pdf = await generateForm003Pdf({
         tenant, patient, admission,
-        intakes, epis, daily_notes: dailyNotes,
+        intakes, epis,
+        clinical_diagnoses: clinicalDiagnoses,
+        operation_protocols: operationProtocols,
+        case_extracts: caseExtracts,
+        daily_notes: dailyNotes,
         prescriptions, executions, labs, services,
         consents, contracts, acts,
         discharge: dischargeArr[0] || null,
@@ -854,7 +883,7 @@ export default function(pool, authMiddleware, checkRole, upload) {
   // ============================================================
   // POST /prescriptions/:id/execute — hamshira dorini bajarganini yozib qo'yadi.
   router.post('/inpatient/prescriptions/:id/execute',
-    authMiddleware, checkRole('ceo', 'admin', 'doctor', 'receptionist'),
+    authMiddleware, checkRole('ceo', 'admin', 'doctor', 'receptionist', 'nurse'),
     async (req, res) => {
       try {
         const tenantId = getTenantId(req);
@@ -1177,13 +1206,11 @@ export default function(pool, authMiddleware, checkRole, upload) {
            text, parsed.ai_summary || null, JSON.stringify(parsed)]
         );
 
-        // Ai_requests hisobiga qo'shamiz
-        await q(
-          `INSERT INTO usage_metering (tenant_id, metric, count, date)
-           VALUES ($1, 'ai_requests', 1, CURRENT_DATE)
-           ON CONFLICT (tenant_id, metric, date) DO UPDATE SET count = usage_metering.count + 1`,
-          [tenantId]
-        ).catch(() => {});
+        // AI hisobi bu yerda YOZILMAYDI: obhod diktanti orkestrator orqali
+        // o'tadi (executeAgent -> obhod-scribe) va runtime uni O'ZI hisobga
+        // oladi (ai/core/runtime.js: meterUsage). Bu yerda qo'lda yozilsa
+        // bitta diktant IKKI marta hisoblanardi va klinikaning AI kvotasi
+        // ikki barobar tez tugardi.
 
         // AUTO-AGENT: vital-anomaly ovozli obhod maydonlaridan.
         // AI ajrata olmagan bo'lsa ISHGA TUSHIRMAYMIZ: barcha ko'rsatkich
@@ -1265,73 +1292,6 @@ export default function(pool, authMiddleware, checkRole, upload) {
         );
         res.json({ success: true, message: 'Bo\'lim mudiri tasdiqladi' });
       } catch (e) { res.status(500).json({ success: false, error: e.message }); }
-    }
-  );
-
-  // POST /admissions/:id/generate-epicrisis — LLM avto-epikriz tuzadi
-  // Manba: bemor kartasi + obhodlar + tekshiruvlar + dorilar + xizmatlar.
-  // Shifokor darrov tahrirlay oladi va imzo bilan yakunlaydi.
-  router.post('/inpatient/admissions/:id/generate-epicrisis',
-    authMiddleware, checkRole('ceo', 'admin', 'doctor'),
-    async (req, res) => {
-      try {
-        const tenantId = getTenantId(req);
-        const admId = req.params.id;
-        const [adm] = await q(
-          `SELECT a.*, p.first_name, p.last_name, p.middle_name, p.birth_date, p.gender,
-                  p.blood_group, p.allergies_text
-             FROM admissions a
-             LEFT JOIN patients p ON p.id = a.patient_id AND p.tenant_id = a.tenant_id
-            WHERE a.id = $1 AND a.tenant_id = $2`,
-          [admId, tenantId]
-        );
-        if (!adm) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
-
-        const [notes, prescriptions, labs, services] = await Promise.all([
-          q('SELECT date, temperature, blood_pressure, pulse, complaints, treatment_plan, ai_summary FROM daily_notes WHERE tenant_id = $1 AND admission_id = $2 ORDER BY date, created_at', [tenantId, admId]),
-          q('SELECT medicine_name, dosage, route, frequency, start_date, end_date FROM prescriptions WHERE tenant_id = $1 AND admission_id = $2', [tenantId, admId]),
-          q('SELECT lo.test_type, lo.status, lr.values_text, lr.conclusion FROM lab_orders lo LEFT JOIN lab_results lr ON lr.order_id = lo.id WHERE lo.admission_id = $1', [admId]),
-          q('SELECT service_name, quantity, total FROM inpatient_services WHERE tenant_id = $1 AND admission_id = $2', [tenantId, admId]),
-        ]);
-
-        const context = {
-          patient: `${adm.last_name || ''} ${adm.first_name || ''} ${adm.middle_name || ''}`.trim(),
-          birth_date: adm.birth_date,
-          gender: adm.gender,
-          blood_group: adm.blood_group,
-          allergies: adm.allergies_text,
-          admission_date: adm.admission_date,
-          discharge_date: adm.discharge_date,
-          initial_diagnosis: adm.diagnosis_initial,
-          final_diagnosis: adm.diagnosis_final,
-          treatment_plan: adm.treatment_plan,
-          height_cm: adm.height_cm,
-          weight_kg: adm.weight_kg,
-          daily_notes: notes,
-          prescriptions,
-          labs,
-          services,
-        };
-
-        const { llm } = await import('../../ai/orchestrator.js');
-        const prompt =
-          "Siz tibbiy hujjatchi. Bemor statsionar kartasi va davolash bo'yicha " +
-          "ma'lumotlar berilgan. Ushbu ma'lumotlar asosida qisqa (~150-250 so'z), " +
-          "tibbiy terminlarda YAKUNIY EPIKRIZ (chiqarish xulosasi) yozing. " +
-          "Tuzilma: [Bemor haqida qisqa] [Yotqizish sababi] [Davolash jarayoni va dinamika] " +
-          "[Tekshiruv natijalari] [Yakuniy tashxis] [Chiqarishdagi holati va tavsiyalar]. " +
-          "Sonlar raqamda. Faqat matn qaytaring, JSON emas.";
-
-        const result = await llm(prompt, JSON.stringify(context, null, 2), { forceJson: false });
-        const epicrisis = typeof result === 'string'
-          ? result
-          : (result?.epicrisis || result?.text || JSON.stringify(result));
-
-        res.json({ success: true, epicrisis });
-      } catch (e) {
-        console.error('[EPIKRIZ]', e);
-        res.status(500).json({ success: false, error: e.message });
-      }
     }
   );
 
@@ -1521,6 +1481,304 @@ export default function(pool, authMiddleware, checkRole, upload) {
         [tenantId]
       );
       res.json({ success: true, patients: rows });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Hamshira ish stoli: aktiv bemorlar, oxirgi vital, dori ijrosi va alertlar.
+  router.get('/inpatient/nursing-board', authMiddleware,
+    checkRole('ceo', 'admin', 'doctor', 'nurse'), async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const rows = await q(
+        `SELECT a.id AS admission_id, a.patient_id, a.patient_name, a.admission_date,
+                a.diagnosis_initial, a.diet_number, a.attending_doctor_name,
+                w.name AS ward_name, b.bed_number,
+                n.created_at AS vital_recorded_at, n.temperature, n.blood_pressure,
+                n.pulse, n.respiration, n.saturation,
+                (SELECT COUNT(*)::int FROM prescriptions p
+                  WHERE p.tenant_id = a.tenant_id AND p.admission_id = a.id
+                    AND p.status = 'active') AS active_medicines,
+                (SELECT COUNT(*)::int FROM prescription_executions pe
+                  WHERE pe.tenant_id = a.tenant_id AND pe.admission_id = a.id
+                    AND pe.executed_at >= CURRENT_DATE) AS medicines_given_today,
+                (SELECT COUNT(*)::int FROM ai_alerts al
+                  WHERE al.tenant_id = a.tenant_id AND al.admission_id = a.id
+                    AND al.resolved_at IS NULL) AS unresolved_alerts
+           FROM admissions a
+           LEFT JOIN wards w ON w.id = a.ward_id AND w.tenant_id = a.tenant_id
+           LEFT JOIN beds b ON b.id = a.bed_id AND b.tenant_id = a.tenant_id
+           LEFT JOIN LATERAL (
+             SELECT dn.created_at, dn.temperature, dn.blood_pressure,
+                    dn.pulse, dn.respiration, dn.saturation
+               FROM daily_notes dn
+              WHERE dn.tenant_id = a.tenant_id AND dn.admission_id = a.id
+              ORDER BY dn.created_at DESC LIMIT 1
+           ) n ON TRUE
+          WHERE a.tenant_id = $1 AND a.status = 'active'
+          ORDER BY w.name NULLS LAST, b.bed_number NULLS LAST`,
+        [tenantId]
+      );
+      res.json({ success: true, patients: rows });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Hamshira klinik tashxis/rejani o'zgartirmasdan vital va parvarish izohini kiritadi.
+  router.post('/inpatient/admissions/:id/nursing-observations', authMiddleware,
+    checkRole('ceo', 'admin', 'doctor', 'nurse'), async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const adm = await qGet(
+        `SELECT id, patient_id FROM admissions
+          WHERE id = $1 AND tenant_id = $2 AND status = 'active'`,
+        [req.params.id, tenantId]
+      );
+      if (!adm) return res.status(404).json({ success: false, error: 'Aktiv yotqizish topilmadi' });
+
+      const num = (value, min, max, label) => {
+        if (value === undefined || value === null || value === '') return null;
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+          const err = new Error(`${label} noto'g'ri`); err.status = 400; throw err;
+        }
+        return parsed;
+      };
+      const temperature = num(req.body?.temperature, 25, 45, 'Harorat');
+      const pulse = num(req.body?.pulse, 20, 250, 'Puls');
+      const respiration = num(req.body?.respiration, 5, 80, 'Nafas');
+      const saturation = num(req.body?.saturation, 40, 100, 'Saturatsiya');
+      const bloodPressure = String(req.body?.blood_pressure || '').trim() || null;
+      if (bloodPressure && !/^\d{2,3}\/\d{2,3}$/.test(bloodPressure)) {
+        return res.status(400).json({ success: false, error: 'Qon bosimi 120/80 formatida bo‘lsin' });
+      }
+      const notes = String(req.body?.notes || '').trim().slice(0, 2000) || null;
+      if ([temperature, pulse, respiration, saturation, bloodPressure, notes].every((v) => v == null)) {
+        return res.status(400).json({ success: false, error: 'Kamida bitta kuzatuv kiriting' });
+      }
+
+      const id = uuidv4();
+      await q(
+        `INSERT INTO daily_notes
+          (id, tenant_id, admission_id, patient_id, nurse_id, nurse_name, date, shift,
+           temperature, blood_pressure, pulse, respiration, saturation, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,CURRENT_DATE,$7,$8,$9,$10,$11,$12,$13)`,
+        [id, tenantId, adm.id, adm.patient_id, req.user?.id || null,
+         req.user?.name || req.user?.username || 'Hamshira', req.body?.shift || null,
+         temperature, bloodPressure, pulse, respiration, saturation, notes]
+      );
+      res.status(201).json({ success: true, observation_id: id });
+    } catch (e) {
+      res.status(e.status || 500).json({ success: false, error: e.message });
+    }
+  });
+
+  // ============================================================
+  // DIGIMED TIBBIY TARIX (7 TA SHABLON) ENDPOINTLARI
+  // ============================================================
+
+  // 1 & 2. JARROHLIK VA TUG'RUQ BAYONNOMALARI
+  router.get('/inpatient/admissions/:id/operation-protocols', authMiddleware, async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const rows = await q(
+        `SELECT * FROM operation_protocols WHERE admission_id = $1 AND tenant_id = $2 ORDER BY created_at DESC`,
+        [req.params.id, tenantId]
+      );
+      res.json({ success: true, protocols: rows });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+  });
+
+  router.post('/inpatient/operation-protocols', authMiddleware, checkRole('ceo', 'admin', 'doctor'), async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const b = req.body || {};
+      if (!b.admission_id || !b.surgery_name) {
+        return res.status(400).json({ success: false, error: 'admission_id va surgery_name talab qilinadi' });
+      }
+      const adm = await qGet(`SELECT patient_id FROM admissions WHERE id = $1 AND tenant_id = $2`, [b.admission_id, tenantId]);
+      if (!adm) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
+
+      const id = uuidv4();
+      await q(
+        `INSERT INTO operation_protocols (
+           id, tenant_id, admission_id, patient_id, surgery_name,
+           surgeon_name, assistant_name, anesthesiologist_name, scrub_nurse_name,
+           anesthesia_type, start_time, end_time, blood_loss_ml, transfusion_details,
+           preoperative_diagnosis, postoperative_diagnosis, operation_description,
+           histology_sample, drainage, complications, newborn_gender, newborn_weight_gr,
+           newborn_height_cm, apgar_score, placenta_status, raw_text
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
+        [
+          id, tenantId, b.admission_id, adm.patient_id || b.patient_id || null, b.surgery_name,
+          b.surgeon_name || req.user?.name || null, b.assistant_name || null, b.anesthesiologist_name || null, b.scrub_nurse_name || null,
+          b.anesthesia_type || null, b.start_time || new Date(), b.end_time || null, Number(b.blood_loss_ml) || 0, b.transfusion_details || null,
+          b.preoperative_diagnosis || null, b.postoperative_diagnosis || null, b.operation_description || null,
+          Boolean(b.histology_sample), b.drainage || null, b.complications || null, b.newborn_gender || null,
+          b.newborn_weight_gr ? Number(b.newborn_weight_gr) : null, b.newborn_height_cm ? Number(b.newborn_height_cm) : null,
+          b.apgar_score || null, b.placenta_status || null, b.raw_text || null
+        ]
+      );
+      res.status(201).json({ success: true, id });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+  });
+
+  // 3 & 4. KLINIK TASHXIS ASOSI VA OPERATSIYA OLDI EPIKRIZI
+  router.get('/inpatient/admissions/:id/clinical-diagnoses', authMiddleware, async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const rows = await q(
+        `SELECT * FROM clinical_diagnoses WHERE admission_id = $1 AND tenant_id = $2 ORDER BY created_at DESC`,
+        [req.params.id, tenantId]
+      );
+      res.json({ success: true, diagnoses: rows });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+  });
+
+  router.post('/inpatient/clinical-diagnoses', authMiddleware, checkRole('ceo', 'admin', 'doctor'), async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const b = req.body || {};
+      if (!b.admission_id) {
+        return res.status(400).json({ success: false, error: 'admission_id talab qilinadi' });
+      }
+      const adm = await qGet(`SELECT patient_id FROM admissions WHERE id = $1 AND tenant_id = $2`, [b.admission_id, tenantId]);
+      if (!adm) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
+
+      const id = uuidv4();
+      await q(
+        `INSERT INTO clinical_diagnoses (
+           id, tenant_id, admission_id, patient_id, doctor_id, doctor_name,
+           complaints, anamnesis, objective_status, clinical_diagnosis, diagnosis_basis,
+           preop_epicrisis, planned_operation, anesthesia_plan, raw_text
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [
+          id, tenantId, b.admission_id, adm.patient_id || b.patient_id || null, req.user?.id || null, req.user?.name || null,
+          b.complaints || null, b.anamnesis || null, b.objective_status || null, b.clinical_diagnosis || null, b.diagnosis_basis || null,
+          b.preop_epicrisis || null, b.planned_operation || null, b.anesthesia_plan || null, b.raw_text || null
+        ]
+      );
+      res.status(201).json({ success: true, id });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+  });
+
+  // 5 & 6. KASALLIK TARIXIDAN KO'CHIRMA (027-FORMA VY PISKA)
+  router.get('/inpatient/admissions/:id/case-extracts', authMiddleware, async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const rows = await q(
+        `SELECT * FROM medical_case_extracts WHERE admission_id = $1 AND tenant_id = $2 ORDER BY created_at DESC`,
+        [req.params.id, tenantId]
+      );
+      res.json({ success: true, case_extracts: rows });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+  });
+
+  router.post('/inpatient/case-extracts', authMiddleware, checkRole('ceo', 'admin', 'doctor'), async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const b = req.body || {};
+      if (!b.admission_id) {
+        return res.status(400).json({ success: false, error: 'admission_id talab qilinadi' });
+      }
+      const adm = await qGet(`SELECT patient_id FROM admissions WHERE id = $1 AND tenant_id = $2`, [b.admission_id, tenantId]);
+      if (!adm) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
+
+      const id = uuidv4();
+      await q(
+        `INSERT INTO medical_case_extracts (
+           id, tenant_id, admission_id, patient_id, doctor_id, doctor_name,
+           admission_complaints, anamnesis_summary, examinations_summary, treatment_summary,
+           surgery_summary, final_diagnosis, complications, condition_at_discharge,
+           recommendations, raw_text
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [
+          id, tenantId, b.admission_id, adm.patient_id || b.patient_id || null, req.user?.id || null, req.user?.name || null,
+          b.admission_complaints || null, b.anamnesis_summary || null, b.examinations_summary || null, b.treatment_summary || null,
+          b.surgery_summary || null, b.final_diagnosis || null, b.complications || null, b.condition_at_discharge || null,
+          b.recommendations || null, b.raw_text || null
+        ]
+      );
+      res.status(201).json({ success: true, id });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+  });
+
+  // 7. AI SCRIBE: OVOZLI VA MATNLI DIKTANTNI SHABLONGA AVTO-TO'LDIRISH
+  router.post('/inpatient/ai-history-fill', authMiddleware, checkRole('ceo', 'admin', 'doctor'), async (req, res) => {
+    try {
+      const { template_type, raw_text } = req.body || {};
+      if (!raw_text || !raw_text.trim()) {
+        return res.status(400).json({ success: false, error: 'Matn (raw_text) kiritilmadi' });
+      }
+      const text = String(raw_text).trim();
+
+      // Qoidalar va regex orqali tibbiy parametrlarni ajratib olish (mustahkam asos)
+      const extracted = {};
+
+      const bpMatch = text.match(/(?:qon\s*bosimi|ad|bosim)?[:\s]*(\d{2,3})[\s\/\-](\d{2,3})/i);
+      if (bpMatch) extracted.blood_pressure = `${bpMatch[1]}/${bpMatch[2]}`;
+
+      const tempMatch = text.match(/(?:t°?|tana\s*harorat[a-z]*|harorat[a-z]*|temperatura[a-z]*)[:\s]*(\d{2}(?:[.,]\d)?)/i);
+      if (tempMatch) extracted.temperature = parseFloat(tempMatch[1].replace(',', '.'));
+
+      const pulseMatch = text.match(/(?:puls|ps|yurak\s*urishi)[:\s]*(\d{2,3})/i);
+      if (pulseMatch) extracted.pulse = parseInt(pulseMatch[1], 10);
+
+      const satMatch = text.match(/(?:saturatsiya|spo2)[:\s]*(\d{2,3})%?/i);
+      if (satMatch) extracted.saturation = parseInt(satMatch[1], 10);
+
+      const bloodLossMatch = text.match(/(?:qon\s*yo['`]?qotish|yo['`]?qotilgan\s*qon)[:\s]*(\d+)\s*(?:ml|millilitr)?/i);
+      if (bloodLossMatch) extracted.blood_loss_ml = parseInt(bloodLossMatch[1], 10);
+
+      const babyWeight = text.match(/(?:vazni|og['`]?irligi)[:\s]*(\d{3,4})\s*(?:gr|gramm|g)?/i);
+      if (babyWeight) extracted.newborn_weight_gr = parseInt(babyWeight[1], 10);
+
+      const babyHeight = text.match(/(?:bo['`]?yi)[:\s]*(\d{2})\s*(?:sm|santimetr)?/i);
+      if (babyHeight) extracted.newborn_height_cm = parseInt(babyHeight[1], 10);
+
+      const apgarMatch = text.match(/apgar[:\s]*(\d{1,2}[\/-]\d{1,2})/i);
+      if (apgarMatch) extracted.apgar_score = apgarMatch[1];
+
+      const extractSection = (keywords) => {
+        const regex = new RegExp(`(?:${keywords.join('|')})[:\\s]+([^\\n.;]+(?:[\\n.;][^\\n.;]+){0,3})`, 'i');
+        const m = text.match(regex);
+        return m ? m[1].trim() : null;
+      };
+
+      extracted.complaints = extractSection(['shikoyat', 'shikoyatlari', 'ogriq', 'og\'riq']) || (template_type === 'stat_doctor' ? text.slice(0, 300) : null);
+      extracted.anamnesis = extractSection(['anamnez', 'tarixi', 'kasallik tarixi', 'kechirgan kasalliklari']);
+      extracted.diagnosis = extractSection(['tashxis', 'dastlabki tashxis', 'klinik tashxis', 'yakuniy tashxis']);
+      extracted.plan = extractSection(['reja', 'davolash rejasi', 'tavsiya', 'tavsiyalar', 'muolaja']);
+      extracted.operation_description = extractSection(['operatsiya tavsifi', 'jarrohlik bayoni', 'operatsiya']);
+
+      // LLM orqali chuqur tahlil qilishga urinish (agar tayyor bo'lsa)
+      try {
+        const { llm } = await import('../../ai/engines/llm.js');
+        const schemaHint = template_type === 'operation_protocol'
+          ? '{"surgery_name":"","surgeon_name":"","anesthesia_type":"","blood_loss_ml":0,"operation_description":"","newborn_gender":"","newborn_weight_gr":0,"apgar_score":""}'
+          : template_type === 'clinical_diagnosis'
+          ? '{"complaints":"","anamnesis":"","objective_status":"","clinical_diagnosis":"","diagnosis_basis":"","preop_epicrisis":"","planned_operation":""}'
+          : template_type === 'case_extract'
+          ? '{"admission_complaints":"","anamnesis_summary":"","examinations_summary":"","treatment_summary":"","final_diagnosis":"","recommendations":""}'
+          : '{"complaints":"","anamnesis_morbi":"","anamnesis_vitae":"","status_praesens":"","preliminary_diagnosis":"","treatment_plan":""}';
+
+        const sysPrompt = `Siz tibbiyot bo'yicha sun'iy intellekt assistantsiz. Shifokor diktanti matnidan quyidagi JSON strukturada ma'lumotlarni ajratib bering. Faqat toza JSON formatida javob bering, hech qanday qo'shimcha so'zsiz.\nNamuna: ${schemaHint}`;
+        const llmResult = await llm(sysPrompt, text, { temperature: 0.1 });
+        if (llmResult && typeof llmResult === 'object') {
+          Object.assign(extracted, llmResult);
+        }
+      } catch (e) {
+        // Fallback qoidalari extract qilib beradi
+      }
+
+      res.json({
+        success: true,
+        template_type,
+        data: extracted,
+        raw_text: text
+      });
     } catch (e) {
       res.status(500).json({ success: false, error: e.message });
     }

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Falcon AI OS — Kamera va Video Nazorat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols-Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background: radial-gradient(circle at top right, #131d36 0%, #090d16 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 24px;
+      padding: 36px;
+      max-width: 540px;
+      width: 100%;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+      text-align: center;
+    }
+    .icon-box {
+      width: 72px;
+      height: 72px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 25px rgba(37, 99, 235, 0.35);
+    }
+    .icon-box .material-symbols-outlined {
+      font-size: 38px;
+      color: #fff;
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+    p {
+      color: #94a3b8;
+      font-size: 14px;
+      line-height: 1.6;
+      margin-bottom: 26px;
+    }
+    .btn-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 13px 20px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+    .btn-primary {
+      background: #0284c7;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #0369a1;
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+    .redirect-note {
+      margin-top: 18px;
+      font-size: 12px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon-box">
+      <span class="material-symbols-outlined">videocam</span>
+    </div>
+    <h1>Kamera va Xodim Nazorati</h1>
+    <p>
+      Klinika video nazorati, IP kameralar va Face ID orqali xodimlar nazorati 
+      <strong>Falcon AI OS</strong> boshqaruv markaziga birlashtirildi.
+    </p>
+
+    <div class="btn-group">
+      <a href="/xodim-nazorati" class="btn btn-primary">
+        <span class="material-symbols-outlined">visibility</span>
+        <span>Xodim va Kamera Nazorati</span>
+      </a>
+      <a href="/inventory.html" class="btn btn-secondary">
+        <span class="material-symbols-outlined">inventory_2</span>
+        <span>Ombor Kamera Nazorati</span>
+      </a>
+      <a href="/dashboard.html" class="btn btn-secondary">
+        <span class="material-symbols-outlined">dashboard</span>
+        <span>Boshqaruv Paneli (Dashboard)</span>
+      </a>
+    </div>
+
+    <div class="redirect-note" id="note">3 soniyadan so'ng avtomatik yo'naltirilmoqda...</div>
+  </div>
+
+  <script>
+    setTimeout(() => {
+      window.location.href = '/xodim-nazorati';
+    }, 3000);
+  </script>
+</body>
+</html>

@@ -118,17 +118,17 @@ describe('Path traversal protection', () => {
 });
 
 describe('Unauthenticated endpoints blocked', () => {
-  it('blocks agent-create without auth', async () => {
+  // Eski /api/referrals/agent-create va /pipeline endpointlari olib tashlangan
+  // (404 qaytarardi) — himoyani mavjud referral endpointlarida tekshiramiz.
+  it('blocks referral link generation without auth', async () => {
     const res = await request(app)
-      .post('/api/referrals/agent-create')
+      .post('/api/referral/generate')
       .send({});
     expect(res.status).toBe(401);
   });
 
-  it('blocks pipeline without auth', async () => {
-    const res = await request(app)
-      .post('/api/referrals/pipeline')
-      .send({});
+  it('blocks referral partner list without auth', async () => {
+    const res = await request(app).get('/api/referral/partners');
     expect(res.status).toBe(401);
   });
 });

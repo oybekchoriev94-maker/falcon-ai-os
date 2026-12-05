@@ -11,6 +11,8 @@
 // yoki Groq turishi mumkin, kod o'zgarmaydi. Faqat WHISPER_URL almashadi.
 // ============================================================
 
+import { normalizeNumbersInText } from '../../backend/services/itn-normalizer.js';
+
 // ASOSIY STT — klinika kompyuteridagi GPU (SSH reverse tunnel orqali).
 // O'lchangan farq: 25s audio GPU'da 1.2s, VPS protsessorida ~9.4s (8x).
 const WHISPER_URL = process.env.WHISPER_URL || 'http://localhost:8081';
@@ -152,19 +154,36 @@ async function postToOneServer(baseUrl, audioBuffer, filename, opts) {
 }
 
 /**
- * Asosiy STT'ga yuboradi; u yetib bo'lmasa zaxiraga o'tadi.
+ * Asosiy STT'ga yuboradi; u yetib bo'lmasa YOKI server o'zi nosoz bo'lsa
+ * (5xx — masalan model yuklanmagan) zaxiraga o'tadi.
  *
- * Faqat ULANISH xatosida (GPU kompyuter o'chiq, tunnel uzilgan, timeout)
- * zaxiraga o'tamiz. Server javob bergan bo'lsa — hatto xato bilan ham —
- * o'sha javobni qaytaramiz: masalan "til qo'llab-quvvatlanmaydi" (400)
- * yoki "audio juda katta" (413) zaxirada ham xuddi shunday bo'ladi,
- * qayta urinish faqat vaqt yo'qotadi va bemorni kutdiradi.
+ * ULANISH xatosida (GPU kompyuter o'chiq, tunnel uzilgan, timeout) va
+ * 5xx javobida (server ishlayapti, lekin o'zi nosoz) — zaxiraga o'tamiz.
+ * 4xx javobida (masalan "til qo'llab-quvvatlanmaydi" 400 yoki "audio
+ * juda katta" 413) o'sha javobni qaytaramiz: bu SO'ROVNING o'zidagi
+ * muammo, zaxirada ham xuddi shunday bo'ladi — qayta urinish faqat
+ * vaqt yo'qotadi va bemorni kutdiradi.
+ *
+ * MUHIM: 5xx uchun ham fallback qilinishi shart — aks holda asosiy
+ * server "javob beryapti, lekin ishlamayapti" holatida (masalan
+ * "Model is not loaded") STT butunlay to'xtab qoladi, holbuki zaxira
+ * (VPS'ning o'z konteyneri) sog'lom turgan bo'lishi mumkin.
  */
 async function postToWhisper(audioBuffer, filename, opts) {
+  const canFallback = WHISPER_FALLBACK_URL && WHISPER_FALLBACK_URL !== WHISPER_URL;
   try {
-    return await postToOneServer(WHISPER_URL, audioBuffer, filename, opts);
+    const res = await postToOneServer(WHISPER_URL, audioBuffer, filename, opts);
+    if (res.status >= 500 && canFallback) {
+      const body = await res.clone().json().catch(() => ({}));
+      console.warn(
+        `[STT] Asosiy STT nosoz javob berdi (${WHISPER_URL}, HTTP ${res.status}` +
+        `${body.detail ? `: ${body.detail}` : ''}). Zaxiraga o'tilmoqda: ${WHISPER_FALLBACK_URL}`
+      );
+      return await postToOneServer(WHISPER_FALLBACK_URL, audioBuffer, filename, opts);
+    }
+    return res;
   } catch (e) {
-    if (!WHISPER_FALLBACK_URL || WHISPER_FALLBACK_URL === WHISPER_URL) throw e;
+    if (!canFallback) throw e;
     console.warn(
       `[STT] Asosiy STT javob bermadi (${WHISPER_URL}): ${e.message}. ` +
       `Zaxiraga o'tilmoqda: ${WHISPER_FALLBACK_URL}`
@@ -198,8 +217,9 @@ export async function transcribe(audioBuffer, filename = 'audio.webm', opts = {}
         throw new Error(body.detail ? `${body.detail} (HTTP ${res.status})` : `STT HTTP ${res.status}`);
       }
       const data = await res.json();
-      const text = data.text || '';
-      return { text, segments: data.segments || null, language: normalizeLanguage(opts.language), error: null };
+      const rawText = data.text || '';
+      const text = normalizeNumbersInText(rawText);
+      return { text, raw_text: rawText, segments: data.segments || null, language: normalizeLanguage(opts.language), error: null };
     } catch (e) {
       // Lokal STT ishlamadi. Maxfiylik: cloud fallback faqat aniq ruxsat berilgan bo'lsa.
       if (!cloudFallbackAllowed() || !groqKey()) {
@@ -223,7 +243,9 @@ export async function transcribe(audioBuffer, filename = 'audio.webm', opts = {}
       signal: AbortSignal.timeout(60000)
     });
     const data = await res.json();
-    return { text: data.text || '', segments: data.segments || null, language: normalizeLanguage(opts.language), error: data.error?.message || null };
+    const rawText = data.text || '';
+    const text = normalizeNumbersInText(rawText);
+    return { text, raw_text: rawText, segments: data.segments || null, language: normalizeLanguage(opts.language), error: data.error?.message || null };
   } catch (e) {
     return { text: '', error: e.message };
   }

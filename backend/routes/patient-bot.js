@@ -13,7 +13,9 @@
 //     ochilgan patient_context bo'lsa ham, faqat isim + yosh + allergiya).
 // ============================================================
 import { Router } from 'express';
-import { patientChatbot } from '../../ai/agents/patient-chatbot.js';
+import crypto from 'node:crypto';
+// Chatbot agenti orkestrator orqali chaqiriladi (executeAgent) —
+// validatsiya, timeout, AI hisobi va audit uchun.
 
 const TG_API = 'https://api.telegram.org';
 
@@ -49,10 +51,33 @@ export default function patientBotRoutes(pool) {
   // POST /api/patient-bot/webhook
   // Telegram Bot API webhook. Secret solishtiriladi.
   router.post('/webhook', async (req, res) => {
-    // 1) Secret tekshirish
+    // 1) Secret tekshirish — FAIL-CLOSED.
+    //
+    // Ilgari shart `if (expected && provided !== expected)` edi: sozlama
+    // bo'lmasa tekshiruv BUTUNLAY o'tkazib yuborilardi va istalgan kishi
+    // soxta Telegram xabarlarini yuborib, bemor nomidan ish qila olardi.
+    // Sozlamani unutish oson, va uni unutganda tizim JIM ravishda
+    // himoyasiz qolardi — eng xavfli turdagi nosozlik.
+    //
+    // Endi sozlama yo'q bo'lsa so'rov RAD ETILADI. Uni o'rnatish uchun:
+    //   1) .env ga TELEGRAM_PATIENT_WEBHOOK_SECRET=<tasodifiy satr>
+    //   2) Telegram'ga aytish: setWebhook?secret_token=<o'sha satr>
     const expected = process.env.TELEGRAM_PATIENT_WEBHOOK_SECRET || '';
-    const provided = req.headers['x-telegram-bot-api-secret-token'] || '';
-    if (expected && provided !== expected) {
+    if (!expected) {
+      console.error(
+        '[BOT] TELEGRAM_PATIENT_WEBHOOK_SECRET sozlanmagan — webhook rad etildi. ' +
+        'Soxta xabarlarni oldini olish uchun uni .env ga qo\'shing va ' +
+        'Telegram setWebhook da secret_token sifatida bering.'
+      );
+      return res.status(503).json({ ok: false, error: 'Webhook not configured' });
+    }
+
+    // Vaqt bo'yicha hujumga qarshi: oddiy `!==` solishtiruvi belgi-belgi
+    // to'xtaydi va javob vaqti orqali secretni bit-bit topish mumkin.
+    const provided = String(req.headers['x-telegram-bot-api-secret-token'] || '');
+    const a = Buffer.from(provided);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
       return res.status(403).json({ ok: false, error: 'Invalid secret' });
     }
 
@@ -79,6 +104,27 @@ export default function patientBotRoutes(pool) {
       if (!token) return;
 
       try {
+        if (text === '/davomat') {
+          const staff = (await pool.query(
+            `SELECT full_name FROM staff_members
+              WHERE telegram_id = $1 AND is_active = true LIMIT 1`,
+            [telegramId]
+          )).rows[0];
+          if (!staff) {
+            await tgSendMessage(token, chatId, 'Davomat Mini App faqat klinika reestriga Telegram IDsi kiritilgan faol xodimlar uchun ochiladi.');
+            return;
+          }
+          const publicUrl = String(process.env.PUBLIC_URL || '').replace(/\/$/, '');
+          if (!publicUrl) {
+            await tgSendMessage(token, chatId, 'Davomat sahifasi manzili sozlanmagan. Klinika administratoriga murojaat qiling.');
+            return;
+          }
+          await tgSendMessage(token, chatId, `Salom, *${staff.full_name}*. Davomatni belgilash uchun tugmani bosing.`, {
+            reply_markup: { inline_keyboard: [[{ text: '📍 Davomatni ochish', web_app: { url: `${publicUrl}/staff-attendance.html` } }]] },
+          });
+          return;
+        }
+
         // 3) Bemorni topamiz (telegram_id -> patients)
         const { rows } = await pool.query(
           `SELECT p.id AS patient_id, p.tenant_id, p.first_name, p.last_name,
@@ -131,7 +177,11 @@ export default function patientBotRoutes(pool) {
           ? Math.floor((Date.now() - new Date(patient.birth_date).getTime()) / (365.25 * 24 * 60 * 60 * 1000))
           : null;
 
-        const result = await patientChatbot.handler({
+        // Orkestrator orqali — LLM chaqiruvi, audit va hisob kerak.
+        // Bemor bilan bevosita gaplashadigan agent, shuning uchun
+        // uning har ishga tushishi qayd etilishi ayniqsa muhim.
+        const { executeAgent } = await import('../../ai/orchestrator.js');
+        const run = await executeAgent('patient-chatbot', {
           message: text,
           history: historyArr,
           patient_context: patient ? {
@@ -140,7 +190,8 @@ export default function patientBotRoutes(pool) {
             known_allergies: patient.allergies,
           } : undefined,
           clinic_name: patient?.clinic_name,
-        });
+        }, { tenantId });
+        const result = run.success ? run.data : { reply: null, error: run.error };
 
         // 8) Bot javobini yozib qo'yamiz
         await pool.query(

@@ -62,6 +62,10 @@
     .btn-success:hover { background: #047857; }
     .btn-danger { background: #dc2626; color: white; }
     .btn-danger:hover { background: #b91c1c; }
+    .btn-warning { background: #d97706; color: white; }
+    .btn-warning:hover { background: #b45309; }
+    .btn-info { background: #0284c7; color: white; }
+    .btn-info:hover { background: #0369a1; }
     .btn-sm { padding: 5px 10px; font-size: 12px; }
     .btn-outline { background: transparent; color: #94a3b8; border: 1px solid #334155; }
     .btn-outline:hover { background: #1e293b; color: #e2e8f0; }
@@ -404,6 +408,219 @@
   </div>
 </div>
 
+<!-- ===== Tibbiy Tarix (DIGIMED 7 Shablon) Modal ===== -->
+<div class="modal-overlay" id="historyModal">
+  <div class="modal" style="width:1020px;max-width:96vw;max-height:92vh;display:flex;flex-direction:column;padding:20px">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:12px;margin-bottom:12px">
+      <div>
+        <h3 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px">
+          📑 Tibbiy Tarix va 003-forma <span style="font-size:12px;background:#0284c7;color:#fff;padding:2px 8px;border-radius:12px">DIGIMED Shablonlari</span>
+        </h3>
+        <div id="histPatientSubtitle" style="font-size:12px;color:#94a3b8;margin-top:4px">Bemor: Yuklanmoqda...</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-sm btn-warning" onclick="downloadForm003(currentHistoryAdmId)">🖨️ 003-forma A4 PDF</button>
+        <button class="btn btn-sm btn-outline" onclick="closeModal('historyModal')">✕ Yopish</button>
+      </div>
+    </div>
+
+    <!-- AI Scribe Diktant Paneli -->
+    <div style="background:#0b1329;border:1px solid #2563eb;border-radius:10px;padding:10px 14px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="font-weight:600;font-size:12px;color:#60a5fa">🎙️ AI Scribe — Ovozli yoki Matnli Shifokor Diktanti</span>
+        <span id="aiStatusBadge" style="font-size:11px;color:#94a3b8">Mikrofonda gapiring yoki matn kiriting, AI tegishli kataklarga avto-joylaydi</span>
+      </div>
+      <div style="display:flex;gap:8px">
+        <textarea id="aiVoiceTranscript" rows="2" style="flex:1;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:6px 10px;font-size:13px" placeholder="Diktant matni: masalan 'Bemor bosh og‘rig‘i va ko‘ngil aynishi, bosim 130 ga 85, puls 76, harorat 37.1...'"></textarea>
+        <div style="display:flex;flex-direction:column;gap:4px;min-width:145px">
+          <button class="btn btn-sm btn-primary" id="micBtn" onclick="toggleSpeechRec()">🎙️ Ovoz yozish</button>
+          <button class="btn btn-sm btn-success" onclick="applyAiToActiveTab()">⚡ AI To'ldirish</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 7 ta Shablon Navigatsiya Tablari -->
+    <div class="tabs" id="historyTabs" style="overflow-x:auto;white-space:nowrap;margin-bottom:12px">
+      <button class="active" onclick="switchHistTab('tab-intake')">1. Birlamchi Ko'rik</button>
+      <button onclick="switchHistTab('tab-epi')">2. Epi-anamnez</button>
+      <button onclick="switchHistTab('tab-preop')">3. Klinik Tashxis & Pre-op</button>
+      <button onclick="switchHistTab('tab-surgery')">4. Jarrohlik & Tug'ruq</button>
+      <button onclick="switchHistTab('tab-rounds')">5. Kundalik Obxod</button>
+      <button onclick="switchHistTab('tab-rx')">6. Muolajalar</button>
+      <button onclick="switchHistTab('tab-extract')">7. 027-forma Vypiska</button>
+    </div>
+
+    <!-- Tab Tarkibi -->
+    <div style="flex:1;overflow-y:auto;padding-right:6px">
+      <!-- 1. Birlamchi Shifokor Ko'rigi -->
+      <div class="hist-tab-pane" id="tab-intake">
+        <div id="intakeHistoryList" style="margin-bottom:12px"></div>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:14px">
+          <h4 style="margin:0 0 10px 0;font-size:14px;color:#38bdf8">➕ Yangi Birlamchi Ko'rik Qayd Etish (/user-stat-doctor)</h4>
+          <div class="form-group"><label>Kelgandagi Shikoyatlari *</label><textarea id="intakeComplaints" rows="2" placeholder="Og'riq, holsizlik, bosh aylanishi..."></textarea></div>
+          <div class="form-row">
+            <div class="form-group"><label>Anamnesis morbi (Kasallik tarixi)</label><textarea id="intakeMorbi" rows="2" placeholder="Qachon va qanday boshlangan..."></textarea></div>
+            <div class="form-group"><label>Anamnesis vitae (Hayot tarixi)</label><textarea id="intakeVitae" rows="2" placeholder="Kechirgan kasalliklari, operatsiyalari..."></textarea></div>
+          </div>
+          <div class="form-group"><label>Status praesens (Ob'ektiv ko'rik: teri, limfa, a'zolar holati)</label><textarea id="intakePraesens" rows="2" placeholder="Umumiy ahvoli, teri qoplamlari, yurak va o'pka auskultatsiyasi..."></textarea></div>
+          <div class="form-group"><label>Dastlabki Tashxis *</label><textarea id="intakeDiag" rows="2" placeholder="Dastlabki klinik tashxis..."></textarea></div>
+          <div style="text-align:right"><button class="btn btn-success" onclick="saveIntake()">💾 Birlamchi Ko'rikni Saqlash</button></div>
+        </div>
+      </div>
+
+      <!-- 2. Epi-anamnez -->
+      <div class="hist-tab-pane" id="tab-epi" style="display:none">
+        <div id="epiHistoryList" style="margin-bottom:12px"></div>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:14px">
+          <h4 style="margin:0 0 10px 0;font-size:14px;color:#38bdf8">➕ SanPIN 03-42-17 Epidemiologik Anamnez</h4>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#e2e8f0"><input type="checkbox" id="epiContact"> Infeksion bemor bilan kontakt</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#e2e8f0"><input type="checkbox" id="epiTravel"> 1 oy ichida chet elga sayohat</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#e2e8f0"><input type="checkbox" id="epiTransfusion"> Gemotransfuziya (qon quyilgan)</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#e2e8f0"><input type="checkbox" id="epiSurgery6mo"> So'nggi 6 oyda operatsiya</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#e2e8f0"><input type="checkbox" id="epiParenteral"> Parenteral muolajalar olgan</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#e2e8f0"><input type="checkbox" id="epiCosmetic"> Maishiy xizmatlar (manikyur/tatuirovka)</label>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>O'tkazgan infeksion kasalliklari</label><input type="text" id="epiPastInfections" placeholder="Gepatit, qizamiq, brutsellyoz..."></div>
+            <div class="form-group"><label>Sayohat yoki kontakt tafsiloti</label><input type="text" id="epiTravelDetails" placeholder="Hudud va sana..."></div>
+          </div>
+          <div class="form-group"><label>Epidemiologik Xulosa / Risk Tashxisi</label><input type="text" id="epiDiag" placeholder="Infeksion risk yo'q yoki kuzatuvda"></div>
+          <div style="text-align:right"><button class="btn btn-success" onclick="saveEpi()">💾 Epi-anamnezni Saqlash</button></div>
+        </div>
+      </div>
+
+      <!-- 3. Klinik Tashxis Asoslash & Pre-op -->
+      <div class="hist-tab-pane" id="tab-preop" style="display:none">
+        <div id="preopHistoryList" style="margin-bottom:12px"></div>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:14px">
+          <h4 style="margin:0 0 10px 0;font-size:14px;color:#38bdf8">➕ Klinik Tashxis Asoslanishi va Operatsiya Oldi Epikrizi (/user-klinik-tash)</h4>
+          <div class="form-row">
+            <div class="form-group"><label>Bemor Shikoyatlari</label><textarea id="preopComplaints" rows="2" placeholder="Shikoyatlar..."></textarea></div>
+            <div class="form-group"><label>Anamnez va Ob'ektiv Ma'lumotlar</label><textarea id="preopAnamnesis" rows="2" placeholder="Ko'rik ma'lumotlari..."></textarea></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Klinik Tashxis *</label><textarea id="preopClinicDiag" rows="2" placeholder="Asosiy klinik tashxis..."></textarea></div>
+            <div class="form-group"><label>Tashxisning Asoslanishi</label><textarea id="preopBasis" rows="2" placeholder="Laboratoriya va instrumental tekshiruvlar asosida..."></textarea></div>
+          </div>
+          <div class="form-group"><label>Operatsiya Oldi Epikrizi (Ko'rsatma va risklar)</label><textarea id="preopEpicrisis" rows="2" placeholder="Jarrohlikka ko'rsatma..."></textarea></div>
+          <div class="form-row">
+            <div class="form-group"><label>Rejalashtirilgan Operatsiya</label><input type="text" id="preopPlannedSurgery" placeholder="masalan: Laparoskopik xoletsistektomiya"></div>
+            <div class="form-group"><label>Anesteziya Rejasi</label><input type="text" id="preopAnesthesiaPlan" placeholder="Umumiy ETN yoki Spinal anesteziya"></div>
+          </div>
+          <div style="text-align:right"><button class="btn btn-success" onclick="saveClinicalDiag()">💾 Klinik Tashxis & Pre-op Saqlash</button></div>
+        </div>
+      </div>
+
+      <!-- 4. Jarrohlik & Tug'ruq Bayonnomasi -->
+      <div class="hist-tab-pane" id="tab-surgery" style="display:none">
+        <div id="surgeryHistoryList" style="margin-bottom:12px"></div>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:14px">
+          <h4 style="margin:0 0 10px 0;font-size:14px;color:#38bdf8">➕ Jarrohlik va Tug'ruq Bayonnomasi (/user-bayonnoma)</h4>
+          <div class="form-row">
+            <div class="form-group"><label>Operatsiya Nomi *</label><input type="text" id="opName" placeholder="Appendektomiya, Kesarcha kesish..." list="surgeryListSuggest"></div>
+            <datalist id="surgeryListSuggest"></datalist>
+            <div class="form-group"><label>Narkoz Turi</label><input type="text" id="opAnesthesiaType" placeholder="Endotraxeal / Spinal / Vena ichi"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Jarroh</label><input type="text" id="opSurgeon" placeholder="Dr. Familiya"></div>
+            <div class="form-group"><label>Assistent</label><input type="text" id="opAssistant" placeholder="Dr. Familiya"></div>
+            <div class="form-group"><label>Anesteziolog</label><input type="text" id="opAnesthesiologist" placeholder="Dr. Familiya"></div>
+            <div class="form-group"><label>Operatsion Hamshira</label><input type="text" id="opNurse" placeholder="Hamshira F.I.O"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Boshlanish Vaqti</label><input type="datetime-local" id="opStartTime"></div>
+            <div class="form-group"><label>Tugash Vaqti</label><input type="datetime-local" id="opEndTime"></div>
+            <div class="form-group"><label>Qon Yo'qotish (ml)</label><input type="number" id="opBloodLoss" placeholder="50"></div>
+          </div>
+          <div class="form-group"><label>Jarrohlik Bosqichlari Bayoni (Operatsiya bayonnomasi)</label><textarea id="opDescription" rows="3" placeholder="Kesish, topilgan patologik o'zgarishlar, bajarilgan manipulyatsiya, hemostaz, tikish..."></textarea></div>
+          <div class="form-row">
+            <div class="form-group"><label>Drenaj</label><input type="text" id="opDrainage" placeholder="Kichik tos bo'shlig'iga rezina drenaj..."></div>
+            <div class="form-group"><label>Asoratlari</label><input type="text" id="opComplications" placeholder="Asoratsiz kechdi"></div>
+            <div class="form-group" style="display:flex;align-items:center;padding-top:16px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="opHistology"> Gistologiyaga yuborildi</label></div>
+          </div>
+
+          <!-- Tug'ruqxona Bloki -->
+          <div style="background:#0f172a;border:1px dashed #0284c7;border-radius:8px;padding:10px;margin-top:10px">
+            <div style="font-weight:600;font-size:12px;color:#38bdf8;margin-bottom:8px">👶 Tug'ruqxona va Yangi Tug'ilgan Chaqaloq Ma'lumotlari (Roddom bo'limi uchun)</div>
+            <div class="form-row">
+              <div class="form-group"><label>Chaqaloq Jinsi</label><select id="opBabyGender"><option value="">— Tanlang —</option><option value="og'il">O'g'il</option><option value="qiz">Qiz</option></select></div>
+              <div class="form-group"><label>Vazni (gramm)</label><input type="number" id="opBabyWeight" placeholder="3400"></div>
+              <div class="form-group"><label>Bo'yi (sm)</label><input type="number" id="opBabyHeight" placeholder="51"></div>
+              <div class="form-group"><label>Apgar Shkalasi</label><input type="text" id="opApgar" placeholder="8/9 ball"></div>
+              <div class="form-group"><label>Yo'ldosh Holati</label><input type="text" id="opPlacenta" placeholder="Butun, nuqsonsiz"></div>
+            </div>
+          </div>
+
+          <div style="text-align:right;margin-top:12px"><button class="btn btn-success" onclick="saveOpProtocol()">💾 Jarrohlik / Tug'ruq Bayonnomasini Saqlash</button></div>
+        </div>
+      </div>
+
+      <!-- 5. Kundalik Obxod -->
+      <div class="hist-tab-pane" id="tab-rounds" style="display:none">
+        <div id="roundsHistoryList" style="margin-bottom:12px"></div>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:14px">
+          <h4 style="margin:0 0 10px 0;font-size:14px;color:#38bdf8">➕ Kundalik Ko'rik (Dnevnik Obxoda — /user-kundalik)</h4>
+          <div class="form-row">
+            <div class="form-group"><label>Sana</label><input type="date" id="roundDate"></div>
+            <div class="form-group"><label>Smena</label><select id="roundShift"><option value="ertalab">Ertalab</option><option value="kechki">Kechki</option><option value="tungi">Tungi</option></select></div>
+            <div class="form-group"><label>🌡 Harorat (°C)</label><input type="number" step="0.1" id="roundTemp" placeholder="36.6"></div>
+            <div class="form-group"><label>🩸 Qon Bosimi</label><input type="text" id="roundBP" placeholder="120/80"></div>
+            <div class="form-group"><label>💓 Puls (bpm)</label><input type="number" id="roundPulse" placeholder="72"></div>
+            <div class="form-group"><label>🌬 SpO2 (%)</label><input type="number" id="roundSat" placeholder="98"></div>
+          </div>
+          <div class="form-group"><label>Shikoyatlar</label><textarea id="roundComplaints" rows="2" placeholder="Bemorning joriy shikoyatlari..."></textarea></div>
+          <div class="form-group"><label>Status Localis (Yara, bog'lam, qorin yumshoqligi)</label><textarea id="roundStatus" rows="2" placeholder="Bog'lam quruq, qorin yumshoq, og'riqsiz..."></textarea></div>
+          <div class="form-group"><label>Davo va Parhez Rejasi</label><textarea id="roundPlan" rows="2" placeholder="Davolashni davom ettirish..."></textarea></div>
+          <div style="text-align:right"><button class="btn btn-success" onclick="saveRoundNote()">💾 Kundalik Ko'rikni Saqlash</button></div>
+        </div>
+      </div>
+
+      <!-- 6. Muolajalar -->
+      <div class="hist-tab-pane" id="tab-rx" style="display:none">
+        <div id="rxHistoryList" style="margin-bottom:12px"></div>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:14px">
+          <h4 style="margin:0 0 10px 0;font-size:14px;color:#38bdf8">➕ Muolajalar Varaqasi (List Naznacheniy — /user-muolaja)</h4>
+          <div class="form-group"><label>Dori vositasi nomi *</label><input type="text" id="histRxName" placeholder="Seftriakson 1.0g" list="rxSuggest"></div>
+          <div class="form-row">
+            <div class="form-group"><label>Dozasi</label><input type="text" id="histRxDosage" placeholder="1.0g"></div>
+            <div class="form-group"><label>Qabul yo'li</label><select id="histRxRoute"><option value="v/i">Vena ichiga</option><option value="m/i">Mushak ichiga</option><option value="ichish">Ichish</option><option value="tomchi">Tomchilab</option></select></div>
+            <div class="form-group"><label>Chastotasi</label><input type="text" id="histRxFreq" placeholder="2 marta/kun"></div>
+            <div class="form-group"><label>Boshlash Sanasi</label><input type="date" id="histRxStart"></div>
+          </div>
+          <div style="text-align:right"><button class="btn btn-success" onclick="saveHistRx()">💾 Dorini Tayinlash</button></div>
+        </div>
+      </div>
+
+      <!-- 7. 027-forma Vypiska -->
+      <div class="hist-tab-pane" id="tab-extract" style="display:none">
+        <div id="extractHistoryList" style="margin-bottom:12px"></div>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:14px">
+          <h4 style="margin:0 0 10px 0;font-size:14px;color:#38bdf8">➕ Kasallik Tarixidan Ko'chirma (027/003-forma Vypiska — /user-kas-tar-koch)</h4>
+          <div class="form-row">
+            <div class="form-group"><label>Qabuldagi Shikoyatlar Qisqacha</label><textarea id="extComplaints" rows="2" placeholder="Shikoyatlar..."></textarea></div>
+            <div class="form-group"><label>Anamnez Qisqacha</label><textarea id="extAnamnesis" rows="2" placeholder="Kasallik boshlanishi..."></textarea></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>O'tkazilgan Tekshiruvlar (Laboratoriya, UZI, Rentgen)</label><textarea id="extExams" rows="2" placeholder="Qon tahlili, UZI xulosasi..."></textarea></div>
+            <div class="form-group"><label>O'tkazilgan Davo Choralari</label><textarea id="extTreatment" rows="2" placeholder="Antibiotiklar, infuziya, fizioterapiya..."></textarea></div>
+          </div>
+          <div class="form-group"><label>Bajarilgan Operatsiya</label><input type="text" id="extSurgery" placeholder="Sana, operatsiya nomi va natijasi"></div>
+          <div class="form-row">
+            <div class="form-group"><label>Yakuniy Klinik Tashxis *</label><textarea id="extFinalDiag" rows="2" placeholder="Asosiy kasallik..."></textarea></div>
+            <div class="form-group"><label>Asoratlari va Hamroh Kasalliklar</label><textarea id="extComplications" rows="2" placeholder="Asoratlari..."></textarea></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Chiqarilishdagi Holati</label><input type="text" id="extCondition" placeholder="Qoniqarli, tuzalish bilan"></div>
+            <div class="form-group"><label>Ambulator Tavsiyalar</label><textarea id="extRecs" rows="2" placeholder="Uyda ichiladigan dorilar, parhez, rejim..."></textarea></div>
+          </div>
+          <div style="text-align:right"><button class="btn btn-success" onclick="saveCaseExtract()">💾 Vypiskani Saqlash</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 // ===== STATE =====
 let token = localStorage.getItem('falcon_token') || localStorage.getItem('token');
@@ -624,15 +841,17 @@ async function viewPatient(admissionId) {
       </div>` : ''}
     `;
 
-    // Add action buttons for active patients
-    if (a.status === 'active') {
-      content.innerHTML += `
-      <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+    // Action buttons for history & care
+    content.innerHTML += `
+    <div style="display:flex;gap:6px;margin-top:14px;flex-wrap:wrap;border-top:1px solid #334155;padding-top:12px">
+      <button class="btn btn-sm" style="background:#0284c7;color:#fff" onclick="openHistoryModal('${a.id}')">📑 Tibbiy Tarix (7 ta Shablon)</button>
+      <button class="btn btn-sm btn-warning" onclick="downloadForm003('${a.id}')">🖨️ 003-forma A4 PDF</button>
+      ${a.status === 'active' ? `
         <button class="btn btn-sm btn-primary" onclick="openAddNote('${a.id}')">📝 Kuzatuv</button>
         <button class="btn btn-sm btn-success" onclick="openAddRx('${a.id}')">💊 Dori</button>
         <button class="btn btn-sm btn-outline" onclick="openAddSvc('${a.id}')">🧾 Xizmat</button>
-      </div>`;
-    }
+      ` : ''}
+    </div>`;
 
     const dischargeBtn = document.getElementById('dischargeBtn');
     dischargeBtn.style.display = a.status === 'active' ? 'inline-flex' : 'none';
@@ -978,6 +1197,471 @@ function logout() {
   localStorage.removeItem('token');
   localStorage.removeItem('user');
   window.location.href = '/dashboard.html';
+}
+
+// ===== DIGIMED TIBBIY TARIX & 003-FORMA (7 TA SHABLON) =====
+let currentHistoryAdmId = null;
+let currentHistoryPatient = null;
+let speechRecognizer = null;
+let isRecordingVoice = false;
+let surgeryCatalogLoaded = false;
+
+function downloadForm003(admissionId) {
+  const admId = admissionId || currentHistoryAdmId;
+  if (!admId) return alert('Yotqizish tanlanmadi');
+  const t = localStorage.getItem('token') || localStorage.getItem('falcon_token') || '';
+  window.open(`/api/inpatient/admissions/${admId}/form003?token=${encodeURIComponent(t)}`, '_blank');
+}
+
+async function openHistoryModal(admissionId) {
+  currentHistoryAdmId = admissionId;
+  try {
+    const res = await api('GET', `/api/inpatient/admissions/${admissionId}`);
+    if (!res.success) return alert('Ma\'lumotlarni yuklab bo\'lmadi');
+    const a = res.data;
+    currentHistoryPatient = a;
+
+    document.getElementById('histPatientSubtitle').textContent =
+      `Bemor: ${a.patient_name} (${a.patient_phone || '-'}) · ${a.ward_name || ''} ${a.room_number ? 'Xona '+a.room_number : ''} / ${a.bed_number ? a.bed_number+'-koyka' : ''} · Yotqizilgan: ${a.admission_date || ''}`;
+
+    // Load surgery catalog into suggestion list once
+    if (!surgeryCatalogLoaded) {
+      api('GET', '/api/surgeries').then(sRes => {
+        if (sRes.success && sRes.surgeries) {
+          const dl = document.getElementById('surgeryListSuggest');
+          dl.innerHTML = sRes.surgeries.map(s => `<option value="${s.name}">${s.name} (${Number(s.price).toLocaleString()} so'm)</option>`).join('');
+          surgeryCatalogLoaded = true;
+        }
+      }).catch(() => {});
+    }
+
+    // 1. Render Intakes
+    const intakes = a.intakes || [];
+    document.getElementById('intakeHistoryList').innerHTML = intakes.length === 0 ? '' : `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:10px">
+        <div style="font-weight:600;font-size:12px;color:#38bdf8;margin-bottom:6px">📋 Avvalgi Birlamchi Ko'riklar (${intakes.length}):</div>
+        ${intakes.map(it => `
+          <div style="border-bottom:1px solid #1e293b;padding:6px 0;font-size:12px">
+            <div style="display:flex;justify-content:space-between;color:#94a3b8">
+              <span>👨‍⚕️ ${it.doctor_name || 'Shifokor'}</span>
+              <span>${new Date(it.examined_at || it.created_at).toLocaleString('uz-UZ')}</span>
+            </div>
+            ${it.complaint_pain || it.complaint_other ? `<div><strong>Shikoyat:</strong> ${[it.complaint_pain, it.complaint_other].filter(Boolean).join('; ')}</div>` : ''}
+            ${it.preliminary_diagnosis ? `<div style="color:#6ee7b7"><strong>Tashxis:</strong> ${it.preliminary_diagnosis}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>`;
+
+    // 2. Render Epis
+    const epis = a.epis || [];
+    document.getElementById('epiHistoryList').innerHTML = epis.length === 0 ? '' : `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:10px">
+        <div style="font-weight:600;font-size:12px;color:#38bdf8;margin-bottom:6px">🛡️ Avvalgi SanPIN Anamnezlar (${epis.length}):</div>
+        ${epis.map(ep => `
+          <div style="border-bottom:1px solid #1e293b;padding:6px 0;font-size:12px">
+            <div style="display:flex;justify-content:space-between;color:#94a3b8">
+              <span>👨‍⚕️ ${ep.doctor_name || 'Shifokor'}</span>
+              <span>${new Date(ep.collected_at || ep.created_at).toLocaleString('uz-UZ')}</span>
+            </div>
+            ${ep.epi_diagnosis ? `<div style="color:#6ee7b7"><strong>Xulosa:</strong> ${ep.epi_diagnosis}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>`;
+
+    // 3. Render Pre-op
+    const diags = a.clinical_diagnoses || [];
+    document.getElementById('preopHistoryList').innerHTML = diags.length === 0 ? '' : `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:10px">
+        <div style="font-weight:600;font-size:12px;color:#38bdf8;margin-bottom:6px">📋 Klinik Tashxis & Pre-op Tarixi (${diags.length}):</div>
+        ${diags.map(cd => `
+          <div style="border-bottom:1px solid #1e293b;padding:6px 0;font-size:12px">
+            <div style="display:flex;justify-content:space-between;color:#94a3b8">
+              <span>👨‍⚕️ ${cd.doctor_name || 'Shifokor'}</span>
+              <span>${new Date(cd.created_at).toLocaleString('uz-UZ')}</span>
+            </div>
+            ${cd.clinical_diagnosis ? `<div style="color:#6ee7b7"><strong>Tashxis:</strong> ${cd.clinical_diagnosis}</div>` : ''}
+            ${cd.planned_operation ? `<div><strong>Operatsiya:</strong> ${cd.planned_operation}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>`;
+
+    // 4. Render Surgeries
+    const ops = a.operation_protocols || [];
+    document.getElementById('surgeryHistoryList').innerHTML = ops.length === 0 ? '' : `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:10px">
+        <div style="font-weight:600;font-size:12px;color:#38bdf8;margin-bottom:6px">🔪 Bajarilgan Jarrohlik va Tug'ruq Bayonnomalari (${ops.length}):</div>
+        ${ops.map(op => `
+          <div style="border-bottom:1px solid #1e293b;padding:6px 0;font-size:12px">
+            <div style="display:flex;justify-content:space-between;color:#94a3b8">
+              <span style="font-weight:600;color:#fca5a5">${op.surgery_name}</span>
+              <span>${new Date(op.created_at).toLocaleString('uz-UZ')}</span>
+            </div>
+            <div><strong>Jarroh:</strong> ${op.surgeon_name || '-'} · <strong>Narkoz:</strong> ${op.anesthesia_type || '-'} · <strong>Qon yo'qotish:</strong> ${op.blood_loss_ml || 0} ml</div>
+            ${op.newborn_gender ? `<div style="color:#6ee7b7">👶 Chaqaloq: ${op.newborn_gender}, ${op.newborn_weight_gr||0} gr, ${op.newborn_height_cm||0} sm, Apgar: ${op.apgar_score||'-'}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>`;
+
+    // 5. Render Rounds
+    const notes = a.notes || [];
+    document.getElementById('roundsHistoryList').innerHTML = notes.length === 0 ? '' : `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:10px">
+        <div style="font-weight:600;font-size:12px;color:#38bdf8;margin-bottom:6px">🩺 Kunlik Obxod Tarixi (${notes.length}):</div>
+        ${notes.slice(0, 5).map(n => `
+          <div style="border-bottom:1px solid #1e293b;padding:6px 0;font-size:12px">
+            <div style="display:flex;justify-content:space-between">
+              <span>${n.date} · ${n.shift}</span>
+              <span>🌡${n.temperature||'-'}°C · 🩸${n.blood_pressure||'-'} · 💓${n.pulse||'-'}</span>
+            </div>
+            ${n.complaints ? `<div style="color:#94a3b8">${n.complaints}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>`;
+
+    // 6. Render Rx
+    const rxs = a.prescriptions || [];
+    document.getElementById('rxHistoryList').innerHTML = rxs.length === 0 ? '' : `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:10px">
+        <div style="font-weight:600;font-size:12px;color:#38bdf8;margin-bottom:6px">💊 Buyurilgan Dorilar (${rxs.length}):</div>
+        ${rxs.map(p => `
+          <div style="padding:4px 0;font-size:12px;display:flex;justify-content:space-between;border-bottom:1px solid #1e293b">
+            <span><strong>${p.medicine_name}</strong> ${p.dosage||''} (${p.route||''})</span>
+            <span style="color:#94a3b8">${p.frequency||''} · <span class="badge ${p.status==='active'?'badge-active':'badge-discharged'}">${p.status}</span></span>
+          </div>
+        `).join('')}
+      </div>`;
+
+    // 7. Render Extracts
+    const extracts = a.case_extracts || [];
+    document.getElementById('extractHistoryList').innerHTML = extracts.length === 0 ? '' : `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:10px">
+        <div style="font-weight:600;font-size:12px;color:#38bdf8;margin-bottom:6px">📜 Kasallik Tarixidan Ko'chirmalar (${extracts.length}):</div>
+        ${extracts.map(ex => `
+          <div style="border-bottom:1px solid #1e293b;padding:6px 0;font-size:12px">
+            <div style="display:flex;justify-content:space-between;color:#94a3b8">
+              <span>👨‍⚕️ ${ex.doctor_name || 'Shifokor'}</span>
+              <span>${new Date(ex.created_at).toLocaleString('uz-UZ')}</span>
+            </div>
+            <div style="color:#6ee7b7"><strong>Yakuniy tashxis:</strong> ${ex.final_diagnosis || '-'}</div>
+            ${ex.recommendations ? `<div><strong>Tavsiyalar:</strong> ${ex.recommendations}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>`;
+
+    // Defaults for dates
+    document.getElementById('roundDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('histRxStart').value = new Date().toISOString().split('T')[0];
+    const nowIso = new Date().toISOString().slice(0, 16);
+    document.getElementById('opStartTime').value = nowIso;
+
+    openModal('historyModal');
+  } catch(e) {
+    alert('Xatolik: ' + e.message);
+  }
+}
+
+function switchHistTab(tabId) {
+  document.querySelectorAll('.hist-tab-pane').forEach(p => p.style.display = 'none');
+  document.querySelectorAll('#historyTabs button').forEach(b => b.classList.remove('active'));
+  const target = document.getElementById(tabId);
+  if (target) target.style.display = 'block';
+  const btn = document.querySelector(`#historyTabs button[onclick*="${tabId}"]`);
+  if (btn) btn.classList.add('active');
+}
+
+function toggleSpeechRec() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    return alert('Brauzeringizda Web Speech API qo‘llab-quvvatlanmaydi. Matnni klaviaturada kiriting.');
+  }
+  const btn = document.getElementById('micBtn');
+  const badge = document.getElementById('aiStatusBadge');
+
+  if (isRecordingVoice && speechRecognizer) {
+    speechRecognizer.stop();
+    isRecordingVoice = false;
+    btn.textContent = '🎙️ Ovoz yozish';
+    btn.style.background = '#2563eb';
+    badge.textContent = 'Ovoz yozish to‘xtatildi. "⚡ AI To‘ldirish" tugmasini bosing.';
+    badge.style.color = '#38bdf8';
+    return;
+  }
+
+  speechRecognizer = new SpeechRec();
+  speechRecognizer.lang = 'uz-UZ';
+  speechRecognizer.continuous = true;
+  speechRecognizer.interimResults = true;
+
+  speechRecognizer.onstart = () => {
+    isRecordingVoice = true;
+    btn.textContent = '⏹️ To‘xtatish';
+    btn.style.background = '#dc2626';
+    badge.textContent = '🔴 Eshitilmoqda... gapiring...';
+    badge.style.color = '#f87171';
+  };
+
+  speechRecognizer.onresult = (event) => {
+    let transcript = '';
+    for (let i = 0; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript + ' ';
+    }
+    document.getElementById('aiVoiceTranscript').value = transcript.trim();
+  };
+
+  speechRecognizer.onerror = (e) => {
+    console.error('Speech error', e);
+    isRecordingVoice = false;
+    btn.textContent = '🎙️ Ovoz yozish';
+    btn.style.background = '#2563eb';
+    badge.textContent = 'Ovoz xatosi: ' + (e.error || '');
+  };
+
+  speechRecognizer.onend = () => {
+    isRecordingVoice = false;
+    btn.textContent = '🎙️ Ovoz yozish';
+    btn.style.background = '#2563eb';
+  };
+
+  speechRecognizer.start();
+}
+
+async function applyAiToActiveTab() {
+  const text = document.getElementById('aiVoiceTranscript').value.trim();
+  if (!text) return alert('Avval diktant matnini gapiring yoki yozing!');
+
+  const activePane = document.querySelector('.hist-tab-pane:not([style*="display: none"]):not([style*="display:none"])');
+  const activeId = activePane ? activePane.id : 'tab-intake';
+
+  const typeMap = {
+    'tab-intake': 'stat_doctor',
+    'tab-epi': 'epi_anamnesis',
+    'tab-preop': 'clinical_diagnosis',
+    'tab-surgery': 'operation_protocol',
+    'tab-rounds': 'daily_note',
+    'tab-rx': 'stat_doctor',
+    'tab-extract': 'case_extract'
+  };
+  const templateType = typeMap[activeId] || 'stat_doctor';
+
+  const badge = document.getElementById('aiStatusBadge');
+  badge.textContent = '⏳ AI tahlil qilmoqda...';
+  badge.style.color = '#f59e0b';
+
+  try {
+    const res = await api('POST', '/api/inpatient/ai-history-fill', { template_type: templateType, raw_text: text });
+    if (!res.success) throw new Error(res.error || 'AI xatosi');
+    const d = res.data || {};
+
+    if (activeId === 'tab-intake') {
+      if (d.complaints) document.getElementById('intakeComplaints').value = d.complaints;
+      if (d.anamnesis_morbi || d.anamnesis) document.getElementById('intakeMorbi').value = d.anamnesis_morbi || d.anamnesis;
+      if (d.anamnesis_vitae) document.getElementById('intakeVitae').value = d.anamnesis_vitae;
+      if (d.status_praesens) document.getElementById('intakePraesens').value = d.status_praesens;
+      if (d.preliminary_diagnosis || d.diagnosis) document.getElementById('intakeDiag').value = d.preliminary_diagnosis || d.diagnosis;
+    } else if (activeId === 'tab-epi') {
+      if (d.past_infections) document.getElementById('epiPastInfections').value = d.past_infections;
+      if (d.travel_details) document.getElementById('epiTravelDetails').value = d.travel_details;
+      if (d.epi_diagnosis || d.diagnosis) document.getElementById('epiDiag').value = d.epi_diagnosis || d.diagnosis;
+    } else if (activeId === 'tab-preop') {
+      if (d.complaints) document.getElementById('preopComplaints').value = d.complaints;
+      if (d.anamnesis) document.getElementById('preopAnamnesis').value = d.anamnesis;
+      if (d.clinical_diagnosis || d.diagnosis) document.getElementById('preopClinicDiag').value = d.clinical_diagnosis || d.diagnosis;
+      if (d.diagnosis_basis) document.getElementById('preopBasis').value = d.diagnosis_basis;
+      if (d.preop_epicrisis) document.getElementById('preopEpicrisis').value = d.preop_epicrisis;
+      if (d.planned_operation) document.getElementById('preopPlannedSurgery').value = d.planned_operation;
+      if (d.anesthesia_plan) document.getElementById('preopAnesthesiaPlan').value = d.anesthesia_plan;
+    } else if (activeId === 'tab-surgery') {
+      if (d.surgery_name) document.getElementById('opName').value = d.surgery_name;
+      if (d.surgeon_name) document.getElementById('opSurgeon').value = d.surgeon_name;
+      if (d.anesthesia_type) document.getElementById('opAnesthesiaType').value = d.anesthesia_type;
+      if (d.blood_loss_ml) document.getElementById('opBloodLoss').value = d.blood_loss_ml;
+      if (d.operation_description) document.getElementById('opDescription').value = d.operation_description;
+      if (d.newborn_gender) document.getElementById('opBabyGender').value = d.newborn_gender;
+      if (d.newborn_weight_gr) document.getElementById('opBabyWeight').value = d.newborn_weight_gr;
+      if (d.newborn_height_cm) document.getElementById('opBabyHeight').value = d.newborn_height_cm;
+      if (d.apgar_score) document.getElementById('opApgar').value = d.apgar_score;
+    } else if (activeId === 'tab-rounds') {
+      if (d.temperature) document.getElementById('roundTemp').value = d.temperature;
+      if (d.blood_pressure) document.getElementById('roundBP').value = d.blood_pressure;
+      if (d.pulse) document.getElementById('roundPulse').value = d.pulse;
+      if (d.saturation) document.getElementById('roundSat').value = d.saturation;
+      if (d.complaints) document.getElementById('roundComplaints').value = d.complaints;
+      if (d.plan) document.getElementById('roundPlan').value = d.plan;
+    } else if (activeId === 'tab-extract') {
+      if (d.admission_complaints || d.complaints) document.getElementById('extComplaints').value = d.admission_complaints || d.complaints;
+      if (d.anamnesis_summary || d.anamnesis) document.getElementById('extAnamnesis').value = d.anamnesis_summary || d.anamnesis;
+      if (d.final_diagnosis || d.diagnosis) document.getElementById('extFinalDiag').value = d.final_diagnosis || d.diagnosis;
+      if (d.recommendations || d.plan) document.getElementById('extRecs').value = d.recommendations || d.plan;
+    }
+
+    badge.textContent = '✅ Kataklar AI yordamida to‘ldirildi! Tekshirib saqlang.';
+    badge.style.color = '#4ade80';
+  } catch (err) {
+    badge.textContent = 'Xatolik: ' + err.message;
+    badge.style.color = '#f87171';
+  }
+}
+
+// ===== SAVE HANDLERS FOR 7 TEMPLATES =====
+async function saveIntake() {
+  if (!currentHistoryAdmId) return alert('Yotqizish tanlanmadi');
+  const complaints = document.getElementById('intakeComplaints').value.trim();
+  const diag = document.getElementById('intakeDiag').value.trim();
+  if (!complaints || !diag) return alert('Shikoyat va dastlabki tashxis majburiy');
+
+  const patientId = currentHistoryPatient?.patient_id;
+  if (!patientId) return alert('Bemor ID topilmadi');
+
+  const res = await api('POST', `/api/patients/${patientId}/intakes`, {
+    admission_id: currentHistoryAdmId,
+    complaint_pain: complaints,
+    anamnesis_morbi: document.getElementById('intakeMorbi').value.trim(),
+    anamnesis_vitae: document.getElementById('intakeVitae').value.trim(),
+    status_praesens: document.getElementById('intakePraesens').value.trim(),
+    preliminary_diagnosis: diag
+  });
+  if (res.success) {
+    alert('✅ Birlamchi shifokor ko‘rigi muvaffaqiyatli saqlandi!');
+    openHistoryModal(currentHistoryAdmId);
+  } else alert('❌ Xatolik: ' + (res.error || ''));
+}
+
+async function saveEpi() {
+  if (!currentHistoryAdmId) return alert('Yotqizish tanlanmadi');
+  const patientId = currentHistoryPatient?.patient_id;
+  if (!patientId) return alert('Bemor ID topilmadi');
+
+  const res = await api('POST', `/api/patients/${patientId}/epis`, {
+    admission_id: currentHistoryAdmId,
+    infection_contact: document.getElementById('epiContact').checked,
+    travel_last_month: document.getElementById('epiTravel').checked,
+    had_transfusion: document.getElementById('epiTransfusion').checked,
+    had_surgery_6mo: document.getElementById('epiSurgery6mo').checked,
+    parenteral_procedures: document.getElementById('epiParenteral').checked,
+    cosmetic_services: document.getElementById('epiCosmetic').checked,
+    past_infections: document.getElementById('epiPastInfections').value.trim(),
+    travel_details: document.getElementById('epiTravelDetails').value.trim(),
+    epi_diagnosis: document.getElementById('epiDiag').value.trim()
+  });
+  if (res.success) {
+    alert('✅ SanPIN Epi-anamnez saqlandi!');
+    openHistoryModal(currentHistoryAdmId);
+  } else alert('❌ Xatolik: ' + (res.error || ''));
+}
+
+async function saveClinicalDiag() {
+  if (!currentHistoryAdmId) return alert('Yotqizish tanlanmadi');
+  const diag = document.getElementById('preopClinicDiag').value.trim();
+  if (!diag) return alert('Klinik tashxis majburiy');
+
+  const res = await api('POST', '/api/inpatient/clinical-diagnoses', {
+    admission_id: currentHistoryAdmId,
+    complaints: document.getElementById('preopComplaints').value.trim(),
+    anamnesis: document.getElementById('preopAnamnesis').value.trim(),
+    clinical_diagnosis: diag,
+    diagnosis_basis: document.getElementById('preopBasis').value.trim(),
+    preop_epicrisis: document.getElementById('preopEpicrisis').value.trim(),
+    planned_operation: document.getElementById('preopPlannedSurgery').value.trim(),
+    anesthesia_plan: document.getElementById('preopAnesthesiaPlan').value.trim()
+  });
+  if (res.success) {
+    alert('✅ Klinik tashxis asosi va pre-op epikriz saqlandi!');
+    openHistoryModal(currentHistoryAdmId);
+  } else alert('❌ Xatolik: ' + (res.error || ''));
+}
+
+async function saveOpProtocol() {
+  if (!currentHistoryAdmId) return alert('Yotqizish tanlanmadi');
+  const name = document.getElementById('opName').value.trim();
+  if (!name) return alert('Operatsiya nomi majburiy');
+
+  const res = await api('POST', '/api/inpatient/operation-protocols', {
+    admission_id: currentHistoryAdmId,
+    surgery_name: name,
+    anesthesia_type: document.getElementById('opAnesthesiaType').value.trim(),
+    surgeon_name: document.getElementById('opSurgeon').value.trim(),
+    assistant_name: document.getElementById('opAssistant').value.trim(),
+    anesthesiologist_name: document.getElementById('opAnesthesiologist').value.trim(),
+    scrub_nurse_name: document.getElementById('opNurse').value.trim(),
+    start_time: document.getElementById('opStartTime').value || null,
+    end_time: document.getElementById('opEndTime').value || null,
+    blood_loss_ml: document.getElementById('opBloodLoss').value || 0,
+    operation_description: document.getElementById('opDescription').value.trim(),
+    drainage: document.getElementById('opDrainage').value.trim(),
+    complications: document.getElementById('opComplications').value.trim(),
+    histology_sample: document.getElementById('opHistology').checked,
+    newborn_gender: document.getElementById('opBabyGender').value || null,
+    newborn_weight_gr: document.getElementById('opBabyWeight').value || null,
+    newborn_height_cm: document.getElementById('opBabyHeight').value || null,
+    apgar_score: document.getElementById('opApgar').value.trim() || null,
+    placenta_status: document.getElementById('opPlacenta').value.trim() || null
+  });
+  if (res.success) {
+    alert('✅ Jarrohlik / Tug‘ruq bayonnomasi saqlandi!');
+    openHistoryModal(currentHistoryAdmId);
+  } else alert('❌ Xatolik: ' + (res.error || ''));
+}
+
+async function saveRoundNote() {
+  if (!currentHistoryAdmId) return alert('Yotqizish tanlanmadi');
+  const res = await api('POST', '/api/inpatient/daily-notes', {
+    admission_id: currentHistoryAdmId,
+    date: document.getElementById('roundDate').value || new Date().toISOString().split('T')[0],
+    shift: document.getElementById('roundShift').value,
+    temperature: document.getElementById('roundTemp').value ? parseFloat(document.getElementById('roundTemp').value) : null,
+    blood_pressure: document.getElementById('roundBP').value.trim() || null,
+    pulse: document.getElementById('roundPulse').value ? parseInt(document.getElementById('roundPulse').value) : null,
+    saturation: document.getElementById('roundSat').value ? parseInt(document.getElementById('roundSat').value) : null,
+    complaints: document.getElementById('roundComplaints').value.trim(),
+    objective_status: document.getElementById('roundStatus').value.trim(),
+    treatment_plan: document.getElementById('roundPlan').value.trim()
+  });
+  if (res.success) {
+    alert('✅ Kundalik ko‘rik (obxod) saqlandi!');
+    openHistoryModal(currentHistoryAdmId);
+  } else alert('❌ Xatolik: ' + (res.error || ''));
+}
+
+async function saveHistRx() {
+  if (!currentHistoryAdmId) return alert('Yotqizish tanlanmadi');
+  const name = document.getElementById('histRxName').value.trim();
+  if (!name) return alert('Dori nomi majburiy');
+
+  const res = await api('POST', '/api/inpatient/prescriptions', {
+    admission_id: currentHistoryAdmId,
+    medicine_name: name,
+    dosage: document.getElementById('histRxDosage').value.trim(),
+    route: document.getElementById('histRxRoute').value,
+    frequency: document.getElementById('histRxFreq').value.trim(),
+    start_date: document.getElementById('histRxStart').value || null
+  });
+  if (res.success) {
+    alert('✅ Dori vositasi muolaja varaqasiga qo‘shildi!');
+    openHistoryModal(currentHistoryAdmId);
+  } else alert('❌ Xatolik: ' + (res.error || ''));
+}
+
+async function saveCaseExtract() {
+  if (!currentHistoryAdmId) return alert('Yotqizish tanlanmadi');
+  const diag = document.getElementById('extFinalDiag').value.trim();
+  if (!diag) return alert('Yakuniy tashxis majburiy');
+
+  const res = await api('POST', '/api/inpatient/case-extracts', {
+    admission_id: currentHistoryAdmId,
+    admission_complaints: document.getElementById('extComplaints').value.trim(),
+    anamnesis_summary: document.getElementById('extAnamnesis').value.trim(),
+    examinations_summary: document.getElementById('extExams').value.trim(),
+    treatment_summary: document.getElementById('extTreatment').value.trim(),
+    surgery_summary: document.getElementById('extSurgery').value.trim(),
+    final_diagnosis: diag,
+    complications: document.getElementById('extComplications').value.trim(),
+    condition_at_discharge: document.getElementById('extCondition').value.trim(),
+    recommendations: document.getElementById('extRecs').value.trim()
+  });
+  if (res.success) {
+    alert('✅ 027-forma Vypiska (Kasallik tarixidan ko‘chirma) saqlandi!');
+    openHistoryModal(currentHistoryAdmId);
+  } else alert('❌ Xatolik: ' + (res.error || ''));
 }
 
 // ===== INIT =====

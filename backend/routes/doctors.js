@@ -16,7 +16,28 @@ import { checkSubscription, checkDoctorLimit } from '../subscription-middleware.
 
 export default function doctorRoutes(pool, authMiddleware, checkRole, validate, schemas, telegramOrJwtAuth, upload) {
   const router = Router();
-  router.use(authMiddleware);
+
+  // BU YERGA `router.use(authMiddleware)` QO'YMANG.
+  //
+  // Bu router server.js da `/api` ILDIZIGA mount qilingan
+  // (targetApp.use(`${p}`, doctorRoutes(...))). Express'da ildizga
+  // mount qilingan routerdagi `router.use(mw)` — o'sha prefiks ostidagi
+  // BARCHA so'rovlar uchun ishlaydi, hatto bu router'da mos marshrut
+  // bo'lmasa ham. authMiddleware esa token yo'q bo'lsa next() emas,
+  // to'g'ridan-to'g'ri 401 qaytaradi.
+  //
+  // Natijada undan KEYIN mount qilingan hamma narsa o'ladi:
+  //   /api/booking/public/*  — bemorning ochiq broni (Telegram, kiosk)
+  //   /api/patient-bot/*     — Telegram webhook (auth yo'q, secret bilan)
+  //   /api/kiosk/*           — qurilma tokeni (X-Kiosk-Token) bilan ishlaydi
+  //   /api/attendance/*      — Face ID agenti qurilma tokeni bilan yuboradi
+  // Bularning hech biri JWT ishlatmaydi, shuning uchun hammasi 401 olardi.
+  // Production'da aynan shu sodir bo'ldi: kiosk, davomat, bot va ochiq
+  // bron bir vaqtda ishlamay qoldi.
+  //
+  // Himoya HAR MARSHRUTDA alohida beriladi (pastda hammasida bor):
+  // authMiddleware + checkRole, yoki ataylab optionalAuth
+  // (/doctors va /campaign/settings bemorga ochiq bo'lishi kerak).
 
   async function q(sql, params = []) {
     const result = await pool.query(sql, params);
@@ -380,13 +401,13 @@ export default function doctorRoutes(pool, authMiddleware, checkRole, validate, 
     try {
       if (!req.file) return res.status(400).json({ success: false, error: 'Audio fayl majburiy' });
 
-      const tenantIdEarly = req.user?.tenant_id || req.tenant_id || 'default';
+      const tenantIdEarly = req.user.tenant_id;
       const { saveRecording, markTranscribed, markFailed } =
         await import('../services/voice-store.js');
       // AVVAL DISKKA — registrator bemor yonida gapiradi, xato bo'lsa
       // bemorni ikkinchi marta so'roqqa tutish kerak bo'lardi.
       const rec = await saveRecording(pool, {
-        tenantId: tenantIdEarly, userId: req.user?.id, source: 'reception_register',
+        tenantId: tenantIdEarly, userId: req.user?.id || null, source: 'reception_register',
         refId: null, patientId: null,
         buffer: req.file.buffer, mime: req.file.mimetype,
         originalName: req.file.originalname, language: req.body?.language,
@@ -418,27 +439,13 @@ export default function doctorRoutes(pool, authMiddleware, checkRole, validate, 
           text,
           { temperature: 0.0 }
         );
-        // DIQQAT: llm() BO'SH satr qaytarishi mumkin (model bo'sh javob
-        // berdi, kvota tugadi, javob JSON deb noto'g'ri talqin qilindi).
-        // Ilgari shu bo'sh satr `cleaned` ga o'tib ketardi va DIKTANT
-        // BUTUNLAY YO'QOLARDI: transkripsiya bo'sh, ajratish bo'sh matn
-        // ustida ishlaydi, natijada hech nima to'lmaydi — lekin so'rov
-        // "muvaffaqiyatli" hisoblanib, registratura "Ma'lumot to'ldirildi"
-        // degan xabarni ko'rardi. Aynan shu production'da sodir bo'ldi.
-        //
-        // Imlo tuzatish — YAXSHILASH, majburiy qadam emas. Ishonchsiz
-        // bo'lsa asl STT matnini saqlaymiz: imlosi biroz noto'g'ri matn
-        // yo'q matndan ko'ra ancha foydali.
         const f = typeof fixed === 'string' ? fixed.trim() : '';
-        // Uzunlik keskin qisqargan bo'lsa — model matnni tuzatmay, kesib
-        // yuborgan yoki javob berishdan bosh tortgan. Bunday natijaga
-        // ishonmaymiz.
         if (f && f.length >= text.trim().length * 0.5) cleaned = f;
         else if (f) console.warn('[VOICE-REG] LLM tuzatishi shubhali (qisqarib ketdi) — asl matn saqlandi');
         else console.warn('[VOICE-REG] LLM bo\'sh qaytardi — asl matn saqlandi');
       }
-      // Klinikaning HAQIQIY ro'yxatlari — LLM taxmin qilmasin, shulardan tanlasin
-      const tenantId = req.user?.tenant_id || req.tenant_id || 'default';
+      // Klinikaning HAQIQIY ro'yxatlari — faqat joriy tenant
+      const tenantId = req.user.tenant_id;
       const [docs, svcs] = await Promise.all([
         q("SELECT id, first_name, last_name, specialty, specialization FROM doctors WHERE tenant_id = $1 AND (status IS NULL OR status = 'Faol') ORDER BY first_name", [tenantId]),
         q("SELECT id, name, category FROM services_catalog WHERE tenant_id = $1 AND active = TRUE ORDER BY category NULLS LAST, name", [tenantId]),
@@ -474,14 +481,9 @@ JSON format:
 
 QOIDALAR:
 - Sonlarni RAQAMDA yozing, so'z bilan emas.
-- TELEFON: 9 ta raqam. Odatda raqam-raqam aytiladi ("to'qqiz uch besh besh besh
-  ikki bir nol to'qqiz" -> 935552109). Guruh bilan aytilsa ham o'giring
-  ("to'qson uch" -> 93, "yigirma bir" -> 21, "nol to'qqiz" -> 09).
-  Agar 9 ta raqam to'liq eshitilmasa — BOR RAQAMLARNIGINA yozing, yetmaganini
-  O'YLAB TOPMANG (noto'g'ri raqam bo'sh maydondan yomonroq).
-- Shifokor ismi aytilsa o'sha shifokorni, faqat yo'nalish aytilsa (masalan "UZI ga") o'sha yo'nalishdagi birinchi shifokorni tanlang.
-- Bemor bir nechta xizmat aytishi mumkin — hammasini service_indexes ga qo'shing.
-- Xizmat nomi to'liq aytilmasa ham ma'nosiga qarab mos keladiganini toping ("qorin UZI" -> "UZI Брюшная полость").
+- BEMOR ISMI: har so'z Bosh Harf bilan. Masalan: Alisher Berdiyev, Shohista Qurbonova.
+- TELEFON: 9 ta raqam (90, 91, 93, 94, 95, 97, 98, 99, 88, 77, 33 bilan boshlanadi). So'z bilan aytilsa ham o'giring ("to'qson uch besh yuz ellik besh..." -> 935552109).
+- Shifokor nomi aytilsa (masalan "Barno opaga", "Jamshid do'xtirga") o'sha shifokorni, faqat yo'nalish aytilsa ("UZI ga", "ginekologga", "urologga") o'sha yo'nalishdagi shifokorni tanlang.
 - Ishonchingiz komil bo'lmasa null yoki bo'sh qoldiring — TAXMIN QILMANG.`,
         cleaned,
         { temperature: 0.0 }
@@ -489,15 +491,108 @@ QOIDALAR:
 
       const transcript = cleaned;
       const r = (typeof raw === 'object' && raw !== null && !raw.error) ? raw : {};
-      // AI ajratish ishlamagan bo'lsa buni YASHIRMAYMIZ. Ilgari bu holat
-      // bo'sh `extraction` bilan "muvaffaqiyat" sifatida qaytardi va
-      // registratura "Ovoz tahlil qilindi" degan xabarni ko'rib, aslida
-      // hech nima to'lmaganini keyin sezardi. Endi frontend aniq ayta oladi.
       const aiFailed = !(typeof raw === 'object' && raw !== null && !raw.error);
 
-      // Indekslarni haqiqiy yozuvlarga aylantiramiz (chegaradan chiqsa e'tiborsiz)
+      // Indekslarni haqiqiy yozuvlarga aylantiramiz
       const di = Number(r.doctor_index);
-      const doctor = Number.isInteger(di) && di >= 1 && di <= docs.length ? docs[di - 1] : null;
+      let doctor = Number.isInteger(di) && di >= 1 && di <= docs.length ? docs[di - 1] : null;
+
+      // ── DETERMINISTIK POST-PROCESSING (ZAXIRA HIMOYASI) ──
+      // 1) Shifokor topilmagan bo'lsa nutqdan bevosita moslashtirish:
+      if (!doctor) {
+        const lowerText = cleaned.toLowerCase().replace(/[’‘`ʻʼ´]/g, "'");
+        for (const d of docs) {
+          const fn = (d.first_name || '').toLowerCase().replace(/[’‘`ʻʼ´]/g, "'");
+          const ln = (d.last_name || '').toLowerCase().replace(/[’‘`ʻʼ´]/g, "'");
+          if ((fn && fn.length >= 3 && lowerText.includes(fn)) || (ln && ln.length >= 3 && lowerText.includes(ln))) {
+            doctor = d;
+            break;
+          }
+        }
+        if (!doctor) {
+          if (lowerText.includes('uzi') || lowerText.includes('ultratovush')) {
+            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'uzi' || (d.specialty || '').toLowerCase().includes('uzi'));
+          } else if (lowerText.includes('ginekolog') || lowerText.includes('reproduktolog')) {
+            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'reproduktolog' || (d.specialty || '').toLowerCase().includes('ginekolog'));
+          } else if (lowerText.includes('urolog')) {
+            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'urolog' || (d.specialty || '').toLowerCase().includes('urolog'));
+          } else if (lowerText.includes('xirurg') || lowerText.includes('jarroh')) {
+            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'xirurg' || (d.specialty || '').toLowerCase().includes('xirurg'));
+          } else if (lowerText.includes('tahlil') || lowerText.includes('laboratoriya')) {
+            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'laborant' || (d.specialty || '').toLowerCase().includes('laborant'));
+          }
+        }
+      }
+
+      // 2) Telefon raqamini deterministik tekshirish (agar AI 9 xonali bermagan bo'lsa)
+      let phoneResult = String(r.phone || '').replace(/\D/g, '').slice(-9);
+      if (phoneResult.length < 9) {
+        const UZ_NUMS = {
+          'nol': 0, 'zero': 0, 'bir': 1, 'ikki': 2, 'uch': 3, 'to\'rt': 4, 'tort': 4,
+          'besh': 5, 'olti': 6, 'yetti': 7, 'sakkiz': 8, 'to\'qqiz': 9, 'toqqiz': 9,
+          'o\'n': 10, 'on': 10, 'yigirma': 20, 'o\'ttiz': 30, 'ottiz': 30, 'qirq': 40,
+          'ellik': 50, 'oltmish': 60, 'yetmish': 70, 'sakson': 80, 'to\'qson': 90, 'toqson': 90
+        };
+        const words = cleaned.toLowerCase().replace(/[’‘`ʻʼ´]/g, "'").split(/[^a-z0-9']+/).filter(Boolean);
+        let digitStr = '';
+        let i = 0;
+        while (i < words.length) {
+          const w = words[i];
+          if (/^\d+$/.test(w)) { digitStr += w; i++; continue; }
+          if (UZ_NUMS[w] !== undefined && words[i + 1] === 'yuz') {
+            let h = UZ_NUMS[w] * 100;
+            i += 2;
+            if (i < words.length && UZ_NUMS[words[i]] >= 10) { h += UZ_NUMS[words[i]]; i++; }
+            if (i < words.length && UZ_NUMS[words[i]] < 10) { h += UZ_NUMS[words[i]]; i++; }
+            digitStr += String(h);
+            continue;
+          }
+          if (w === 'yuz') {
+            let h = 100;
+            i++;
+            if (i < words.length && UZ_NUMS[words[i]] >= 10) { h += UZ_NUMS[words[i]]; i++; }
+            if (i < words.length && UZ_NUMS[words[i]] < 10) { h += UZ_NUMS[words[i]]; i++; }
+            digitStr += String(h);
+            continue;
+          }
+          if (UZ_NUMS[w] !== undefined && UZ_NUMS[w] >= 10) {
+            let t = UZ_NUMS[w];
+            i++;
+            if (i < words.length && UZ_NUMS[words[i]] < 10) { t += UZ_NUMS[words[i]]; i++; }
+            digitStr += String(t);
+            continue;
+          }
+          if (UZ_NUMS[w] !== undefined && UZ_NUMS[w] < 10) {
+            digitStr += String(UZ_NUMS[w]);
+            i++;
+            continue;
+          }
+          if (digitStr.length >= 9) break;
+          if (!/^(9[0-9]|88|77|33)/.test(digitStr)) digitStr = '';
+          i++;
+        }
+        const m = digitStr.match(/(9[0-9]{8}|88[0-9]{7}|77[0-9]{7}|33[0-9]{7})/);
+        if (m) phoneResult = m[0];
+        else if (digitStr.length >= 9) phoneResult = digitStr.slice(-9);
+      }
+
+      // 3) Bemor ismini tekshirish (agar AI topolmagan bo'lsa)
+      let patientNameResult = (r.patient_name || '').trim();
+      if (!patientNameResult || patientNameResult.length < 3) {
+        const nameMatch = cleaned.match(/(?:bemor(?:imiz)?|ism(?:im)?|fuqaro)\s+([A-Z'ʼa-z]+(?:\s+[A-Z'ʼa-z]+)?)/i) ||
+                           cleaned.match(/^([A-Z'ʼa-z]+\s+[A-Z'ʼa-z]+)(?:\s+(?:telefon|nomer|tuman|\d|\+))/i);
+        if (nameMatch && nameMatch[1]) {
+          patientNameResult = nameMatch[1].trim();
+        }
+      }
+      if (patientNameResult) {
+        patientNameResult = patientNameResult
+          .replace(/[’‘`ʻʼ´]/g, "'")
+          .split(/\s+/)
+          .map(w => w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '')
+          .join(' ');
+      }
+
       const svcIdx = Array.isArray(r.service_indexes) ? r.service_indexes : [];
       const pickedSvcs = [...new Set(svcIdx.map(Number))]
         .filter((i) => Number.isInteger(i) && i >= 1 && i <= svcs.length)
@@ -506,16 +601,14 @@ QOIDALAR:
         ? String(r.district).trim() : '';
 
       const extraction = {
-        patient_name: r.patient_name || '',
-        phone: String(r.phone || '').replace(/\D/g, '').slice(-9),
+        patient_name: patientNameResult,
+        phone: phoneResult,
         district,
         mahalla: String(r.mahalla || '').trim(),
-        // Frontend to'g'ridan-to'g'ri qo'llashi uchun tayyor id lar
         doctor_id: doctor?.id || null,
         doctor_name: doctor ? `${doctor.first_name} ${doctor.last_name || ''}`.trim() : '',
         service_ids: pickedSvcs.map((s) => s.id),
         service_names: pickedSvcs.map((s) => s.name),
-        // Eski maydonlar — orqaga moslik uchun saqlanadi
         doctor_specialty: doctor?.specialty || doctor?.specialization || '',
         preferred_time: r.preferred_time || '',
         notes: r.notes || '',
@@ -527,7 +620,10 @@ QOIDALAR:
   // POST /api/reception/confirm — receptionist tomonidan qabulni tasdiqlash
   router.post('/reception/confirm', authMiddleware, checkRole('receptionist', 'admin', 'doctor', 'ceo'), validate(schemas.receptionConfirm), async (req, res) => {
     try {
-      const { patient_name, phone, doctor_name, department, notes, appointment_time, status } = req.body;
+      const {
+        patient_name, phone, doctor_name, department, notes, appointment_time, status,
+        service_id, service_name, citizenship, discount_percent, amount, passport_number, region, district
+      } = req.body;
       const tenantId = req.user.tenant_id;
       // Agar status berilgan bo'lsa, queue statusini yangilash
       if (status && req.body.id) {
@@ -537,12 +633,65 @@ QOIDALAR:
         );
         return res.json({ success: true, status });
       }
+
+      // Xizmat narxini hisoblash
+      let finalAmount = parseFloat(amount) || 0;
+      let finalServiceName = service_name || null;
+      let durationMin = 15;
+
+      if (service_id) {
+        const svc = await qGet(
+          "SELECT id, name, price::float8 AS price, COALESCE(foreign_price, price)::float8 AS foreign_price, duration_min FROM services_catalog WHERE id = $1 AND tenant_id = $2",
+          [service_id, tenantId]
+        );
+        if (svc) {
+          finalServiceName = svc.name;
+          durationMin = svc.duration_min || 15;
+          const basePrice = (citizenship === 'foreign' ? svc.foreign_price : svc.price) || 0;
+          const disc = Math.min(100, Math.max(0, parseFloat(discount_percent) || 0));
+          finalAmount = Math.round(basePrice * (1 - disc / 100));
+        }
+      }
+
       const aptId = 'apt-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
-      await q("INSERT INTO appointments (appointment_id, tenant_id, patient_name, phone, doctor_name, department, notes, source) VALUES ($1, $2, $3, $4, $5, $6, $7, 'reception')",
-        [aptId, tenantId, patient_name, phone || '', doctor_name || '', department || 'therapy', notes || '']);
+      const apptRow = await qGet(
+        `INSERT INTO appointments 
+           (appointment_id, tenant_id, patient_name, phone, doctor_name, department, notes, source,
+            service_id, amount, citizenship, discount_percent) 
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'reception', $8, $9, $10, $11)
+         RETURNING id`,
+        [aptId, tenantId, patient_name, phone || '', doctor_name || '', department || 'therapy', notes || '',
+         service_id || null, finalAmount, citizenship || 'uzbekistan', parseFloat(discount_percent) || 0]
+      );
+
+      // appointment_services ga qo'shish
+      if (apptRow && (service_id || finalServiceName)) {
+        try {
+          await q(
+            `INSERT INTO appointment_services (tenant_id, appointment_id, service_id, name, price, duration_min)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [tenantId, apptRow.id, service_id || null, finalServiceName || 'Tibbiy xizmat', finalAmount, durationMin]
+          );
+        } catch (sErr) { console.error('appointment_services insert error:', sErr); }
+      }
+
+      // Bemor ma'lumotlarini (pasport, viloyat, tuman, fuqarolik) yangilash/saqlash
+      if (phone && (passport_number || region || district || citizenship)) {
+        try {
+          await q(
+            `UPDATE patients 
+             SET passport_number = COALESCE($1, passport_number),
+                 region = COALESCE($2, region),
+                 district = COALESCE($3, district),
+                 citizenship = COALESCE($4, citizenship)
+             WHERE tenant_id = $5 AND phone = $6`,
+            [passport_number || null, region || null, district || null, citizenship || 'uzbekistan', tenantId, phone]
+          );
+        } catch (pErr) { console.error('patient details update error:', pErr); }
+      }
+
       // Queue — navbat raqami har bir klinika ichida alohida sanaladi.
-      // patient_queue'da department/appointment_time ustunlari yo'q — ma'lumot notes'ga yoziladi.
-      const queueNotes = [department, appointment_time, notes].filter(Boolean).join(' · ') || null;
+      const queueNotes = [department, appointment_time, finalServiceName, notes].filter(Boolean).join(' · ') || null;
       const maxQ = await qGet("SELECT COALESCE(MAX(queue_number),0) + 1 as n FROM patient_queue WHERE status='waiting' AND tenant_id = $1", [tenantId]);
       await q("INSERT INTO patient_queue (queue_number, patient_name, phone, doctor, notes, tenant_id) VALUES ($1, $2, $3, $4, $5, $6)",
         [maxQ.n, patient_name, phone || '', doctor_name || '', queueNotes, tenantId]);

@@ -50,12 +50,46 @@
           <div class="flex items-center gap-4">
             <a href="/director.html" class="text-slate-300 hover:text-white text-sm">Direktor</a>
             <a href="/billing.html" class="text-slate-300 hover:text-white text-sm">Loyallik</a>
-            <span id="userNameDisplay" class="text-slate-300 text-sm"></span>
+            <span id="userNameDisplay" class="text-slate-300 text-sm font-medium"></span>
+            <button onclick="openChangePasswordModal()" class="text-slate-300 hover:text-white text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700 flex items-center gap-1.5 transition">
+              🔑 <span>Parolni o'zgartirish</span>
+            </button>
             <button onclick="logout()" class="btn-danger text-sm px-4 py-2">Chiqish</button>
           </div>
         </div>
       </div>
     </nav>
+
+    <!-- Parolni o'zgartirish modali -->
+    <div id="changePasswordModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <h3 class="text-lg font-bold text-white flex items-center gap-2">
+            <span>🔑</span> Parolni o'zgartirish
+          </h3>
+          <button onclick="closeChangePasswordModal()" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+        </div>
+        <form id="changePasswordForm" class="space-y-3" onsubmit="submitChangePassword(event)">
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Joriy (eski) parol</label>
+            <input type="password" id="currentPwdInput" class="input-field w-full" placeholder="Hozirgi parolingizni kiriting" required>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Yangi parol (kamida 6 ta belgi)</label>
+            <input type="password" id="newPwdInput" class="input-field w-full" placeholder="Yangi parolni kiriting" required minlength="6">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Yangi parolni tasdiqlang</label>
+            <input type="password" id="confirmPwdInput" class="input-field w-full" placeholder="Yangi parolni takrorlang" required minlength="6">
+          </div>
+          <div id="changePwdMsg" class="text-sm hidden"></div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="closeChangePasswordModal()" class="flex-1 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition">Bekor qilish</button>
+            <button type="submit" id="changePwdBtn" class="flex-1 btn-primary text-sm font-medium transition">Saqlash</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <!-- ============================================= -->
@@ -310,11 +344,26 @@
             <button id="recMicBtn" onclick="toggleRecording()" class="w-16 h-16 rounded-full text-3xl flex items-center justify-center transition-all" style="background:linear-gradient(135deg,#3b82f6,#a855f7)">🎤</button>
             <div><p id="recStatus" class="text-slate-400 text-sm">Mikrofonga bosing va bemor ma'lumotlarini ayting</p><p id="recTranscription" class="text-sm mt-1 text-slate-300"></p></div>
           </div>
-          <form id="receptionForm" class="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <input type="text" id="recName" class="input-field" placeholder="Bemor ismi" required>
-            <input type="text" id="recPhone" class="input-field" placeholder="Telefon">
-            <input type="text" id="recDoctor" class="input-field" placeholder="Shifokor">
-            <button type="submit" class="btn-primary">Navbatga yozish</button>
+          <form id="receptionForm" class="space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <input type="text" id="recName" class="input-field" placeholder="Bemor ismi" required>
+              <input type="text" id="recPhone" class="input-field" placeholder="Telefon raqam">
+              <select id="recCitizenship" class="input-field" onchange="updateServicePricePreview()">
+                <option value="uzbekistan">🇺🇿 O'zbekiston fuqarosi</option>
+                <option value="foreign">🌍 Chet el fuqarosi (2x tarif)</option>
+              </select>
+              <input type="text" id="recDoctor" class="input-field" placeholder="Shifokor (masalan Jamshid Tursunpo'latov)">
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <select id="recService" class="input-field" onchange="updateServicePricePreview()">
+                <option value="">-- Xizmatni tanlang (Laboratoriya, UZI, Rentgen, Fizioterapiya...) --</option>
+              </select>
+              <div class="flex gap-2">
+                <input type="number" id="recDiscount" class="input-field" placeholder="Chegirma %" min="0" max="100" value="0" oninput="updateServicePricePreview()">
+                <span id="recPriceBadge" class="inline-flex items-center px-3 py-2 rounded-lg bg-slate-800 text-cyan-400 font-semibold text-sm whitespace-nowrap">0 so'm</span>
+              </div>
+              <button type="submit" class="btn-primary">Navbatga yozish</button>
+            </div>
           </form>
           <div id="recResult" class="mt-2 text-sm"></div>
         </div>
@@ -329,10 +378,43 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <form id="patientRegForm" class="space-y-3">
-                <input type="text" id="patFirstName" class="input-field" placeholder="Ism" required>
-                <input type="text" id="patLastName" class="input-field" placeholder="Familiya">
-                <input type="text" id="patPhone" class="input-field" placeholder="Telefon raqam">
-                <input type="date" id="patBirthDate" class="input-field">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input type="text" id="patFirstName" class="input-field" placeholder="Ism" required>
+                  <input type="text" id="patLastName" class="input-field" placeholder="Familiya">
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input type="text" id="patPhone" class="input-field" placeholder="Telefon (+998...)">
+                  <input type="date" id="patBirthDate" class="input-field">
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <select id="patCitizenship" class="input-field">
+                    <option value="uzbekistan">🇺🇿 O'zbekiston fuqarosi</option>
+                    <option value="foreign">🌍 Chet el fuqarosi</option>
+                  </select>
+                  <input type="text" id="patPassport" class="input-field" placeholder="Pasport (masalan AA 1234567)">
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <select id="patRegion" class="input-field">
+                    <option value="">Viloyatni tanlang</option>
+                    <option value="Samarqand viloyati">Samarqand viloyati</option>
+                    <option value="Toshkent shahri">Toshkent shahri</option>
+                    <option value="Toshkent viloyati">Toshkent viloyati</option>
+                    <option value="Jizzax viloyati">Jizzax viloyati</option>
+                    <option value="Qashqadaryo viloyati">Qashqadaryo viloyati</option>
+                    <option value="Surxondaryo viloyati">Surxondaryo viloyati</option>
+                    <option value="Buxoro viloyati">Buxoro viloyati</option>
+                    <option value="Navoiy viloyati">Navoiy viloyati</option>
+                    <option value="Andijon viloyati">Andijon viloyati</option>
+                    <option value="Farg'ona viloyati">Farg'ona viloyati</option>
+                    <option value="Namangan viloyati">Namangan viloyati</option>
+                    <option value="Xorazm viloyati">Xorazm viloyati</option>
+                    <option value="Sirdaryo viloyati">Sirdaryo viloyati</option>
+                    <option value="Qoraqalpog'iston">Qoraqalpog'iston</option>
+                    <option value="Chet el">Chet el</option>
+                  </select>
+                  <input type="text" id="patDistrict" class="input-field" placeholder="Tuman / Shahar">
+                  <input type="number" id="patDiscount" class="input-field" placeholder="Chegirma %" min="0" max="100" value="0">
+                </div>
                 <button type="submit" class="btn-primary w-full">Ro'yxatdan o'tkazish</button>
               </form>
               <div id="patRegResult" class="mt-2 text-sm"></div>
@@ -490,6 +572,62 @@
     token = null; user = null;
     document.getElementById('dashboardMain').classList.add('hidden');
     document.getElementById('loginScreen').classList.remove('hidden');
+  }
+
+  function openChangePasswordModal() {
+    document.getElementById('currentPwdInput').value = '';
+    document.getElementById('newPwdInput').value = '';
+    document.getElementById('confirmPwdInput').value = '';
+    const msg = document.getElementById('changePwdMsg');
+    msg.className = 'text-sm hidden';
+    msg.textContent = '';
+    document.getElementById('changePasswordModal').classList.remove('hidden');
+  }
+
+  function closeChangePasswordModal() {
+    document.getElementById('changePasswordModal').classList.add('hidden');
+  }
+
+  async function submitChangePassword(e) {
+    e.preventDefault();
+    const cur = document.getElementById('currentPwdInput').value;
+    const next = document.getElementById('newPwdInput').value;
+    const conf = document.getElementById('confirmPwdInput').value;
+    const msg = document.getElementById('changePwdMsg');
+    const btn = document.getElementById('changePwdBtn');
+    
+    if (next !== conf) {
+      msg.className = 'text-sm text-red-400 block';
+      msg.textContent = 'Yangi parollar bir-biriga mos kelmadi';
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Yangilanmoqda...';
+    try {
+      const res = await fetch(API + '/api/auth/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ current_password: cur, new_password: next })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        msg.className = 'text-sm text-emerald-400 block';
+        msg.textContent = 'Parolingiz muvaffaqiyatli yangilandi!';
+        setTimeout(() => { closeChangePasswordModal(); }, 1500);
+      } else {
+        msg.className = 'text-sm text-red-400 block';
+        msg.textContent = data.error || data.message || 'Xatolik yuz berdi';
+      }
+    } catch (err) {
+      msg.className = 'text-sm text-red-400 block';
+      msg.textContent = 'Server bilan bog\'lanishda xatolik';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Saqlash';
+    }
   }
   function authHeaders() { return { 'Content-Type':'application/json', 'Authorization':'Bearer ' + token }; }
 
@@ -761,6 +899,57 @@
   }
 
   // ---- RECEPTIONIST ----
+  let receptionServicesCache = [];
+
+  async function loadReceptionServices() {
+    try {
+      const res = await apiGet('/api/services?active_only=true');
+      const select = document.getElementById('recService');
+      if (!select) return;
+      if (res && res.services) {
+        receptionServicesCache = res.services;
+        const currentVal = select.value;
+        const byCat = {};
+        for (const s of res.services) {
+          const cat = s.category || "Boshqa";
+          if (!byCat[cat]) byCat[cat] = [];
+          byCat[cat].push(s);
+        }
+        let html = '<option value="">-- Xizmatni tanlang (Laboratoriya, UZI, Rentgen, Fizioterapiya...) --</option>';
+        for (const [cat, svcs] of Object.entries(byCat)) {
+          html += `<optgroup label="${cat}">`;
+          for (const s of svcs) {
+            html += `<option value="${s.id}">${s.name} (${(s.price||0).toLocaleString()} so'm)</option>`;
+          }
+          html += '</optgroup>';
+        }
+        select.innerHTML = html;
+        if (currentVal) select.value = currentVal;
+      }
+    } catch (e) { console.error('Error loading reception services:', e); }
+  }
+
+  window.updateServicePricePreview = function() {
+    const sId = document.getElementById('recService')?.value;
+    const isForeign = document.getElementById('recCitizenship')?.value === 'foreign';
+    const discInput = document.getElementById('recDiscount');
+    const badge = document.getElementById('recPriceBadge');
+    if (!badge) return;
+
+    if (!sId) {
+      badge.textContent = "0 so'm";
+      return;
+    }
+    const svc = receptionServicesCache.find(s => s.id === sId);
+    if (!svc) return;
+
+    const basePrice = isForeign ? (svc.foreign_price || (svc.price * 2)) : (svc.price || 0);
+    const disc = Math.min(100, Math.max(0, parseFloat(discInput?.value) || 0));
+    const finalPrice = Math.round(basePrice * (1 - disc / 100));
+
+    badge.textContent = `${finalPrice.toLocaleString()} so'm` + (disc > 0 ? ` (-${disc}%)` : (isForeign ? ' [2x]' : ''));
+  };
+
   async function loadReceptionData() {
     try {
       const apts = await apiGet('/api/appointments');
@@ -771,6 +960,7 @@
       const tbody = document.getElementById('queueBody');
       tbody.innerHTML = (queue.data||[]).map(q => '<tr class="border-b border-slate-700/50"><td class="py-2 px-2 font-bold">'+q.queue_number+'</td><td class="py-2 px-2">'+q.patient_name+'</td><td class="py-2 px-2">'+(q.doctor||'-')+'</td><td class="py-2 px-2"><span class="badge '+(q.status==='waiting'?'bg-yellow-600':'bg-green-600')+' text-white">'+q.status+'</span></td></tr>').join('');
       loadRecentPatients();
+      loadReceptionServices();
     } catch(e){ console.error('Reception load error:',e); }
   }
 
@@ -808,10 +998,30 @@
 
   document.getElementById('receptionForm').onsubmit = async (e) => {
     e.preventDefault();
-    const res = await apiPost('/api/reception/confirm', { patient_name:document.getElementById('recName').value, phone:document.getElementById('recPhone').value, doctor_name:document.getElementById('recDoctor').value });
+    const sId = document.getElementById('recService')?.value || null;
+    const svc = receptionServicesCache.find(s => s.id === sId);
+    const isForeign = document.getElementById('recCitizenship')?.value === 'foreign';
+    const disc = parseFloat(document.getElementById('recDiscount')?.value) || 0;
+    const res = await apiPost('/api/reception/confirm', {
+      patient_name: document.getElementById('recName').value,
+      phone: document.getElementById('recPhone').value,
+      doctor_name: document.getElementById('recDoctor').value,
+      service_id: sId,
+      service_name: svc?.name || null,
+      citizenship: isForeign ? 'foreign' : 'uzbekistan',
+      discount_percent: disc
+    });
     const el = document.getElementById('recResult');
-    if(res.success) { el.textContent = '✅ Navbat yaratildi! ID: '+res.appointment.appointment_id; el.className='mt-2 text-sm text-green-400'; document.getElementById('receptionForm').reset(); loadReceptionData(); }
-    else { el.textContent = '❌ '+res.error; el.className='mt-2 text-sm text-red-400'; }
+    if(res.success) {
+      el.textContent = '✅ Navbat yaratildi! ID: '+res.appointment.appointment_id;
+      el.className='mt-2 text-sm text-green-400';
+      document.getElementById('receptionForm').reset();
+      updateServicePricePreview();
+      loadReceptionData();
+    } else {
+      el.textContent = '❌ '+res.error;
+      el.className='mt-2 text-sm text-red-400';
+    }
   };
 
   // ---- DOCTOR ----
@@ -1138,7 +1348,12 @@
       first_name: firstName,
       last_name: document.getElementById('patLastName').value.trim(),
       phone: document.getElementById('patPhone').value.trim(),
-      birth_date: document.getElementById('patBirthDate').value
+      birth_date: document.getElementById('patBirthDate').value,
+      citizenship: document.getElementById('patCitizenship')?.value || 'uzbekistan',
+      passport_number: document.getElementById('patPassport')?.value.trim() || null,
+      region: document.getElementById('patRegion')?.value || null,
+      district: document.getElementById('patDistrict')?.value.trim() || null,
+      discount_percent: parseFloat(document.getElementById('patDiscount')?.value) || 0
     });
     if (res.success) {
       el.innerHTML = `✅ Bemor ro'yxatdan o'tdi: ${res.patient.first_name} ${res.patient.last_name || ''}`;

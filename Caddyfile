@@ -3,7 +3,7 @@
     # DIQQAT: bu ro'yxatda bo'lmagan har qanday yo'l Next.js frontendga
     # ketadi va 404 qaytaradi. Express (app) beradigan yangi statik fayl
     # qo'shsangiz — uni SHU YERGA ham qo'shish shart.
-    @tma path /tma.html /scribe.html /dashboard.html /admin-tma.html /reception-booking.html /qr-pay.html /qr-pay-kiosk.html /face_id.html /face-kiosk.html /mini-app.html /referral_portal.html /face-capture.js /face-capture.css /telegram-webapp.js /models/*
+    @tma path /presentation.html /staff-attendance.html /tma.html /scribe.html /dashboard.html /admin-tma.html /reception-booking.html /qr-pay.html /qr-pay-kiosk.html /face_id.html /face-kiosk.html /mini-app.html /referral_portal.html /face-capture.js /face-capture.css /telegram-webapp.js /models/*
     handle @api {
         reverse_proxy {$APP_URL:http://app:3000}
     }
@@ -15,7 +15,6 @@
     }
     header {
         X-Content-Type-Options "nosniff"
-        X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
         Permissions-Policy "camera=*, microphone=*"
         -Server
@@ -24,7 +23,7 @@
 
 http://{$SERVER_IP:167.233.44.193} {
     @api path /api/* /metrics /healthz /readyz /livez /api-docs
-    @tma path /tma.html /scribe.html /dashboard.html /admin-tma.html /reception-booking.html /qr-pay.html /qr-pay-kiosk.html /face_id.html /face-kiosk.html /mini-app.html /referral_portal.html /face-capture.js /face-capture.css /telegram-webapp.js /models/*
+    @tma path /presentation.html /staff-attendance.html /tma.html /scribe.html /dashboard.html /admin-tma.html /reception-booking.html /qr-pay.html /qr-pay-kiosk.html /face_id.html /face-kiosk.html /mini-app.html /referral_portal.html /face-capture.js /face-capture.css /telegram-webapp.js /models/*
     handle @api {
         reverse_proxy {$APP_URL:http://app:3000}
     }
@@ -34,4 +33,9 @@ http://{$SERVER_IP:167.233.44.193} {
     handle {
         reverse_proxy {$FRONTEND_URL:http://frontend:3001}
     }
+}
+
+adhamvisa.uz, www.adhamvisa.uz {
+    reverse_proxy http://172.18.0.1:3010
+    header -Server
 }

@@ -23,24 +23,25 @@
   },
 
   "faces": {
-    "_izoh_min_face_px": "Asl kadrda yuz shundan kichik bo'lsa e'tiborga olinmaydi. 80 dan pasaytirmang — noto'g'ri tanish boshlanadi.",
-    "min_face_px": 80,
+    "_izoh_min_face_px": "Asl kadrda yuz shundan kichik bo'lsa e'tiborga olinmaydi. 115px: orqada yurgan bemorlarni inkor qilib, faqat terminalga yaqin kelganni taniydi.",
+    "min_face_px": 115,
 
-    "_izoh_cosine": "Tanish qat'iyligi. Yuqori = qat'iyroq. 0.40 tavsiya etiladi: noto'g'ri odamni 'keldi' deb yozishdan ko'ra, bir kadr o'tkazib yuborgan yaxshi.",
-    "cosine_threshold": 0.40,
+    "_izoh_cosine": "Tanish qat'iyligi (0.58). Bemorlar tasodifan xodim deb belgilanmasligi uchun qat'iy chegara.",
+    "cosine_threshold": 0.58,
+    "margin_threshold": 0.06,
 
     "_izoh_papka": "Bemorlar uchun papka 'bemor_' prefiksi bilan: faces/bemor_Alisher Karim/. Oddiy ism — xodim.",
 
-    "det_score": 0.7
+    "det_score": 0.82
   },
 
   "attendance": {
-    "_izoh_confirm": "Ism shuncha marta ketma-ket tanilgandan keyingina 'keldi' yoziladi. Tasodifiy xato kadrdan himoya (multi-frame).",
-    "confirm_frames": 3,
-    "confirm_window_sec": 10,
+    "_izoh_confirm": "Ism kamida 5 marta ketma-ket tanilib, jonlilik tekshiruvidan o'tgandan keyingina 'keldi' yoziladi.",
+    "confirm_frames": 5,
+    "confirm_window_sec": 8,
 
-    "_izoh_liveness": "Jonlilik chegarasi: yuz shunchalik siljigan bo'lishi kerak (kenglikka nisbatan). Foto/qog'ozda ~0. Pasaytirmang — soxta yuz o'tib ketadi.",
-    "liveness_threshold": 0.02,
+    "_izoh_liveness": "Jonlilik chegarasi: yuz shunchalik siljigan bo'lishi kerak. Pasaytirmang — soxta yuz o'tib ketadi.",
+    "liveness_threshold": 0.035,
 
     "_izoh_absence": "Odam shuncha soniya ko'rinmasa 'ketdi' deb yoziladi. Qisqa qo'ysangiz, xona ichida yurgan odam ham 'ketdi' bo'lib qoladi.",
     "absence_timeout_sec": 180

@@ -1,7 +1,7 @@
 "use client";
 
 // ============================================================
-// Oqtosh Klinikasi — kirish kioski
+// Klinika kirish kioski (nom va logo /api/kiosk/config dan)
 //
 // Dizayn: "Modernist" — o'tkir burchaklar, qalin Archivo sarlavhalar,
 // 2px chiziqlar, ko'k + yashil aksent. Kiosk 1280x800 uchun

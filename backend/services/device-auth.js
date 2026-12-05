@@ -11,18 +11,31 @@
 // Token bazada OCHIQ SAQLANMAYDI — faqat sha256 hash.
 // ============================================================
 import crypto from 'node:crypto';
+import { bindTenantDbContext } from '../request-tenant-context.js';
 
 export const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 /**
  * Express middleware yasaydi.
  *
- * @param {object} pool         pg Pool
- * @param {string[]} allowKinds Ruxsat etilgan qurilma turlari.
- *                              Masalan ['attendance'] — kiosk planshetining
- *                              tokeni davomat endpointiga kira olmasin.
+ * @param {object} pool           pg Pool — tenant kontekst o'rnatilgandan
+ *                                keyingi so'rovlar uchun (route handler'lar).
+ * @param {string[]} allowKinds   Ruxsat etilgan qurilma turlari.
+ *                                Masalan ['attendance'] — kiosk planshetining
+ *                                tokeni davomat endpointiga kira olmasin.
+ * @param {object} [lookupPool]   RLS'ni chetlab o'tadigan pool (platformPool).
+ *
+ * MUHIM (aniqlangan production xato): qurilma TOKEN orqali qidiriladi —
+ * shu payt tenant hali NOMA'LUM (aynan shu qidiruv orqali aniqlanadi).
+ * kiosk_devices'da RLS yoqilgan (`tenant_id = current_setting('app.tenant_id')`),
+ * va tenant kontekst hali o'rnatilmagani uchun bu SELECT har doim 0 qator
+ * qaytarardi — token to'g'ri bo'lsa ham "BAD_DEVICE_TOKEN". Xuddi shu
+ * muammo edge-auth.js'da platformPool bilan hal qilingan; shu yerda ham
+ * xuddi shunday — birinchi qidiruv RLS'ni chetlab o'tadigan pool bilan,
+ * tenant aniqlangach esa bindTenantDbContext orqali qolgan hammasi
+ * odatdagidek tenant-cheklangan bo'lib qoladi.
  */
-export function makeDeviceAuth(pool, allowKinds = null) {
+export function makeDeviceAuth(pool, allowKinds = null, lookupPool = pool) {
   return async function deviceAuth(req, res, next) {
     const token = req.headers['x-kiosk-token'] || req.headers['x-device-token'] || '';
     if (!token) {
@@ -31,7 +44,7 @@ export function makeDeviceAuth(pool, allowKinds = null) {
       });
     }
     try {
-      const { rows } = await pool.query(
+      const { rows } = await lookupPool.query(
         `SELECT id, tenant_id, name, kind, allowed_ips
            FROM kiosk_devices
           WHERE token_hash = $1 AND is_active = true`,
@@ -63,6 +76,7 @@ export function makeDeviceAuth(pool, allowKinds = null) {
 
       req.device = dev;
       req.deviceTenantId = dev.tenant_id;
+      req.tenant_id = dev.tenant_id;
 
       // last_seen — javobni kutkuzmaymiz
       pool.query(
@@ -70,7 +84,14 @@ export function makeDeviceAuth(pool, allowKinds = null) {
         [ip || null, dev.id]
       ).catch(() => {});
 
-      next();
+      // RLS KONTEKSTI MAJBURIY. Ilova bazaga `falcon_app` roli bilan
+      // ulanadi (RLS_ENFORCE_APP_ROLE=true) va RLS'ni chetlab o'tolmaydi;
+      // siyosat `tenant_id = current_setting('app.tenant_id')`. JWT bilan
+      // kirilganda buni auth middleware o'rnatadi, qurilma tokeni bilan
+      // esa hech kim o'rnatmasdi — natijada har bir SELECT bo'sh qaytar,
+      // har bir INSERT esa WITH CHECK bo'yicha rad etilardi. Xato
+      // chiqmaydi, shuning uchun buni sezish deyarli imkonsiz.
+      return bindTenantDbContext(dev.tenant_id, res, next);
     } catch (e) {
       console.error('[DEVICE auth]', e);
       res.status(500).json({ success: false, error: 'Server xatosi' });

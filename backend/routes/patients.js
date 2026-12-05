@@ -11,12 +11,14 @@ import { normalizePhone, generateMrn } from '../services/patient-store.js';
 import { matchReasons } from '../services/queue-service.js';
 // PR #15: bemorlar soni tarif rejasi bilan cheklanadi
 import { checkSubscription, checkPatientLimit } from '../subscription-middleware.js';
+import { requirePermission } from '../rbac.js';
 
 const PATIENT_COLUMNS =
   'id, first_name, last_name, middle_name, phone, birth_date, region, district, address, ' +
   'passport_number, gender, benefit_category, department, order_number, medical_record_number, notes, created_at, ' +
   'blood_group, rh_factor, allergies, occupation, workplace, disability_group, ' +
-  'emergency_contact_name, emergency_contact_phone, emergency_contact_relation';
+  'emergency_contact_name, emergency_contact_phone, emergency_contact_relation, ' +
+  'COALESCE(citizenship, \'uzbekistan\') AS citizenship, COALESCE(discount_percent, 0)::float8 AS discount_percent';
 
 export default function patientsRoutes(pool, authMiddleware) {
   const router = Router();
@@ -39,6 +41,8 @@ export default function patientsRoutes(pool, authMiddleware) {
     order_number: z.string().max(50).optional(),
     medical_record_number: z.string().max(50).optional(),
     notes: z.string().max(1000).optional(),
+    citizenship: z.string().max(50).optional(),
+    discount_percent: z.coerce.number().min(0).max(100).optional(),
     // Bosqich A — 003-forma qo'shimcha maydonlari
     blood_group: z.string().max(5).optional(),
     rh_factor: z.string().max(5).optional(),
@@ -77,8 +81,9 @@ export default function patientsRoutes(pool, authMiddleware) {
           `INSERT INTO patients (id, tenant_id, first_name, last_name, middle_name, phone, birth_date, region, district,
            address, passport_number, gender, benefit_category, department, order_number, medical_record_number, notes,
            blood_group, rh_factor, allergies, occupation, workplace, disability_group,
-           emergency_contact_name, emergency_contact_phone, emergency_contact_relation)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
+           emergency_contact_name, emergency_contact_phone, emergency_contact_relation,
+           citizenship, discount_percent)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
           [id, tenantId, b.first_name, b.last_name || '', b.middle_name || '',
            normPhone(b.phone), b.birth_date || null, b.region || '', b.district || '',
            b.address || '', b.passport_number || '', b.gender || '', b.benefit_category || '',
@@ -87,7 +92,8 @@ export default function patientsRoutes(pool, authMiddleware) {
            b.occupation || null, b.workplace || null, b.disability_group || null,
            b.emergency_contact_name || null,
            b.emergency_contact_phone ? normPhone(b.emergency_contact_phone) : null,
-           b.emergency_contact_relation || null]
+           b.emergency_contact_relation || null,
+           b.citizenship || 'uzbekistan', b.discount_percent || 0]
         );
         break;
       } catch (e) {
@@ -200,7 +206,7 @@ export default function patientsRoutes(pool, authMiddleware) {
 
   // POST /upsert — bor bo'lsa qaytaradi, bo'lmasa yangi karta ochadi (avto MRN).
   // Booking, kiosk va boshqa oqimlar shu bilan bemorni bir marta olib, bog'laydi.
-  router.post('/upsert', authMiddleware, validate(patientSchema), async (req, res) => {
+  router.post('/upsert', authMiddleware, requirePermission('patients.write'), validate(patientSchema), async (req, res) => {
     try {
       const tenantId = tenantOf(req);
       const b = req.body;
@@ -258,10 +264,9 @@ export default function patientsRoutes(pool, authMiddleware) {
         q(
           `SELECT id, specialization, specialization_label, data_json, pdf_path, created_at
            FROM medical_reports
-           WHERE tenant_id = $1 AND patient_name = $2
+           WHERE tenant_id = $1 AND patient_id = $2
            ORDER BY created_at DESC LIMIT 50`,
-          // medical_reports hozircha ismga bog'lanadi — keyingi migratsiyada patient_id qo'shiladi
-          [tenantId, `${patient.first_name} ${patient.last_name || ''}`.trim()]
+          [tenantId, patientId]
         ),
         q(
           `SELECT id, admission_date, discharge_date, diagnosis_initial, diagnosis_final,
@@ -356,8 +361,68 @@ export default function patientsRoutes(pool, authMiddleware) {
     } catch (e) { safeError(res, e); }
   });
 
+  // GET /:id/timeline — klinik voqealarning yagona vaqt jadvali.
+  // Eski /history endpointi saqlanadi; bu endpoint UI va keyingi integratsiyalar uchun
+  // barcha asosiy voqealarni bir xil shaklda qaytaradi.
+  router.get('/:id/timeline', authMiddleware, async (req, res) => {
+    try {
+      const tenantId = tenantOf(req);
+      const patientId = req.params.id;
+      const patient = await qGet('SELECT id FROM patients WHERE tenant_id = $1 AND id = $2', [tenantId, patientId]);
+      if (!patient) return res.status(404).json({ success: false, error: 'Bemor topilmadi' });
+
+      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
+      const rows = await q(`
+        SELECT event_type, event_id, occurred_at, title, details, doctor_name, status
+        FROM (
+          SELECT 'appointment' AS event_type, a.id::text AS event_id,
+                 COALESCE(a.scheduled_at, a.created_at) AS occurred_at,
+                 COALESCE(s.name, 'Qabul') AS title, a.notes AS details,
+                 a.doctor_name, a.status
+            FROM appointments a
+            LEFT JOIN services_catalog s ON s.id = a.service_id AND s.tenant_id = a.tenant_id
+           WHERE a.tenant_id = $1 AND a.patient_id = $2
+          UNION ALL
+          SELECT 'consultation', c.id::text, c.created_at,
+                 COALESCE(c.data_json->>'diagnosis', 'Konsultatsiya'), c.raw_text,
+                 d.name, c.status
+            FROM patient_consultations c
+            LEFT JOIN users d ON d.id = c.doctor_id AND d.tenant_id = c.tenant_id
+           WHERE c.tenant_id = $1 AND c.patient_id = $2 AND COALESCE(c.status, 'confirmed') = 'confirmed'
+          UNION ALL
+          SELECT 'medical_report', r.id::text, r.created_at,
+                 COALESCE(r.specialization_label, r.specialization, 'Tibbiy hisobot'),
+                 r.data_json->>'conclusion', r.doctor_name, NULL
+            FROM medical_reports r
+           WHERE r.tenant_id = $1 AND r.patient_id = $2
+          UNION ALL
+          SELECT 'admission', a.id::text, a.admission_date,
+                 COALESCE(a.diagnosis_final, a.diagnosis_initial, 'Yotqizish'),
+                 a.notes, a.attending_doctor_name, a.status
+            FROM admissions a
+           WHERE a.tenant_id = $1 AND a.patient_id = $2
+          UNION ALL
+          SELECT 'lab', lo.id::text, lo.ordered_at,
+                 COALESCE(lo.test_name, lo.test_type, 'Laboratoriya'),
+                 lo.reason, lo.ordered_by_doctor_name, lo.status
+            FROM lab_orders lo
+           WHERE lo.tenant_id = $1 AND lo.patient_id = $2
+          UNION ALL
+          SELECT 'daily_note', n.id::text, n.created_at,
+                 'Kundalik kuzatuv', COALESCE(n.ai_summary, n.notes, n.complaints),
+                 n.doctor_name, NULL
+            FROM daily_notes n
+           WHERE n.tenant_id = $1 AND n.patient_id = $2
+        ) timeline
+        ORDER BY occurred_at DESC NULLS LAST
+        LIMIT $3`, [tenantId, patientId, limit]);
+
+      res.json({ success: true, patient_id: patientId, total: rows.length, timeline: rows });
+    } catch (e) { safeError(res, e); }
+  });
+
   // POST / — yangi bemor qo'shish (avto MRN, telefon takrorlansa 409)
-  router.post('/', authMiddleware, checkSubscription, checkPatientLimit, validate(patientSchema), async (req, res) => {
+  router.post('/', authMiddleware, requirePermission('patients.write'), checkSubscription, checkPatientLimit, validate(patientSchema), async (req, res) => {
     try {
       const tenantId = tenantOf(req);
       const result = await createPatient(tenantId, req.body);
@@ -372,7 +437,7 @@ export default function patientsRoutes(pool, authMiddleware) {
   });
 
   // PUT /:id — bemor ma'lumotini yangilash
-  router.put('/:id', authMiddleware, validate(patientSchema), async (req, res) => {
+  router.put('/:id', authMiddleware, requirePermission('patients.write'), validate(patientSchema), async (req, res) => {
     try {
       const { id } = req.params;
       const b = req.body;
@@ -610,8 +675,9 @@ export default function patientsRoutes(pool, authMiddleware) {
         [tenantId, pid]
       );
 
-      const { admissionSummary } = await import('../../ai/agents/time-savers.js');
-      const result = await admissionSummary.handler({
+      // Orkestrator orqali — LLM chaqiruvi, audit va hisob kerak
+      const { executeAgent } = await import('../../ai/orchestrator.js');
+      const run = await executeAgent('admission-summary', {
         patient: {
           age,
           gender: patient.gender,
@@ -632,7 +698,12 @@ export default function patientsRoutes(pool, authMiddleware) {
           diagnosis_initial: a.diagnosis_initial,
           diagnosis_final: a.diagnosis_final,
         })),
-      });
+      }, { tenantId, user: req.user });
+
+      if (!run.success) {
+        return res.status(500).json({ success: false, error: run.error, code: run.code });
+      }
+      const result = run.data;
 
       // Keshga yozamiz (24h)
       try {

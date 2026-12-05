@@ -25,6 +25,7 @@ import {
   DOC_TYPES, DOC_TYPE_LABEL, buildExtractionPrompt,
   sanitizeRawText, parseStructured, decideStatus,
 } from '../services/ocr-pipeline.js';
+import { serverFail } from '../services/safe-error.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -119,7 +120,8 @@ export default function ocrRoutes(upload) {
                         d.patient_id, d.ai_summary, d.error, d.created_at, d.reviewed_at,
                         TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')) AS patient_name
                    FROM ocr_documents d
-                   LEFT JOIN patients p ON p.id = d.patient_id
+                   LEFT JOIN patients p
+                          ON p.id = d.patient_id AND p.tenant_id = d.tenant_id
                   WHERE d.tenant_id = $1`;
       const params = [req.user.tenant_id];
       if (req.query.patient_id && UUID_RE.test(String(req.query.patient_id))) {
@@ -135,7 +137,7 @@ export default function ocrRoutes(upload) {
       const rows = await q(sql, params);
       res.json({ success: true, total: rows.length, documents: rows });
     } catch (e) {
-      res.status(500).json({ success: false, error: "Hujjatlar ro'yxatini olib bo'lmadi", details: e.message });
+      serverFail(res, e, "Hujjatlar ro'yxatini olib bo'lmadi", 500);
     }
   });
 
@@ -145,14 +147,15 @@ export default function ocrRoutes(upload) {
       if (!UUID_RE.test(req.params.id)) return res.status(400).json({ success: false, error: "Noto'g'ri id" });
       const doc = await qGet(
         `SELECT d.*, TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')) AS patient_name
-           FROM ocr_documents d LEFT JOIN patients p ON p.id = d.patient_id
+           FROM ocr_documents d
+           LEFT JOIN patients p ON p.id = d.patient_id AND p.tenant_id = d.tenant_id
           WHERE d.id = $1 AND d.tenant_id = $2`,
         [req.params.id, req.user.tenant_id]
       );
       if (!doc) return res.status(404).json({ success: false, error: 'Hujjat topilmadi' });
       res.json({ success: true, document: doc, doc_type_label: DOC_TYPE_LABEL[doc.doc_type] || doc.doc_type });
     } catch (e) {
-      res.status(500).json({ success: false, error: "Hujjatni o'qib bo'lmadi", details: e.message });
+      serverFail(res, e, "Hujjatni o'qib bo'lmadi", 500);
     }
   });
 
@@ -186,7 +189,7 @@ export default function ocrRoutes(upload) {
         );
         res.status(201).json({ success: true, document: doc });
       } catch (e) {
-        res.status(500).json({ success: false, error: "Hujjatni saqlab bo'lmadi", details: e.message });
+        serverFail(res, e, "Hujjatni saqlab bo'lmadi", 500);
       }
     });
 
@@ -222,7 +225,7 @@ export default function ocrRoutes(upload) {
         );
         res.status(201).json({ success: true, document: doc });
       } catch (e) {
-        res.status(500).json({ success: false, error: "Diktantni saqlab bo'lmadi", details: e.message });
+        serverFail(res, e, "Diktantni saqlab bo'lmadi", 500);
       }
     });
 
@@ -240,7 +243,7 @@ export default function ocrRoutes(upload) {
         );
         res.status(201).json({ success: true, document: doc });
       } catch (e) {
-        res.status(500).json({ success: false, error: "Hujjatni saqlab bo'lmadi", details: e.message });
+        serverFail(res, e, "Hujjatni saqlab bo'lmadi", 500);
       }
     });
 
@@ -253,11 +256,16 @@ export default function ocrRoutes(upload) {
         [req.params.id, req.user.tenant_id]
       );
       if (!doc) return res.status(404).json({ success: false, error: 'Hujjat topilmadi' });
-      await q('UPDATE ocr_documents SET status = $2, error = NULL, updated_at = now() WHERE id = $1', [doc.id, 'processing']);
+      // tenant_id shartisiz UPDATE yozilgan edi. RLS uni to'sadi, lekin
+      // himoyani bitta qatlamga tashlab qo'ymaymiz: RLS konteksti
+      // o'rnatilmagan yo'l qo'shilsa (bu allaqachon bir marta sodir
+      // bo'lgan) bu so'rov boshqa klinikaning hujjatini o'zgartira olardi.
+      await q('UPDATE ocr_documents SET status = $2, error = NULL, updated_at = now() WHERE id = $1 AND tenant_id = $3',
+        [doc.id, 'processing', req.user.tenant_id]);
       const updated = await runPipeline(doc);
       res.json({ success: true, document: updated });
     } catch (e) {
-      res.status(500).json({ success: false, error: "Hujjatni qayta ishlab bo'lmadi", details: e.message });
+      serverFail(res, e, "Hujjatni qayta ishlab bo'lmadi", 500);
     }
   });
 
@@ -299,7 +307,7 @@ export default function ocrRoutes(upload) {
         );
         res.json({ success: true, document: updated });
       } catch (e) {
-        res.status(500).json({ success: false, error: "Hujjatni yangilab bo'lmadi", details: e.message });
+        serverFail(res, e, "Hujjatni yangilab bo'lmadi", 500);
       }
     });
 
@@ -320,7 +328,7 @@ export default function ocrRoutes(upload) {
       }
       res.json({ success: true });
     } catch (e) {
-      res.status(500).json({ success: false, error: "Hujjatni o'chirib bo'lmadi", details: e.message });
+      serverFail(res, e, "Hujjatni o'chirib bo'lmadi", 500);
     }
   });
 

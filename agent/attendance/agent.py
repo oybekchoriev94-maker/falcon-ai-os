@@ -243,6 +243,15 @@ class Attendance:
         if len(dq) < self.confirm_frames:
             return
 
+        # Multi-frame + liveness metadata (server qayta tekshiradi)
+        frames = [o for o in self.obs.get(name, []) if (now - o[0]) <= self.confirm_window]
+        liv = liveness_mod.compute_liveness(frames, threshold=self.liveness_threshold)
+
+        # Qat'iy tekshiruv: agar harakat yetarli bo'lmasa (fotosurat yoki xato kadr)
+        # keldi deb belgilanmaydi
+        if not liv["ok"]:
+            return
+
         st["present"] = True
         st["arrivals"] += 1
         when = datetime.now()
@@ -250,9 +259,6 @@ class Attendance:
             st["first_in"] = when.isoformat(timespec="seconds")
         dq.clear()
 
-        # Multi-frame + liveness metadata (server qayta tekshiradi)
-        frames = [o for o in self.obs.get(name, []) if (now - o[0]) <= self.confirm_window]
-        liv = liveness_mod.compute_liveness(frames, threshold=self.liveness_threshold)
         meta = {
             "subject_type": subject_type,
             "frame_count": len(frames),
@@ -263,9 +269,8 @@ class Attendance:
             self.obs[name].clear()
 
         kind = "XODIM" if subject_type == "staff" else "BEMOR"
-        live_mark = "jonli" if liv["ok"] else f"liveness past ({liv['score']:.3f})"
         log(f"KELDI [{kind}]: {name}  {when.strftime('%H:%M:%S')}  "
-            f"({len(frames)} kadr, {live_mark}, o'xshashlik {score:.2f})")
+            f"({len(frames)} kadr, jonli, o'xshashlik {score:.2f})")
         self.on_event(name, "in", when, score, meta)
 
     def tick(self, now):
@@ -537,8 +542,9 @@ def main():
     clinic_name = cfg.get("display", {}).get("clinic_name") or "Klinika"
 
     engine = faces_mod.FaceEngine(
-        score_thresh=fcfg.get("det_score", 0.7),
+        score_thresh=fcfg.get("det_score", 0.82),
         cosine_thresh=fcfg.get("cosine_threshold", faces_mod.COSINE_THRESHOLD),
+        margin_thresh=fcfg.get("margin_threshold", faces_mod.MARGIN_THRESHOLD),
         log=log,
     )
     db_mat, db_names, db_sig = faces_mod.load_db()

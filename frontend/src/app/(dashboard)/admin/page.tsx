@@ -69,7 +69,6 @@ interface AdminStats {
   totalTenants: number
   activeUsers: number
   totalRevenue: number
-  uptime: number
 }
 
 interface DeepHealth {
@@ -198,7 +197,7 @@ export default function AdminPage() {
   const { data: tenantsData, isLoading: tenantsLoading } = useQuery({
     queryKey: ["admin-tenants"],
     queryFn: async () => {
-      const res = await api.get<{ tenants: Tenant[] }>("/api/admin/tenants")
+      const res = await api.get<{ tenants: Tenant[] }>("/api/v1/admin/tenants")
       if (!res.success) throw new Error(res.error)
       return res as unknown as { tenants: Tenant[] }
     },
@@ -208,7 +207,7 @@ export default function AdminPage() {
   const { data: usersData, isLoading: usersLoading } = useQuery({
     queryKey: ["admin-users"],
     queryFn: async () => {
-      const res = await api.get<{ users: AdminUser[] }>("/api/admin/users")
+      const res = await api.get<{ users: AdminUser[] }>("/api/v1/admin/users")
       if (!res.success) throw new Error(res.error)
       return res as unknown as { users: AdminUser[] }
     },
@@ -218,9 +217,13 @@ export default function AdminPage() {
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ["admin-stats"],
     queryFn: async () => {
-      const res = await api.get<AdminStats>("/api/admin/stats")
+      const res = await api.get<{ stats: { total_tenants: number; active_users: number; total_revenue: number } }>("/api/v1/admin/stats")
       if (!res.success) throw new Error(res.error)
-      return res as unknown as AdminStats
+      return {
+        totalTenants: res.stats.total_tenants,
+        activeUsers: res.stats.active_users,
+        totalRevenue: res.stats.total_revenue,
+      } as AdminStats
     },
     enabled: user?.role === "superadmin",
   })
@@ -238,7 +241,7 @@ export default function AdminPage() {
 
   const toggleStatusMutation = useMutation({
     mutationFn: async (tenantId: number) => {
-      const res = await api.post(`/api/admin/tenants/${tenantId}/status`)
+      const res = await api.post(`/api/v1/admin/tenants/${tenantId}/status`)
       if (!res.success) throw new Error(res.error)
       return res
     },
@@ -295,7 +298,7 @@ export default function AdminPage() {
     },
     {
       label: "Tizim ishlash vaqti",
-      value: stats?.uptime ?? 0,
+      value: health ? health.uptime_sec / 3600 : 0,
       icon: Clock,
       color: "from-amber-500/20 to-amber-500/5",
       iconColor: "text-amber-500",

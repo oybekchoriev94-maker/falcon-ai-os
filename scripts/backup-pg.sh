@@ -55,7 +55,9 @@ fi
 
 # 2) Yaroqlilik tekshiruvi: arxiv ro'yxati o'qilishi shart. Buzilgan fayl
 # "backup bor" degan soxta ishonch yaratmasin.
-if ! cat "$BACKUP_FILE" | $COMPOSE exec -T db pg_restore --list > /dev/null 2>&1; then
+# (cat | ... emas: pg_restore --list TOC'ni o'qib erta chiqadi, cat SIGPIPE
+# oladi va pipefail yaroqli faylni ham "buzilgan" deb hisoblaydi.)
+if ! $COMPOSE exec -T db pg_restore --list < "$BACKUP_FILE" > /dev/null 2>&1; then
   echo "[$(date '+%F %T')] XATO: backup fayli yaroqsiz (pg_restore --list o'qimadi)"
   rm -f "$BACKUP_FILE"
   printf '{"ok":false,"timestamp":"%s","error":"verify failed"}\n' \

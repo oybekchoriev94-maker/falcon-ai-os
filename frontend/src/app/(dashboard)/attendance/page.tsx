@@ -11,13 +11,14 @@
 // ============================================================
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import { motion } from "framer-motion";
 import {
   Users, UserCheck, Clock, Wifi, WifiOff, CalendarDays, Download,
-  HeartPulse, ScanFace, ShieldCheck, ShieldAlert, List,
+  HeartPulse, ScanFace, ShieldCheck, ShieldAlert, List, MapPin,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -54,6 +55,9 @@ interface FaceEvent {
   liveness_score: number | null;
   liveness_ok: boolean | null;
   flag: string | null;
+  latitude: number | string | null;
+  longitude: number | string | null;
+  location_accuracy_m: number | null;
 }
 
 interface TodayResp {
@@ -68,6 +72,11 @@ interface TodayResp {
 interface EventsResp {
   date: string;
   events: FaceEvent[];
+}
+
+interface GeofenceResp {
+  radius_meters: number;
+  center: { latitude: number | string; longitude: number | string } | null;
 }
 
 type EventFilter = "all" | "staff" | "patient";
@@ -97,6 +106,9 @@ function duration(p: Person) {
  * low_frames). Eski agentlar metadata yubormaydi — 'legacy'.
  */
 function LivenessBadge({ ev }: { ev: FaceEvent }) {
+  if (ev.flag === "outside_geofence") {
+    return <Badge variant="outline" className="text-amber-700 dark:text-amber-400">100 m dan chiqdi</Badge>;
+  }
   if (ev.flag === "photo_suspect") {
     return (
       <Badge variant="outline" className="gap-1 border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400">
@@ -163,9 +175,12 @@ function aggregatePatients(events: FaceEvent[]): PatientRow[] {
 }
 
 export default function AttendancePage() {
+  const queryClient = useQueryClient();
   const [date, setDate] = useState(today());
   const [tab, setTab] = useState("staff");
   const [filter, setFilter] = useState<EventFilter>("all");
+  const [latitudeInput, setLatitudeInput] = useState("37.266341");
+  const [longitudeInput, setLongitudeInput] = useState("67.353100");
   const isToday = date === today();
 
   // Xodimlar jadvali — bugun jonli, o'tgan kunlar statik
@@ -190,12 +205,54 @@ export default function AttendancePage() {
     },
   });
 
+  const { data: geofence } = useQuery({
+    queryKey: ["attendance-geofence"],
+    queryFn: async () => {
+      const res = await api.get<GeofenceResp>("/api/attendance/geofence");
+      if (!res.success) throw new Error(res.error);
+      return res;
+    },
+  });
+
+  const geofenceMutation = useMutation({
+    mutationFn: async (point: { latitude: number; longitude: number }) => {
+      const res = await api.put<GeofenceResp>("/api/attendance/geofence", point);
+      if (!res.success) throw new Error(res.error);
+      return res;
+    },
+    onSuccess: (res) => {
+      queryClient.setQueryData(["attendance-geofence"], res);
+      toast.success("Klinika markazi saqlandi", { description: "Davomat 100 metr radiusda tekshiriladi." });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  function setClinicCenter() {
+    if (!navigator.geolocation) { toast.error("Qurilmada geolokatsiya ishlamaydi"); return; }
+    navigator.geolocation.getCurrentPosition(
+      (position) => geofenceMutation.mutate({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+      (error) => toast.error(error.code === 1 ? "Joylashuvga ruxsat bering" : "Joylashuvni aniqlab bo‘lmadi"),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  }
+
+  function saveManualClinicCenter() {
+    const latitude = Number(latitudeInput.trim().replace(",", "."));
+    const longitude = Number(longitudeInput.trim().replace(",", "."));
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      toast.error("Koordinata noto‘g‘ri. Kenglik −90…90, uzunlik −180…180 oralig‘ida bo‘lishi kerak.");
+      return;
+    }
+    geofenceMutation.mutate({ latitude, longitude });
+  }
+
   const people = data?.people ?? [];
   const present = people.filter((p) => p.present);
   const agent = data?.agent;
   const events = eventsData?.events ?? [];
   const patients = aggregatePatients(eventsData?.events ?? []);
-  const suspectCount = events.filter((e) => e.flag).length;
+  const suspectCount = events.filter((e) => e.flag === "photo_suspect" || e.flag === "low_frames").length;
 
   function exportCsv() {
     const rows = [
@@ -237,6 +294,39 @@ export default function AttendancePage() {
             <Download className="size-4" /> Excel
           </Button>
         </div>
+      </motion.div>
+
+      <motion.div variants={itemAnim}>
+        <Card>
+          <CardContent className="space-y-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+              <div className="flex items-center gap-2 font-semibold"><MapPin className="size-4 text-primary" /> Davomat geozonasi · 100 m</div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {geofence?.center
+                  ? `Klinika markazi: ${Number(geofence.center.latitude).toFixed(6)}, ${Number(geofence.center.longitude).toFixed(6)}`
+                  : "Klinikada turib markaz koordinatasini belgilang. Tashqaridagi qaydlar davomatga kirmaydi."}
+              </p>
+            </div>
+              <Button variant="outline" onClick={setClinicCenter} disabled={geofenceMutation.isPending}>
+                <MapPin className="size-4" /> Qurilma GPS’idan olish
+              </Button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">Kenglik (latitude)</span>
+                <Input type="text" inputMode="decimal" value={latitudeInput} onChange={(e) => setLatitudeInput(e.target.value)} placeholder="37.266341" />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">Uzunlik (longitude)</span>
+                <Input type="text" inputMode="decimal" value={longitudeInput} onChange={(e) => setLongitudeInput(e.target.value)} placeholder="67.353100" />
+              </label>
+              <Button onClick={saveManualClinicCenter} disabled={geofenceMutation.isPending}>
+                {geofenceMutation.isPending ? "Saqlanmoqda…" : "Koordinatani saqlash"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </motion.div>
 
       {/* Agent holati — faqat bugun uchun ma'noli */}
@@ -471,6 +561,7 @@ export default function AttendancePage() {
                           <th className="p-3 text-left font-medium">Ism</th>
                           <th className="p-3 text-left font-medium">Kim</th>
                           <th className="p-3 text-left font-medium">Yo&apos;nalish</th>
+                          <th className="p-3 text-left font-medium">Manba / joylashuv</th>
                           <th className="p-3 text-left font-medium">Ishonch</th>
                           <th className="p-3 text-left font-medium">Kadr</th>
                           <th className="p-3 text-left font-medium">Jonlilik</th>
@@ -496,6 +587,15 @@ export default function AttendancePage() {
                                 {ev.direction === "in" ? "Kirdi" : "Chiqdi"}
                               </span>
                             </td>
+                            <td className="p-3">
+                              {ev.latitude != null && ev.longitude != null ? (
+                                <a className="inline-flex items-center gap-1 text-blue-600 hover:underline" target="_blank" rel="noreferrer"
+                                  href={`https://maps.google.com/?q=${ev.latitude},${ev.longitude}`}>
+                                  <MapPin className="size-3.5" /> Xarita
+                                  {ev.location_accuracy_m != null && <span className="text-xs text-muted-foreground">±{Math.round(ev.location_accuracy_m)} m</span>}
+                                </a>
+                              ) : <span className="text-xs text-muted-foreground">{ev.source === "telegram" ? "Telegram" : "Face ID"}</span>}
+                            </td>
                             <td className="p-3 tabular-nums text-muted-foreground">
                               {ev.confidence != null ? `${Math.round(ev.confidence * 100)}%` : "—"}
                             </td>
@@ -516,7 +616,7 @@ export default function AttendancePage() {
       <p className="text-xs text-muted-foreground">
         Yuz shablonlari klinika kompyuterida saqlanadi va bu serverga
         yuborilmaydi — bu yerda faqat kelish/ketish vaqtlari va jonlilik
-        tekshiruvi natijasi ko&apos;rinadi.
+        tekshiruvi natijasi ko&apos;rinadi. Telegram orqali belgilangan davomatda bir martalik geolokatsiya ham qayd etiladi.
       </p>
     </motion.div>
   );

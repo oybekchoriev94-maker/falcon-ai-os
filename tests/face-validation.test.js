@@ -88,6 +88,24 @@ describe('validateFaceEvent', () => {
     expect(MIN_LIVENESS_SCORE).toBe(0.02);
   });
 
+  it('past confidence (bemor yuzi) rad etiladi — low_confidence', () => {
+    const r = validateFaceEvent({ frame_count: 5, liveness_score: 0.1, confidence: 0.42 });
+    expect(r.ok).toBe(false);
+    expect(r.flag).toBe('low_confidence');
+  });
+
+  it('yetarli confidence (haqiqiy xodim yuzi) qabul qilinadi', () => {
+    const r = validateFaceEvent({ frame_count: 5, liveness_score: 0.1, confidence: 0.72, liveness_ok: true });
+    expect(r.ok).toBe(true);
+    expect(r.flag).toBe(null);
+  });
+
+  it('liveness_ok false bo\'lsa rad etiladi — liveness_failed', () => {
+    const r = validateFaceEvent({ frame_count: 5, liveness_score: 0.05, liveness_ok: false });
+    expect(r.ok).toBe(false);
+    expect(r.flag).toBe('liveness_failed');
+  });
+
   it('noto\'g\'ri tipli maydonlar e\'tiborga olinmaydi', () => {
     // frame_count matn, liveness_score undefined -> legacy
     expect(validateFaceEvent({ frame_count: 'uch' })).toEqual({ ok: true, flag: null, legacy: true });

@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Falcon AI OS — Klinika Prezentatsiyasi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols-Outlined:opsz,wght,FILL,GRAD@24,400,0,0">
+  <style>
+    :root {
+      --bg: #0b1329;
+      --card-bg: rgba(23, 37, 84, 0.65);
+      --card-border: rgba(59, 130, 246, 0.25);
+      --primary: #3b82f6;
+      --primary-glow: rgba(59, 130, 246, 0.4);
+      --accent: #10b981;
+      --accent-glow: rgba(16, 185, 129, 0.3);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      background-image: 
+        radial-gradient(circle at 15% 20%, rgba(59, 130, 246, 0.15) 0%, transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.12) 0%, transparent 40%);
+    }
+    header {
+      padding: 18px 36px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo-area { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      width: 42px; height: 42px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 15px var(--primary-glow);
+    }
+    .logo-text { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+    .logo-text span { color: #60a5fa; }
+    .progress-bar-wrap { width: 100%; height: 4px; background: rgba(255, 255, 255, 0.1); }
+    .progress-bar { height: 100%; width: 8.33%; background: linear-gradient(90deg, #3b82f6, #10b981); transition: width 0.3s; }
+    
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 30px 20px;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .slide-card {
+      display: none;
+      width: 100%;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 28px;
+      padding: 48px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(16px);
+      animation: fadeIn 0.4s ease forwards;
+    }
+    .slide-card.active { display: block; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .slide-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      color: #93c5fd;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 18px;
+    }
+    h1.slide-title { font-size: 38px; font-weight: 800; line-height: 1.25; margin-bottom: 16px; letter-spacing: -0.5px; }
+    p.slide-desc { font-size: 18px; color: var(--text-muted); line-height: 1.6; margin-bottom: 32px; }
+    
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+
+    .feature-box {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      padding: 24px;
+      transition: all 0.25s;
+    }
+    .feature-box:hover {
+      border-color: var(--primary);
+      transform: translateY(-3px);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+    }
+    .box-icon {
+      width: 48px; height: 48px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 16px;
+    }
+    .box-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    .box-text { font-size: 14px; color: var(--text-muted); line-height: 1.5; }
+
+    .stat-pill {
+      display: inline-block;
+      font-size: 32px;
+      font-weight: 800;
+      color: #60a5fa;
+      margin-bottom: 4px;
+    }
+
+    footer {
+      padding: 20px 36px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      bottom: 0;
+      background: rgba(11, 19, 41, 0.8);
+    }
+    .counter { font-size: 15px; font-weight: 600; color: var(--text-muted); }
+    .nav-btn-group { display: flex; gap: 12px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+    }
+    .btn-prev { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    .btn-prev:hover { background: rgba(255, 255, 255, 0.18); }
+    .btn-next { background: #3b82f6; color: #fff; box-shadow: 0 4px 15px var(--primary-glow); }
+    .btn-next:hover { background: #2563eb; transform: scale(1.02); }
+
+    table.compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      border-radius: 16px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    table.compare-table th, table.compare-table td {
+      padding: 14px 18px;
+      text-align: left;
+      font-size: 14px;
+    }
+    table.compare-table th { background: rgba(15, 23, 42, 0.8); color: #93c5fd; font-weight: 700; }
+    table.compare-table tr { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+    table.compare-table tr:nth-child(even) { background: rgba(255, 255, 255, 0.02); }
+    table.compare-table td.good { color: #34d399; font-weight: 600; }
+    table.compare-table td.bad { color: #f87171; }
+
+    @media (max-width: 850px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .slide-card { padding: 28px 20px; }
+      h1.slide-title { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo-area">
+      <div class="logo-badge"><span class="material-symbols-outlined" style="color:#fff;font-size:26px">local_hospital</span></div>
+      <div class="logo-text">FALCON <span>AI OS</span></div>
+    </div>
+    <div style="font-size:14px;color:var(--text-muted);font-weight:600">
+      Klinika Taqdimoti
+    </div>
+  </header>
+
+  <div class="progress-bar-wrap">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <main>
+
+    <!-- SLIDE 1 -->
+    <div class="slide-card active" data-slide="1">
+      <div class="slide-tag"><span class="material-symbols-outlined">auto_awesome</span> Inqilobiy Yechim</div>
+      <h1 class="slide-title">FALCON AI OS — Sun’iy Intellektga Asoslangan Zamonaviy Klinika Tizimi</h1>
+      <p class="slide-desc">O‘zbekiston xususiy tibbiyotida bemorlar oqimini 2 barobarga oshiruvchi, shifokorlar vaqtini 70% ga tejovchi va kassa tushumini 100% shaffof qiluvchi yagona avtonom ekotizim.</p>
+      
+      <div class="grid-3">
+        <div class="feature-box">
+          <div class="box-icon" style="background:#f3e8ff;color:#7c3aed"><span class="material-symbols-outlined">send</span></div>
+          <div class="box-title">Telegram Mini App</div>
+          <div class="box-text">Bemorga ilova yuklatmasdan 2 soniyada onlayn qabul, natijalar va narxlar.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-icon" style="background:#e0f2fe;color:#0284c7"><span class="material-symbols-outlined">mic</span></div>
+          <div class="box-title">AI Ambient Scribe</div>
+          <div class="box-text">Shifokor gapiradi — Form 003, UZI va epikrizni o‘zbek tilida AI to‘ldiradi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-icon" style="background:#d1fae5;color:#059669"><span class="material-symbols-outlined">qr_code_2</span></div>
+          <div class="box-title">Yagona UzQr To‘lov</div>
+          <div class="box-text">Bemor kassada navbat kutmasdan, to‘g‘ridan-to‘g‘ri telefonidan 1-bosishda to‘laydi.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 2 -->
+    <div class="slide-card" data-slide="2">
+      <div class="slide-tag" style="background:rgba(239,68,68,0.15);border-color:rgba(239,68,68,0.3);color:#fca5a5"><span class="material-symbols-outlined">report_problem</span> Muammolar</div>
+      <h1 class="slide-title">Bugungi Xususiy Klinikalarning 5 ta Katta Og‘rig‘i</h1>
+      <p class="slide-desc">Nega ko‘plab klinikalar katta bino va yaxshi shifokorlarga ega bo‘lsa ham, kutilgan daromad va nufuzga erisha olmayapti?</p>
+      
+      <div class="grid-2">
+        <div class="feature-box">
+          <div class="box-title" style="color:#f87171">1. Koridordagi Navbat Janjallari</div>
+          <div class="box-text">Registratsiyada tiqilinch, bemorlar "men kimdan keyinman" deb asabiylashadi, zalda shovqin.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title" style="color:#f87171">2. Shifokorlarning Qog‘ozbozligi</div>
+          <div class="box-text">Shifokor vaqtining 60% qismi klaviaturada sekin terishga ketadi. Kuniga kam bemor ko‘radi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title" style="color:#f87171">3. Kassa Oldidagi Tirbandlik</div>
+          <div class="box-text">Har bir tahlil va UZI uchun bemor yana kassa navbatiga boradi, naqd pulda oqishlar bo‘ladi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title" style="color:#f87171">4. Bemorlar Alohida Ilova Yuklamaydi</div>
+          <div class="box-text">Eski dasturlar bemordan 100 MB li ilova yuklashni so‘raydi. 80% odam buni yuklab o‘tirmaydi.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 3 -->
+    <div class="slide-card" data-slide="3">
+      <div class="slide-tag"><span class="material-symbols-outlined">hub</span> Yechim Arxitekturasi</div>
+      <h1 class="slide-title">FALCON AI OS: 5-in-1 Avtonom Ekotizim</h1>
+      <p class="slide-desc">Barcha bo‘limlarni bitta uzluksiz raqamli zanjirga birlashtiruvchi zamonaviy texnologik arxitektura.</p>
+
+      <div class="grid-3">
+        <div class="feature-box">
+          <span class="stat-pill">📱</span>
+          <div class="box-title">Telegram Mini App</div>
+          <div class="box-text">Bemorlar uchun VIP raqamli xizmat (bronlash, tahlil natijalari, narxlar).</div>
+        </div>
+        <div class="feature-box">
+          <span class="stat-pill">🎙️</span>
+          <div class="box-title">AI Ovozli Scribe</div>
+          <div class="box-text">Shifokorlar ishini 3 barobar tezlashtiruvchi avtomat diktant.</div>
+        </div>
+        <div class="feature-box">
+          <span class="stat-pill">📺</span>
+          <div class="box-title">Smart TV Ovozli Navbat</div>
+          <div class="box-text">Zaldagi ekranlarda jonli tablo va bemorni o‘zbek tilida ovozli chaqirish.</div>
+        </div>
+        <div class="feature-box">
+          <span class="stat-pill">💳</span>
+          <div class="box-title">Yagona UzQr Kassa</div>
+          <div class="box-text">Click, Payme, Uzum orqali navbatsiz, 100% shaffof to‘lovlar.</div>
+        </div>
+        <div class="feature-box">
+          <span class="stat-pill">📍</span>
+          <div class="box-title">GPS & Face AI Davomat</div>
+          <div class="box-text">Xodimlarning ishga kelib-ketishini xaritada aniq nazorat qilish.</div>
+        </div>
+        <div class="feature-box">
+          <span class="stat-pill">📞</span>
+          <div class="box-title">WebRTC Call-Center</div>
+          <div class="box-text">24/7 video konsultatsiya va sun’iy intellektli ovozli operator.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 4 -->
+    <div class="slide-card" data-slide="4">
+      <div class="slide-tag"><span class="material-symbols-outlined">send</span> Bemorlar Qatlami</div>
+      <h1 class="slide-title">Telegram Mini App — Bemorlar uchun 0 To‘siq</h1>
+      <p class="slide-desc">O‘zbekistondagi 25 million odam har kuni ishlatadigan Telegram ichida to‘liq klinika kabineti.</p>
+
+      <div class="grid-2">
+        <div class="feature-box">
+          <div class="box-title">✅ Ilova o‘rnatish shart emas</div>
+          <div class="box-text">Bemor shunchaki botga kiradi — 2 soniyada Mini App ochiladi. Parol yoki OneID kerak emas.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">✅ Ochiq Xizmatlar va Narxlar (181+)</div>
+          <div class="box-text">Laboratoriya (110 ta), UZI (22 ta), Rentgen (39 ta) va tahlil normalari bir joyda.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">✅ 1 Bosishda Onlayn Qabul</div>
+          <div class="box-text">Shifokorlarning ish grafigi va bo‘sh vaqtini ko‘rib, qulay vaqtni band qilish.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">✅ Tahlil Javoblari Telegramda</div>
+          <div class="box-text">Bemor javobni kutib sarson bo‘lmaydi. Natija chiqishi bilan Telegramiga PDF bo‘lib tushadi.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 5 -->
+    <div class="slide-card" data-slide="5">
+      <div class="slide-tag"><span class="material-symbols-outlined">mic</span> Shifokorlar Ish Joyi</div>
+      <h1 class="slide-title">AI Ambient Scribe — Shifokor Vaqtini 70% Tejash</h1>
+      <p class="slide-desc">Shifokor ko‘rik vaqtida kompyuterga emas, bemorga qaraydi. Jonli suhbatni AI avtomat protokolga aylantiradi.</p>
+
+      <div class="grid-3">
+        <div class="feature-box">
+          <div class="stat-pill" style="color:#34d399">98%</div>
+          <div class="box-title">Nutqni Tushunish</div>
+          <div class="box-text">O‘zbekcha, ruscha va mintaqaviy tibbiy jargonlarni aniq taniydi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="stat-pill" style="color:#38bdf8">3 soniya</div>
+          <div class="box-title">Protokol Tayyorlash</div>
+          <div class="box-text">Form 003, UZI o‘lchamlari va epikrizni soniyalar ichida to‘ldirib beradi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="stat-pill" style="color:#f472b6">2x</div>
+          <div class="box-title">Bemor Oqimi</div>
+          <div class="box-text">Shifokor charchamaydi, ko‘rik vaqti 20 daqiqadan 7 daqiqaga qisqaradi.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 6 -->
+    <div class="slide-card" data-slide="6">
+      <div class="slide-tag"><span class="material-symbols-outlined">point_of_sale</span> Moliyaviy Shaffoflik</div>
+      <h1 class="slide-title">Yagona UzQr — Kassa Navbatini Yo‘qotish</h1>
+      <p class="slide-desc">Asakabank, Click, Payme va Uzum Bank orqali to‘g‘ridan-to‘g‘ri shifoxona hisobiga to‘lov.</p>
+
+      <div class="grid-2">
+        <div class="feature-box">
+          <div class="box-title">💳 Palatada yoki Navbatda To‘lash</div>
+          <div class="box-text">Bemor kassaga bormasdan, xonadagi QR-kodni skanerlab yoki Mini App ichidan darhol to‘laydi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">⚡ Darhol Shifokorda Ko‘rinadi</div>
+          <div class="box-text">To‘lov o‘tishi bilan shifokor va laboratoriya monitorida status avtomat "To‘langan"ga aylanadi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">🔒 100% Shaffof Tushum</div>
+          <div class="box-text">Kassirdan yoki qo‘ldan-qo‘lga o‘tishdagi o‘g‘irliklarning oldi to‘liq olinadi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">📈 Real-Vaqt Hisobotlar</div>
+          <div class="box-text">Klinika rahbari har bir shifokor va xizmat bo‘yicha tushumlarni telefonida ko‘rib turadi.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 7 -->
+    <div class="slide-card" data-slide="7">
+      <div class="slide-tag"><span class="material-symbols-outlined">tv</span> Kutish Zali Servisi</div>
+      <h1 class="slide-title">Smart TV Ekran va O‘zbekcha Audio Chaqiruv</h1>
+      <p class="slide-desc">Koridorlarda Yevropa darajasidagi sokinlik va intizom o‘rnatiladi.</p>
+
+      <div class="grid-2">
+        <div class="feature-box">
+          <div class="box-title">📺 Oddiy Televizor Kifoya</div>
+          <div class="box-text">Qimmat maxsus monitorlar shart emas. Har qanday Smart TV dagi brauzer orqali ochiladi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">🔊 O‘zbekcha Tabiiy Ovoz (TTS)</div>
+          <div class="box-text">"Hurmatli bemor ..., 104-xonaga marhamat" deb yoqimli ovoz bilan navbatma-navbat chaqiradi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">📊 Jonli Holat Tablosi</div>
+          <div class="box-text">Shifokor qabuli holati, navbat raqamlari va kutish vaqti doimiy ko‘rinib turadi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">🤫 Shovqin va Janjal Yo‘qoladi</div>
+          <div class="box-text">Bemorlar eshik taqillatib kirmaydi, zalda tartib va xotirjamlik hukm suradi.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 8 -->
+    <div class="slide-card" data-slide="8">
+      <div class="slide-tag"><span class="material-symbols-outlined">badge</span> Kadrlar Boshqaruvi</div>
+      <h1 class="slide-title">GPS Geofence va Face AI — Xodimlar Davomati</h1>
+      <p class="slide-desc">Klinika hududini qat’iy monitoring qilish va shaffof maosh hisoblash tizimi.</p>
+
+      <div class="grid-3">
+        <div class="feature-box">
+          <div class="box-icon" style="background:#fee2e2;color:#dc2626"><span class="material-symbols-outlined">location_on</span></div>
+          <div class="box-title">Virtual Geofence</div>
+          <div class="box-text">Xodim faqat klinika binosi hududiga kelgandagina davomat qila oladi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-icon" style="background:#fef3c7;color:#d97706"><span class="material-symbols-outlined">face</span></div>
+          <div class="box-title">Face AI Nazorati</div>
+          <div class="box-text">Birovning o‘rniga belgilab qo‘yish imkoni yo‘q — yuzni tanish orqali tasdiqlanadi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-icon" style="background:#e0f2fe;color:#0284c7"><span class="material-symbols-outlined">task</span></div>
+          <div class="box-title">Kunlik Vazifalar</div>
+          <div class="box-text">Hamshira va navbatchi xodimlarning lavozim vazifalari Telegramda boshqariladi.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 9 -->
+    <div class="slide-card" data-slide="9">
+      <div class="slide-tag"><span class="material-symbols-outlined">compare_arrows</span> Taqqoslash</div>
+      <h1 class="slide-title">FALCON AI OS va Eski Tizimlar (DigiMed)</h1>
+      <p class="slide-desc">Nega zamonaviy xususiy klinikalar eski uslubdagi dasturlardan voz kechmoqda?</p>
+
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Yo‘nalish</th>
+            <th>Eski Dasturlar (DigiMed / Oddiy MIS)</th>
+            <th>FALCON AI OS</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Bemorga qulaylik</strong></td>
+            <td class="bad">Alohida 100 MB ilova yuklatadi</td>
+            <td class="good">Telegram Mini App (0 ta o‘rnatish)</td>
+          </tr>
+          <tr>
+            <td><strong>Shifokor ko‘rigi</strong></td>
+            <td class="bad">Klaviaturada 15 daqiqa yozish</td>
+            <td class="good">AI Ovozli Scribe (3 soniyada tayyor)</td>
+          </tr>
+          <tr>
+            <td><strong>To‘lovlar</strong></td>
+            <td class="bad">Kassaga borib, navbatda turish</td>
+            <td class="good">Yagona UzQr (telefonidan to‘g‘ridan-to‘g‘ri)</td>
+          </tr>
+          <tr>
+            <td><strong>Kutish zali</strong></td>
+            <td class="bad">Jimjit monitor yoki qog‘oz talon</td>
+            <td class="good">Smart TV + O‘zbekcha tabiiy ovoz</td>
+          </tr>
+          <tr>
+            <td><strong>Davomat</strong></td>
+            <td class="bad">Qog‘oz jurnal yoki barmoq izi</td>
+            <td class="good">GPS Geofence + Face AI</td>
+          </tr>
+          <tr>
+            <td><strong>Mustaqillik</strong></td>
+            <td class="bad">Tashqi serverlarga qaramlik</td>
+            <td class="good">Klinikaning o‘z serverida (100% mustaqil)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- SLIDE 10 -->
+    <div class="slide-card" data-slide="10">
+      <div class="slide-tag"><span class="material-symbols-outlined">verified</span> Haqiqiy Keys</div>
+      <h1 class="slide-title">"Oqtosh Klinikasi" Amaliy Tajribasi</h1>
+      <p class="slide-desc">Tizim amalda qanday joriy qilindi va qanday natijalar berdi?</p>
+
+      <div class="grid-4">
+        <div class="feature-box" style="text-align:center">
+          <div class="stat-pill">689</div>
+          <div class="box-title">Xizmatlar Bazasi</div>
+          <div class="box-text">Barcha tahlil va muolajalar to‘liq raqamlashtirildi</div>
+        </div>
+        <div class="feature-box" style="text-align:center">
+          <div class="stat-pill">44</div>
+          <div class="box-title">Palatalar Nazorati</div>
+          <div class="box-text">Statsionar o‘rin-joy fondi to‘liq elektron boshqaruvda</div>
+        </div>
+        <div class="feature-box" style="text-align:center">
+          <div class="stat-pill">181</div>
+          <div class="box-title">Ochiq Xizmatlar</div>
+          <div class="box-text">Telegram botda tahlil normalari bilan ko‘rinadi</div>
+        </div>
+        <div class="feature-box" style="text-align:center">
+          <div class="stat-pill" style="color:#34d399">-80%</div>
+          <div class="box-title">Navbat Qisqarishi</div>
+          <div class="box-text">Registratsiyadagi tirbandlik butunlay yo‘qoldi</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 11 -->
+    <div class="slide-card" data-slide="11">
+      <div class="slide-tag"><span class="material-symbols-outlined">trending_up</span> Iqtisodiy Foyda</div>
+      <h1 class="slide-title">Klinika uchun ROI — Daromad O‘sishi</h1>
+      <p class="slide-desc">Platforma 1 oy ichida o‘zini qanday oqlaydi va qanday moliyaviy o‘sish beradi?</p>
+
+      <div class="grid-3">
+        <div class="feature-box">
+          <div class="stat-pill" style="color:#34d399">+35–50%</div>
+          <div class="box-title">Bemorlar Oqimi</div>
+          <div class="box-text">Telegram orqali oson yozilish va narxlarning ochiqligi hisobiga bemorlar soni ortadi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="stat-pill" style="color:#38bdf8">+80%</div>
+          <div class="box-title">Shifokor Unumi</div>
+          <div class="box-text">Qog‘ozbozlik kamayishi shifokorga ko‘proq pullik ko‘rik o‘tkazish imkonini beradi.</div>
+        </div>
+        <div class="feature-box">
+          <div class="stat-pill" style="color:#f59e0b">0%</div>
+          <div class="box-title">Kassa Yo‘qotishi</div>
+          <div class="box-text">UzQr orqali to‘lovlar to‘g‘ridan-to‘g‘ri hisob raqamga tushadi, nazoratsiz naqd pul yo‘qoladi.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 12 -->
+    <div class="slide-card" data-slide="12">
+      <div class="slide-tag" style="background:rgba(16,185,129,0.15);border-color:rgba(16,185,129,0.3);color:#6ee7b7"><span class="material-symbols-outlined">handshake</span> Hamkorlik</div>
+      <h1 class="slide-title">Klinikangizni 3 Kunda AI ga O‘tkazamiz</h1>
+      <p class="slide-desc">Ortiqcha murakkabliklarsiz, mavjud bazangizni saqlagan holda tezkor joriy qilish rejasi.</p>
+
+      <div class="grid-3" style="margin-bottom:30px">
+        <div class="feature-box">
+          <div class="box-title">1-KUN: Sozlash</div>
+          <div class="box-text">Serverni o‘rnatish va klinika xizmatlari/shifokorlarini bazaga kiritish.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">2-KUN: Integratsiya</div>
+          <div class="box-text">TV ekranlar, Telegram bot va UzQr to‘lov tizimlarini ulash.</div>
+        </div>
+        <div class="feature-box">
+          <div class="box-title">3-KUN: O‘qitish</div>
+          <div class="box-text">Registrator va shifokorlarni 1 soatda o‘qitib, tizimni to‘liq ishga tushirish.</div>
+        </div>
+      </div>
+
+      <div style="background:linear-gradient(135deg, rgba(37,99,235,0.25), rgba(16,185,129,0.2));padding:24px;border-radius:20px;border:1px solid rgba(59,130,246,0.3);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px">
+        <div>
+          <div style="font-size:20px;font-weight:800">🎁 14 Kunlik Bepul Sinov & Jonli Demo</div>
+          <div style="font-size:14px;color:var(--text-muted);margin-top:4px">Klinikangiz uchun 15 daqiqalik taqdimotni bugunoq belgilang!</div>
+        </div>
+        <div style="font-size:18px;font-weight:700;color:#60a5fa">
+          📞 +998 97 243 01 24 | @falcon_ai_bemor_bot
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <footer>
+    <div class="counter" id="slideCounter">Slayd 1 / 12</div>
+    <div class="nav-btn-group">
+      <button class="btn btn-prev active-tap" id="prevBtn" onclick="changeSlide(-1)">
+        <span class="material-symbols-outlined">arrow_back</span> Oldingisi
+      </button>
+      <button class="btn btn-next active-tap" id="nextBtn" onclick="changeSlide(1)">
+        Keyingisi <span class="material-symbols-outlined">arrow_forward</span>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    let currentSlide = 1;
+    const totalSlides = 12;
+
+    function showSlide(n) {
+      const slides = document.querySelectorAll('.slide-card');
+      if (n > totalSlides) currentSlide = 1;
+      else if (n < 1) currentSlide = totalSlides;
+      else currentSlide = n;
+
+      slides.forEach(s => s.classList.remove('active'));
+      const activeSlide = document.querySelector(`.slide-card[data-slide="${currentSlide}"]`);
+      if (activeSlide) activeSlide.classList.add('active');
+
+      document.getElementById('slideCounter').textContent = `Slayd ${currentSlide} / ${totalSlides}`;
+      document.getElementById('progressBar').style.width = `${(currentSlide / totalSlides) * 100}%`;
+
+      document.getElementById('prevBtn').style.opacity = currentSlide === 1 ? '0.4' : '1';
+      document.getElementById('nextBtn').innerHTML = currentSlide === totalSlides 
+        ? `Tugatish <span class="material-symbols-outlined">check_circle</span>` 
+        : `Keyingisi <span class="material-symbols-outlined">arrow_forward</span>`;
+    }
+
+    function changeSlide(step) {
+      showSlide(currentSlide + step);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') changeSlide(1);
+      else if (e.key === 'ArrowLeft') changeSlide(-1);
+    });
+
+    showSlide(1);
+  </script>
+</body>
+</html>
