@@ -119,3 +119,13 @@ public/uploads/*
 
 # PostgreSQL backup dump'lari va watchdog holati (PR #15) — MAXFIY
 backups/
+
+# Lokal ish papkalari va artefaktlar (commit qilinmaydi)
+scratch/
+creata_output/
+.codex_build/
+tmp/
+token.txt
+tv_queue_verified_live.png
+~$*
+*.bak
