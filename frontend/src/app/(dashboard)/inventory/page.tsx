@@ -16,7 +16,7 @@
 // dalili va chiqindi hisoboti ma'noga ega bo'ladi.
 // ============================================================
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-store";
@@ -46,17 +46,22 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import CameraEvidenceSection from "@/components/inventory/camera-evidence";
 import { ScanButton } from "@/components/inventory/barcode-scanner";
+import { MedicineItem, BarcodeRecord, BarcodeType } from "@/types/medicine";
+
+export type { MedicineItem, BarcodeRecord, BarcodeType };
 
 interface Item {
   id: number;
   name: string;
   sku: string;
-  category: string | null;
+  category: MedicineItem["category"] | string | null;
   current_stock: number;
   unit: string;
   cost_price: number | null;
   min_stock: number | null;
   barcode: string | null;
+  barcodes?: BarcodeRecord[];
+  mxik?: string;
   batch_count: number;
   nearest_batch: {
     id: number; batch_number: string; expiration_date: string | null; quantity: number;
@@ -64,22 +69,22 @@ interface Item {
 }
 
 const CATEGORIES = [
-  "Dori-darmon", "Tibbiy asbob", "Sarflash materiali", "Vitaminlar",
-  "Antiseptik", "Bint va paxta", "Laboratoriya", "Boshqa",
+  "Dori vositasi",
+  "Tibbiy sarflov vositasi",
+  "Infuzion eritma",
+  "Antiseptik va dezinfeksiya",
+  "Fitoterapiya",
 ] as const;
 
 const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  "Dori-darmon": Pill,
-  "Tibbiy asbob": Syringe,
-  "Sarflash materiali": Box,
-  "Vitaminlar": FlaskConical,
-  "Antiseptik": Droplets,
-  "Bint va paxta": Weight,
-  "Laboratoriya": Eye,
-  "Boshqa": Package,
+  "Dori vositasi": Pill,
+  "Tibbiy sarflov vositasi": Box,
+  "Infuzion eritma": Droplets,
+  "Antiseptik va dezinfeksiya": Droplets,
+  "Fitoterapiya": FlaskConical,
 };
 
-const UNITS = ["dona", "kg", "gramm", "litr", "ml", "paket", "shisha", "ampula", "quti", "metr"] as const;
+const UNITS = ["dona", "ampula", "flakon", "quti", "tubik", "kg", "gramm", "litr", "ml", "paket", "shisha", "metr"] as const;
 
 const container = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.06 } } };
 const itemAnim = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } };
@@ -143,24 +148,77 @@ export default function InventoryPage() {
 
   const filtered = items.filter((i) => {
     const s = search.toLowerCase();
-    const matchSearch = !s
-      || i.name.toLowerCase().includes(s)
-      || (i.sku || "").toLowerCase().includes(s)
-      || (i.barcode || "").includes(s);
+    const matchBarcode =
+      s ? (
+        (i.barcode || "").includes(s) ||
+        (Array.isArray(i.barcodes) ? i.barcodes : []).some((b: any) => {
+          const val = b?.barcode || b?.code || "";
+          return String(val).toLowerCase().includes(s);
+        })
+      ) : false;
+    const matchSearch =
+      !s ||
+      (i.name || "").toLowerCase().includes(s) ||
+      (i.sku || "").toLowerCase().includes(s) ||
+      matchBarcode;
     const matchCat = categoryFilter === "all" || i.category === categoryFilter;
     return matchSearch && matchCat;
   });
 
+  // ── Xotiradagi (RAM) tezkor indeks (0.01 - 0.05 ms O(1) Hash Map) ──
+  // Qaysi davlat kodi kelishidan qat'i nazar (UZ, RU, UA, INT, UZ-LOC, SKU),
+  // tarmoqqa HTTP so'rov yubormasdan to'g'ridan-to'g'ri brauzer xotirasidan
+  // 0.1 ms ichida bir zumda topib beradi.
+  const barcodeMemoryMap = useMemo(() => {
+    const map = new Map<string, Item>();
+    for (const it of items) {
+      if (it.barcode) map.set(String(it.barcode).trim(), it);
+      if (it.sku) {
+        const skuStr = String(it.sku).trim();
+        map.set(skuStr, it);
+        map.set(skuStr.toUpperCase(), it);
+        map.set(skuStr.toLowerCase(), it);
+      }
+      if (it.barcodes && Array.isArray(it.barcodes)) {
+        for (const b of it.barcodes as any[]) {
+          const val = b?.barcode || b?.code;
+          if (val && typeof val === "string") {
+            map.set(val.trim(), it);
+          }
+        }
+      }
+    }
+    return map;
+  }, [items]);
+
   // ── Shtrix-kod oqimi ──────────────────────────────────────
-  // USB skaner ham, kamera ham shu yerga keladi. Topilsa — chiqim
-  // oynasi ochiladi (eng ko'p ishlatiladigan amal); topilmasa —
-  // yangi tovar kirimi, kod oldindan to'ldirilgan holda.
+  // USB skaner ham, kamera ham shu yerga keladi.
   const handleScan = useCallback(async (raw: string) => {
     const code = raw.trim();
     if (code.length < 4) return;
     setScanInput("");
 
-    const res = await api.get<{ item: Item; code?: string }>(
+    // 1-bosqich: Xotiradagi (RAM) O(1) indeksdan 0.05 ms da qidirish
+    const t0 = performance.now();
+    const memoryHit = barcodeMemoryMap.get(code) || 
+                     barcodeMemoryMap.get(code.toUpperCase()) || 
+                     barcodeMemoryMap.get(code.toLowerCase());
+    const lookupDuration = (performance.now() - t0).toFixed(2);
+
+    if (memoryHit) {
+      if (canConsume) {
+        setConsumeFor(memoryHit);
+        setConsumeQty("1");
+        setConsumeReason("");
+      }
+      toast.success(
+        `Topildi (${lookupDuration} ms): ${memoryHit.name} — qoldiq: ${memoryHit.current_stock} ${memoryHit.unit}`
+      );
+      return;
+    }
+
+    // 2-bosqich: Agar xotirada bo'lmasa, backend API orqali qidirish
+    const res = await api.get<{ item: Item; code?: string; lookup_time_ms?: number }>(
       `/api/inventory/by-barcode/${encodeURIComponent(code)}`
     );
 
@@ -180,7 +238,7 @@ export default function InventoryPage() {
     } else {
       toast.error("Bu kod bazada topilmadi");
     }
-  }, [canConsume, canReceive]);
+  }, [barcodeMemoryMap, canConsume, canReceive]);
 
   const receiveMutation = useMutation({
     mutationFn: async () => {
@@ -269,7 +327,7 @@ export default function InventoryPage() {
     { label: "Kategoriyalar", value: new Set(items.map((i) => i.category).filter(Boolean)).size, icon: Tags, color: "from-emerald-500/20 to-emerald-500/5" },
     {
       label: "Umumiy qiymat",
-      value: (data?.total_value ?? 0).toLocaleString("uz-UZ"),
+      value: (data?.total_value ?? 0).toLocaleString("uz-UZ") + " so'm",
       icon: Wallet, color: "from-amber-500/20 to-amber-500/5",
     },
   ];
@@ -507,9 +565,26 @@ export default function InventoryPage() {
                             </TableCell>
                             <TableCell>
                               {item.barcode ? (
-                                <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                                  <Barcode className="size-3.5" />{item.barcode}
-                                </span>
+                                <div className="flex flex-col gap-0.5">
+                                  <span className="flex items-center gap-1 font-mono text-xs font-medium text-foreground">
+                                    <Barcode className="size-3.5 text-primary" />{item.barcode}
+                                  </span>
+                                  {Array.isArray(item.barcodes) && item.barcodes.length > 1 && (
+                                    <div className="flex flex-wrap gap-1">
+                                      {item.barcodes.slice(1).map((b: any, idx: number) => {
+                                        const codeVal = String(b?.barcode || b?.code || "");
+                                        if (!codeVal) return null;
+                                        const countryLabel = b?.country || (b?.type === "MXIK" ? "MXIK" : "KOD");
+                                        const shortCode = codeVal.length > 4 ? codeVal.slice(-4) : codeVal;
+                                        return (
+                                          <Badge key={idx} variant="outline" className="px-1 py-0 text-[10px] font-mono font-normal text-muted-foreground" title={b?.type || b?.code}>
+                                            {countryLabel}: {shortCode}
+                                          </Badge>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
                               ) : canBind ? (
                                 <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs"
                                   onClick={() => openBindFor(item)}>

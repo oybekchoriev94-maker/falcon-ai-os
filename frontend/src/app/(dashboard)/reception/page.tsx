@@ -480,7 +480,17 @@ export default function ReceptionPage() {
       const fd = new FormData();
       fd.append("audio", blob, "rec.webm");
       fd.append("language", lang);
-      const res = await api.upload<{ extraction: { patient_name?: string; phone?: string; doctor_specialty?: string } }>(
+      const res = await api.upload<{
+        extraction: {
+          patient_name?: string;
+          phone?: string;
+          doctor_id?: string;
+          doctor_name?: string;
+          doctor_specialty?: string;
+          service_ids?: string[];
+          district?: string;
+        }
+      }>(
         "/api/reception/voice-register",
         fd
       );
@@ -488,13 +498,21 @@ export default function ReceptionPage() {
       const ex = res.extraction || {};
       if (ex.patient_name) setFName(ex.patient_name);
       if (ex.phone) setFPhone(toLocalPhone(ex.phone));
-      if (ex.doctor_specialty) {
+      if (ex.doctor_id && doctors.some((d) => d.id === ex.doctor_id)) {
+        setFDoctor(ex.doctor_id);
+      } else if (ex.doctor_specialty) {
         const match = doctors.find(
           (d) =>
             (d.specialty || "").toLowerCase().includes(ex.doctor_specialty!.toLowerCase()) ||
             (d.specialization || "").toLowerCase().includes(ex.doctor_specialty!.toLowerCase())
         );
         if (match) setFDoctor(match.id);
+      }
+      if (ex.service_ids && ex.service_ids.length > 0) {
+        setFServiceIds(ex.service_ids);
+      }
+      if (ex.district && SURXONDARYO_DISTRICTS.includes(ex.district as any)) {
+        setFDistrict(ex.district);
       }
       toast.success("Ovoz tahlil qilindi", { description: ex.patient_name || "To'ldirildi" });
     } catch (e) {

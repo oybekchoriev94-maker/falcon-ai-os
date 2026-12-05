@@ -140,7 +140,7 @@ export default function CameraEvidenceSection() {
                       <td className="p-2.5 max-w-40 truncate">{r.item_name || "—"}</td>
                       <td className="p-2.5 tabular-nums">{r.quantity ?? "—"}</td>
                       <td className="p-2.5">
-                        {r.flags.includes("kamomad") ? (
+                        {(r.flags || []).includes("kamomad") ? (
                           <Badge variant="outline" className="gap-1 border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400">
                             <AlertTriangle className="size-3" /> Kamomad
                           </Badge>

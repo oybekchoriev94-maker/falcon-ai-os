@@ -32,7 +32,13 @@ export default function Error({
         </CardHeader>
         <CardContent className="pb-8">
           <div className="flex flex-col gap-3">
-            <Button onClick={reset} className="w-full">
+            <Button
+              onClick={() => {
+                reset();
+                window.location.reload();
+              }}
+              className="w-full"
+            >
               <RefreshCw className="size-4 mr-2" />
               Qaytadan urinish
             </Button>
@@ -44,8 +50,13 @@ export default function Error({
               Bosh sahifaga qaytish
             </Link>
           </div>
+          {error.message && (
+            <p className="mt-3 text-center text-xs text-muted-foreground/60 font-mono break-words">
+              {error.message}
+            </p>
+          )}
           {error.digest && (
-            <p className="mt-4 text-center text-xs text-muted-foreground/50">
+            <p className="mt-1 text-center text-xs text-muted-foreground/50">
               Error ID: {error.digest}
             </p>
           )}

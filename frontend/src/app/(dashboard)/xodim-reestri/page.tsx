@@ -46,6 +46,7 @@ interface StaffRow {
   is_active: boolean;
   frappe_employee_name: string | null;
   has_telegram: boolean;
+  telegram_id: string | number | null;
 }
 
 interface HrmsStatus { enabled: boolean; staff: number; synced: number }
@@ -121,7 +122,7 @@ export default function XodimReestriPage() {
 // Xodimlar — ro'yxat, qo'shish, tahrirlash, Frappe'ga yuborish
 // ============================================================
 
-const emptyStaff = { full_name: "", role: "staff", position: "", phone: "" };
+const emptyStaff = { full_name: "", role: "staff", position: "", phone: "", telegram_id: "" };
 
 function StaffTab({ frappeEnabled }: { frappeEnabled: boolean }) {
   const queryClient = useQueryClient();
@@ -152,6 +153,7 @@ function StaffTab({ frappeEnabled }: { frappeEnabled: boolean }) {
         role: form.role.trim() || "staff",
         position: form.position.trim() || undefined,
         phone: form.phone.trim() || undefined,
+        telegram_id: form.telegram_id.trim() || undefined,
       });
       if (!res.success) throw new Error(res.error);
       return res;
@@ -168,6 +170,7 @@ function StaffTab({ frappeEnabled }: { frappeEnabled: boolean }) {
         role: form.role.trim() || "staff",
         position: form.position.trim() || undefined,
         phone: form.phone.trim() || undefined,
+        telegram_id: form.telegram_id.trim() || "",
       });
       if (!res.success) throw new Error(res.error);
       return res;
@@ -198,7 +201,7 @@ function StaffTab({ frappeEnabled }: { frappeEnabled: boolean }) {
 
   function startEdit(s: StaffRow) {
     setEditing(s);
-    setForm({ full_name: s.full_name, role: s.role, position: s.position || "", phone: s.phone || "" });
+    setForm({ full_name: s.full_name, role: s.role, position: s.position || "", phone: s.phone || "", telegram_id: String(s.telegram_id || "") });
   }
 
   return (
@@ -354,6 +357,12 @@ function StaffForm({ form, setForm }: {
         <Label>Lavozim</Label>
         <Input value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })}
           placeholder="Masalan: Katta hamshira" />
+      </div>
+      <div className="grid gap-2">
+        <Label>Telegram ID</Label>
+        <Input inputMode="numeric" value={form.telegram_id} onChange={(e) => setForm({ ...form, telegram_id: e.target.value.replace(/\D/g, "") })}
+          placeholder="Masalan: 123456789" />
+        <p className="text-xs text-muted-foreground">Xodimning Telegram raqamli IDsi kiritilsa, Mini App shu hisobga ulanadi.</p>
       </div>
     </div>
   );

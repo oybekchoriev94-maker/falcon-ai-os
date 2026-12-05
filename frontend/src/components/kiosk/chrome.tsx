@@ -25,7 +25,7 @@ export function KioskHeader({
   onLang: (l: "uz" | "ru") => void;
   onHome: () => void;
 }) {
-  // "OQTOSH KLINIKASI" -> birinchi so'z qora, qolgani ko'k
+  // "SHIFO KLINIKASI" -> birinchi so'z qora, qolgani ko'k
   const [first, ...rest] = clinicName.toUpperCase().split(" ");
 
   return (

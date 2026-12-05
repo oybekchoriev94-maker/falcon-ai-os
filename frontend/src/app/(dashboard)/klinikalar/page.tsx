@@ -314,12 +314,12 @@ function ClinicForm({ form, setForm, showCode }: {
     <div className="grid gap-4">
       <div className="grid gap-2">
         <Label>Nomi</Label>
-        <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Masalan: Oqtosh Klinikasi" />
+        <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Masalan: Shifo Klinikasi" />
       </div>
       {showCode && (
         <div className="grid gap-2">
           <Label>Kod</Label>
-          <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="masalan: oqtosh" />
+          <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="masalan: shifo" />
           <p className="text-xs text-muted-foreground">Faqat kichik harf, raqam, &apos;-&apos;, &apos;_&apos; — keyin o&apos;zgartirib bo&apos;lmaydi</p>
         </div>
       )}

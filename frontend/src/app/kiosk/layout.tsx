@@ -12,7 +12,7 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  title: "Kiosk — Oqtosh Klinikasi",
+  title: "Kiosk — Falcon AI OS",
   description: "Bemor o'z-o'ziga xizmat terminali",
 };
 
