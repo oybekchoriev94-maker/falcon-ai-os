@@ -46,8 +46,12 @@ def sign_request(
     nonce = new_nonce()
     body_hash = sha256_hex(body)
     canonical = "\n".join([method.upper(), path, str(timestamp), nonce, body_hash])
+    # Server (backend/services/edge-crypto.js: createHmac('sha256', secret))
+    # kalit sifatida 64 belgili hex MATNning o'zini ishlatadi (UTF-8 baytlari),
+    # hex'dan dekodlangan 32 bayt EMAS. bytes.fromhex() bu yerda har bir
+    # so'rovni 401 qiladi.
     signature = hmac.new(
-        bytes.fromhex(signing_key), canonical.encode("utf-8"), hashlib.sha256
+        signing_key.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256
     ).hexdigest()
 
     headers = {
