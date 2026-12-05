@@ -12,6 +12,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Eye, EyeOff, Loader2, HeartPulse, Sparkles, Syringe, Stethoscope, Activity } from "lucide-react";
 import { motion } from "framer-motion";
 
+type LoginUser = { id: number; username: string; role: string; specialization?: string; full_name?: string };
+
 const icons = [HeartPulse, Syringe, Stethoscope, Activity, Sparkles];
 
 function FloatingIcon({ Icon, index }: { Icon: typeof HeartPulse; index: number }) {
@@ -48,6 +50,11 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [error, setError] = useState("");
+  // Admin bergan vaqtinchalik parol bilan kirilgan: yangi parol o'rnatish bosqichi
+  const [pending, setPending] = useState<{ token: string; user: LoginUser } | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [newPassword2, setNewPassword2] = useState("");
   const { login } = useAuth();
   const router = useRouter();
 
@@ -59,17 +66,52 @@ export default function LoginPage() {
       return;
     }
     setLoading(true);
+    setError("");
     try {
-      const res = await api.post<{ token: string; user: { id: number; username: string; role: string; specialization?: string; full_name?: string } }>(
+      const res = await api.post<{ token: string; user: LoginUser; must_change_password?: boolean }>(
         "/api/auth/login",
         { username, password }
       );
       if (res.success && res.token && res.user) {
+        if (res.must_change_password) {
+          setPending({ token: res.token, user: res.user });
+          return;
+        }
         login(res.token, res.user);
         router.push("/");
+      } else if (res.error) {
+        setError(res.error);
       }
     } catch {
       // handled by api-client
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pending) return;
+    if (newPassword.length < 6) return setError("Yangi parol kamida 6 ta belgi bo'lsin");
+    if (newPassword !== newPassword2) return setError("Parollar bir xil emas");
+    setLoading(true);
+    setError("");
+    try {
+      // Vaqtinchalik token hali saqlanmagan — so'rovni to'g'ridan-to'g'ri yuboramiz
+      const r = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"}/api/auth/change-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${pending.token}` },
+        body: JSON.stringify({ current_password: password, new_password: newPassword }),
+      });
+      const data = await r.json();
+      if (!r.ok || !data.token) {
+        setError(data.error || "Parolni almashtirib bo'lmadi");
+        return;
+      }
+      login(data.token, pending.user);
+      router.push("/");
+    } catch {
+      setError("Server bilan bog'lanib bo'lmadi");
     } finally {
       setLoading(false);
     }
@@ -115,6 +157,28 @@ export default function LoginPage() {
             </p>
           </CardHeader>
           <CardContent className="pb-8">
+            {pending ? (
+            <form onSubmit={handleChangePassword} className="space-y-5">
+              <p className="text-sm text-muted-foreground">
+                Sizga vaqtinchalik parol berilgan. Davom etish uchun o&apos;zingizning yangi parolingizni o&apos;rnating.
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="new-password" className="text-sm font-medium">Yangi parol</Label>
+                <Input id="new-password" type="password" value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" autoFocus className="h-10" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-password2" className="text-sm font-medium">Yangi parolni takrorlang</Label>
+                <Input id="new-password2" type="password" value={newPassword2}
+                  onChange={(e) => setNewPassword2(e.target.value)} autoComplete="new-password" className="h-10" />
+              </div>
+              {error && <p className="text-sm text-destructive">{error}</p>}
+              <Button type="submit" className="w-full h-10 text-base" disabled={loading}>
+                {loading && <Loader2 className="size-4 mr-2 animate-spin" />}
+                Parolni saqlash va kirish
+              </Button>
+            </form>
+            ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="username" className="text-sm font-medium">
@@ -158,11 +222,13 @@ export default function LoginPage() {
                   </Button>
                 </div>
               </div>
+              {error && <p className="text-sm text-destructive">{error}</p>}
               <Button type="submit" className="w-full h-10 text-base" disabled={loading}>
                 {loading && <Loader2 className="size-4 mr-2 animate-spin" />}
                 {loading ? "Kirish..." : "Kirish"}
               </Button>
             </form>
+            )}
 
             <div className="relative my-6">
               <div className="absolute inset-0 flex items-center">

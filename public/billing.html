@@ -288,6 +288,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   document.getElementById('loginError').classList.add('hidden');
 
   const res = await apiPost('/api/auth/login', { username, password });
+  if (res.success && res.must_change_password) { alert("Vaqtinchalik parolni almashtirish uchun kirish sahifasiga o'tasiz"); window.location.href = '/login.html'; return; }
   if (res.success) {
     token = res.token;
     user = res.user;

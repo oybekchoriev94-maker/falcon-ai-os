@@ -148,6 +148,7 @@ export default function(pool, authMiddleware, checkRole, validate, schemas, tele
           role: 'doctor', specialization: doctor.specialization,
           specialty: doctor.specialty,
         },
+        must_change_password: !!doctor.must_change_password,
       },
     };
   }
@@ -210,7 +211,11 @@ export default function(pool, authMiddleware, checkRole, validate, schemas, tele
 
         await unsafeQuery.q('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = $1', [user.id]);
         const token = signToken(user);
-        return res.json({ success: true, token, user: { id: user.id, username: user.username, role: user.role, name: user.name } });
+        return res.json({
+          success: true, token,
+          user: { id: user.id, username: user.username, role: user.role, name: user.name },
+          must_change_password: !!user.must_change_password,
+        });
       }
 
       const asDoctor = await tryDoctorLogin(username, password);
@@ -260,7 +265,7 @@ export default function(pool, authMiddleware, checkRole, validate, schemas, tele
       }
 
       let freshUser = await unsafeQuery.qGet(
-        `SELECT u.id, u.tenant_id, u.username, u.role, u.name
+        `SELECT u.id, u.tenant_id, u.username, u.role, u.name, u.must_change_password
          FROM users u JOIN tenants t ON t.id = u.tenant_id
          WHERE u.id = $1 AND u.tenant_id = $2 AND t.status = 'active'`,
         [decoded.id, decoded.tenant_id]
@@ -268,7 +273,7 @@ export default function(pool, authMiddleware, checkRole, validate, schemas, tele
       if (!freshUser) {
         const doctor = await unsafeQuery.qGet(
           `SELECT d.id, d.tenant_id, d.username, d.first_name, d.last_name,
-                  d.specialization, d.specialty
+                  d.specialization, d.specialty, d.must_change_password
            FROM doctors d JOIN tenants t ON t.id = d.tenant_id
            WHERE d.id = $1 AND d.tenant_id = $2
              AND d.status = 'Faol' AND t.status = 'active'`,
@@ -337,12 +342,12 @@ export default function(pool, authMiddleware, checkRole, validate, schemas, tele
 
       // 1. Shifokor bo'lsa yoki doctors jadvalida bo'lsa
       let doctor = await unsafeQuery.qGet(
-        'SELECT id, password_hash FROM doctors WHERE id = $1 AND tenant_id = $2',
+        'SELECT d.*, d.password_hash FROM doctors d WHERE d.id = $1 AND d.tenant_id = $2',
         [userId, tenantId]
       );
       if (!doctor && req.user?.doctor_id) {
         doctor = await unsafeQuery.qGet(
-          'SELECT id, password_hash FROM doctors WHERE id = $1 AND tenant_id = $2',
+          'SELECT d.*, d.password_hash FROM doctors d WHERE d.id = $1 AND d.tenant_id = $2',
           [req.user.doctor_id, tenantId]
         );
       }
@@ -355,17 +360,24 @@ export default function(pool, authMiddleware, checkRole, validate, schemas, tele
         if (!valid) {
           return res.status(400).json({ success: false, error: "Joriy (eski) parol noto'g'ri" });
         }
+        if (await bcrypt.compare(new_password, doctor.password_hash)) {
+          return res.status(400).json({ success: false, error: "Yangi parol eskisidan farq qilishi kerak" });
+        }
         const hashed = await bcrypt.hash(new_password, 10);
         await unsafeQuery.q(
-          'UPDATE doctors SET password_hash = $1, failed_attempts = 0, locked_until = NULL WHERE id = $2',
+          'UPDATE doctors SET password_hash = $1, must_change_password = false, failed_attempts = 0, locked_until = NULL WHERE id = $2',
           [hashed, doctor.id]
         );
-        return res.json({ success: true, message: "Parol muvaffaqiyatli yangilandi" });
+        // Eski token'da pwd_change belgisi bor — yangisini beramiz
+        return res.json({
+          success: true, message: "Parol muvaffaqiyatli yangilandi",
+          token: signToken({ ...doctor, must_change_password: false }),
+        });
       }
 
       // 2. Users jadvalida bo'lsa (ceo, admin, receptionist, cashier)
       const user = await unsafeQuery.qGet(
-        'SELECT id, password FROM users WHERE id = $1 AND tenant_id = $2',
+        'SELECT id, tenant_id, username, role, name, password FROM users WHERE id = $1 AND tenant_id = $2',
         [userId, tenantId]
       );
 
@@ -378,13 +390,19 @@ export default function(pool, authMiddleware, checkRole, validate, schemas, tele
         return res.status(400).json({ success: false, error: "Joriy (eski) parol noto'g'ri" });
       }
 
+      if (await bcrypt.compare(new_password, user.password)) {
+        return res.status(400).json({ success: false, error: "Yangi parol eskisidan farq qilishi kerak" });
+      }
       const hashed = await bcrypt.hash(new_password, 10);
       await unsafeQuery.q(
-        'UPDATE users SET password = $1, failed_attempts = 0, locked_until = NULL WHERE id = $2',
+        'UPDATE users SET password = $1, must_change_password = false, failed_attempts = 0, locked_until = NULL WHERE id = $2',
         [hashed, user.id]
       );
 
-      return res.json({ success: true, message: "Parol muvaffaqiyatli yangilandi" });
+      return res.json({
+        success: true, message: "Parol muvaffaqiyatli yangilandi",
+        token: signToken({ ...user, must_change_password: false }),
+      });
     } catch (e) { safeError(res, e); }
   });
 

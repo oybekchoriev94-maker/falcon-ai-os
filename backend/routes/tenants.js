@@ -7,6 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { q, qGet, unsafeQuery, withPlatformTransaction } from '../db.js';
 import { signToken, authMiddleware, checkRole } from '../shared.js';
 import { afterRegistration } from '../services/onboarding.js';
+import { randomPassword, isLoginTaken, suggestLogin, LOGIN_RE } from '../services/credentials.js';
 
 const TRIAL_DAYS = 14;
 
@@ -364,24 +365,129 @@ export default function tenantRoutes(upload) {
     }
   });
 
-  const INVITABLE_ROLES = ['admin', 'receptionist', 'doctor', 'nurse', 'cashier'];
-  router.post('/users/invite', authMiddleware, checkRole('ceo', 'admin', 'superadmin'), async (req, res) => {
+  // ── Shifokor loginlari (klinika sozlamalari) ─────────────────────────
+  // Shifokorlar `users` da emas, `doctors` jadvalida (username +
+  // password_hash). Ilgari login faqat serverda skript bilan berilardi.
+  const ACCOUNT_ADMINS = ['ceo', 'admin', 'superadmin'];
+  const platformGet = (sql, params) => unsafeQuery.qGet(sql, params);
+
+  router.get('/doctor-logins', authMiddleware, checkRole(...ACCOUNT_ADMINS), async (req, res) => {
+    try {
+      const doctors = await q(
+        `SELECT id, first_name, last_name, specialization, specialty, username, status,
+                (password_hash IS NOT NULL) AS has_password,
+                COALESCE(must_change_password, false) AS must_change_password,
+                (locked_until IS NOT NULL AND locked_until > NOW()) AS locked
+           FROM doctors
+          WHERE tenant_id = $1
+          ORDER BY (status IS DISTINCT FROM 'Faol'), last_name, first_name, specialization`,
+        [req.user.tenant_id]
+      );
+      res.json({ success: true, doctors });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  /**
+   * Login berish yoki parolni tiklash. Parol tasodifiy yasaladi va FAQAT
+   * shu javobda bir marta qaytadi (bazada bcrypt hash). Shifokor birinchi
+   * kirishda uni almashtirishga majbur bo'ladi.
+   * Body: { username? } — berilmasa mavjud login saqlanadi yoki familiyadan yasaladi.
+   */
+  router.post('/doctor-logins/:id', authMiddleware, checkRole(...ACCOUNT_ADMINS), async (req, res) => {
     try {
       const tenantId = req.user.tenant_id;
-      const { email, role, name } = req.body;
+      const doctor = await qGet(
+        'SELECT id, first_name, last_name, username, status FROM doctors WHERE id = $1 AND tenant_id = $2',
+        [req.params.id, tenantId]
+      );
+      if (!doctor) return res.status(404).json({ error: 'Shifokor topilmadi' });
+      if (doctor.status !== 'Faol') {
+        return res.status(400).json({ error: 'Shifokor faol emas — avval faollashtiring' });
+      }
+
+      let login = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+      if (login) {
+        if (!LOGIN_RE.test(login)) {
+          return res.status(400).json({ error: "Login 3–32 belgi: kichik lotin harf, raqam, nuqta yoki chiziqcha" });
+        }
+        if (await isLoginTaken(platformGet, login, doctor.id)) {
+          return res.status(409).json({ error: 'Bu login band — boshqasini tanlang' });
+        }
+      } else {
+        login = doctor.username || await suggestLogin(platformGet, doctor);
+      }
+
+      const password = randomPassword();
+      await q(
+        `UPDATE doctors
+            SET username = $1, password_hash = $2, must_change_password = true,
+                failed_attempts = 0, locked_until = NULL
+          WHERE id = $3 AND tenant_id = $4`,
+        [login, await bcrypt.hash(password, 10), doctor.id, tenantId]
+      );
+      res.json({
+        success: true,
+        doctor_id: doctor.id,
+        name: `${doctor.last_name || ''} ${doctor.first_name}`.trim(),
+        username: login,
+        password,
+      });
+    } catch (e) {
+      if (e.code === '23505') return res.status(409).json({ error: 'Bu login band — boshqasini tanlang' });
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  // Loginni o'chirish (shifokor ishdan ketganda): parol olib tashlanadi, kira olmaydi
+  router.delete('/doctor-logins/:id', authMiddleware, checkRole(...ACCOUNT_ADMINS), async (req, res) => {
+    try {
+      const rows = await q(
+        `UPDATE doctors SET password_hash = NULL, must_change_password = false
+          WHERE id = $1 AND tenant_id = $2 RETURNING id`,
+        [req.params.id, req.user.tenant_id]
+      );
+      if (!rows.length) return res.status(404).json({ error: 'Shifokor topilmadi' });
+      res.json({ success: true });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  // Shifokor bo'lmagan xodimlar (`users`). Shifokorlarga login yuqoridagi
+  // /doctor-logins orqali beriladi — ular `doctors` jadvalidan kiradi.
+  const INVITABLE_ROLES = ['admin', 'receptionist', 'nurse', 'cashier'];
+  router.post('/users/invite', authMiddleware, checkRole(...ACCOUNT_ADMINS), async (req, res) => {
+    try {
+      const tenantId = req.user.tenant_id;
+      const { email, role, name } = req.body || {};
       if (!email || !role || !name) return res.status(400).json({ error: 'email, role va name talab qilinadi' });
+      if (role === 'doctor') {
+        return res.status(400).json({ error: "Shifokorga login Sozlamalar → Shifokor loginlari bo'limidan beriladi" });
+      }
       if (!INVITABLE_ROLES.includes(role)) {
         return res.status(400).json({ error: `Ruxsat etilgan rollar: ${INVITABLE_ROLES.join(', ')}` });
       }
-      const existingUser = await unsafeQuery.qGet("SELECT id FROM users WHERE username = $1", [email]);
-      if (existingUser) return res.status(409).json({ error: 'Bu email allaqachon ro\'yxatdan o\'tgan' });
-      const hashedPwd = await bcrypt.hash(uuidv4().slice(0, 12), 10);
+      const username = String(email).trim().toLowerCase();
+      if (await isLoginTaken(platformGet, username)) {
+        return res.status(409).json({ error: 'Bu login allaqachon band' });
+      }
+      // Ilgari parol yasalib, hech kimga ko'rsatilmasdi — xodim kira olmasdi.
+      const password = randomPassword();
       const userId = uuidv4();
       await q(
-        "INSERT INTO users (id, tenant_id, username, password, role, name) VALUES ($1, $2, $3, $4, $5, $6)",
-        [userId, tenantId, email, hashedPwd, role, name]
+        `INSERT INTO users (id, tenant_id, username, password, role, name, must_change_password)
+         VALUES ($1, $2, $3, $4, $5, $6, true)`,
+        [userId, tenantId, username, await bcrypt.hash(password, 10), role, name]
       );
-      res.json({ success: true, message: `${name} (${email}) tizimga qo'shildi`, user_id: userId });
+      res.json({
+        success: true,
+        message: `${name} tizimga qo'shildi`,
+        user_id: userId,
+        username,
+        password,
+      });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }

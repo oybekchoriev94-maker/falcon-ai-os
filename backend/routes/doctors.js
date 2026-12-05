@@ -8,6 +8,8 @@ import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcrypt';
 import { safeError } from '../services/safe-error.js';
+import { unsafeQuery } from '../db.js';
+import { isLoginTaken } from '../services/credentials.js';
 import { optionalAuth } from '../shared.js';
 import { SURXONDARYO_DISTRICTS } from '../constants/regions.js';
 import { llm, transcribe } from '../../ai/orchestrator.js';
@@ -116,13 +118,14 @@ export default function doctorRoutes(pool, authMiddleware, checkRole, validate, 
 
       // username butun tizim bo'ylab unique (jadvalda ham) — oldindan
       // aniq xato beramiz, 23505 xatosini kutmasdan
-      const taken = await qGet('SELECT id FROM doctors WHERE username = $1 AND id <> $2',
-        [username, doc.id]);
+      // `users` ham tekshiriladi: /auth/login avval users'ni qidiradi
+      const taken = await isLoginTaken((sql, p) => unsafeQuery.qGet(sql, p), username, doc.id);
       if (taken) {
         return res.status(409).json({ success: false, error: 'Bu username band' });
       }
 
-      await q('UPDATE doctors SET username = $1, password_hash = $2 WHERE id = $3 AND tenant_id = $4',
+      // Parolni admin bilgani uchun shifokor birinchi kirishda uni almashtiradi
+      await q('UPDATE doctors SET username = $1, password_hash = $2, must_change_password = true, failed_attempts = 0, locked_until = NULL WHERE id = $3 AND tenant_id = $4',
         [username, await bcrypt.hash(password, 10), doc.id, tenantId]);
 
       // Parol javobda QAYTARILMAYDI — uni administrator o'zi kiritdi.
@@ -185,7 +188,7 @@ export default function doctorRoutes(pool, authMiddleware, checkRole, validate, 
     try {
       const tenantId = req.user.tenant_id;
       const { name, username, password, specialization } = req.body;
-      const existing = await qGet("SELECT id FROM doctors WHERE username = $1", [username]);
+      const existing = await isLoginTaken((sql, p) => unsafeQuery.qGet(sql, p), username);
       if (existing) return res.status(409).json({ success: false, error: 'Bu username allaqachon mavjud' });
       const id = uuidv4();
       const hash = await bcrypt.hash(password, 10);
@@ -193,7 +196,7 @@ export default function doctorRoutes(pool, authMiddleware, checkRole, validate, 
       const firstName = nameParts[0] || name;
       const lastName = nameParts.slice(1).join(' ') || '';
       await q(
-        "INSERT INTO doctors (id, tenant_id, first_name, last_name, specialty, username, password_hash, specialization, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Faol')",
+        "INSERT INTO doctors (id, tenant_id, first_name, last_name, specialty, username, password_hash, specialization, status, must_change_password) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Faol', true)",
         [id, tenantId, firstName, lastName, name, username, hash, specialization]
       );
       res.status(201).json({

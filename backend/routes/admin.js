@@ -193,7 +193,7 @@ export default function adminRoutes() {
       }
       const bcrypt = await import('bcrypt');
       const hashed = bcrypt.hashSync(newPassword, 10);
-      await q("UPDATE users SET password = $1 WHERE id = $2", [hashed, req.params.id]);
+      await q("UPDATE users SET password = $1, must_change_password = true, failed_attempts = 0, locked_until = NULL WHERE id = $2", [hashed, req.params.id]);
       res.json({ success: true, message: 'Parol tiklandi' });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
