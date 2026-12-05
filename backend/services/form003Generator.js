@@ -65,6 +65,7 @@ export async function generateForm003Pdf(payload) {
       const {
         tenant = {}, patient = {}, admission = {},
         intakes = [], epis = [], daily_notes = [],
+        clinical_diagnoses = [], operation_protocols = [], case_extracts = [],
         prescriptions = [], executions = [], labs = [],
         services = [], consents = [], contracts = [], acts = [], discharge = null,
       } = payload;
@@ -183,6 +184,63 @@ export async function generateForm003Pdf(payload) {
         }
       }
 
+      // ── KLINIK TASHXIS ASOSI VA OPERATSIYA OLDI EPIKRIZI ──
+      if (clinical_diagnoses.length > 0) {
+        y = heading(doc, y, '4a. Klinik tashxis asosi va operatsiya oldi epikrizi');
+        for (const cd of clinical_diagnoses) {
+          if (y > doc.page.height - 80) { doc.addPage(); y = MARGIN; }
+          const header = `${fmtDate(cd.created_at)} — Shifokor: ${cd.doctor_name || 'Shifokor'}`;
+          doc.font(FONT_BOLD).fontSize(9).text(header, MARGIN, y);
+          y = doc.y + 2;
+          if (cd.complaints) y = tinyPara(doc, y, `Shikoyat: ${cd.complaints}`);
+          if (cd.anamnesis) y = tinyPara(doc, y, `Anamnez: ${cd.anamnesis}`);
+          if (cd.objective_status) y = tinyPara(doc, y, `Ob'ektiv ko'rik: ${cd.objective_status}`);
+          if (cd.clinical_diagnosis) y = label(doc, y, 'Klinik tashxis', cd.clinical_diagnosis);
+          if (cd.diagnosis_basis) y = tinyPara(doc, y, `Tashxis asosi: ${cd.diagnosis_basis}`);
+          if (cd.preop_epicrisis) y = tinyPara(doc, y, `Operatsiya oldi epikrizi: ${cd.preop_epicrisis}`);
+          if (cd.planned_operation) y = label(doc, y, 'Rejalashtirilgan operatsiya', cd.planned_operation);
+          if (cd.anesthesia_plan) y = label(doc, y, 'Anesteziya rejasi', cd.anesthesia_plan);
+          y += 4;
+        }
+      }
+
+      // ── JARROHLIK VA TUG'RUQ BAYONNOMASI ──
+      if (operation_protocols.length > 0) {
+        y = heading(doc, y, '4b. Jarrohlik va tug\'ruq bayonnomasi');
+        for (const op of operation_protocols) {
+          if (y > doc.page.height - 80) { doc.addPage(); y = MARGIN; }
+          const title = `${op.surgery_name} (${fmtDateTime(op.start_time)} - ${fmtDateTime(op.end_time)})`;
+          doc.font(FONT_BOLD).fontSize(9).text(title, MARGIN, y);
+          y = doc.y + 2;
+          const brigada = [];
+          if (op.surgeon_name) brigada.push(`Jarroh: ${op.surgeon_name}`);
+          if (op.assistant_name) brigada.push(`Assistent: ${op.assistant_name}`);
+          if (op.anesthesiologist_name) brigada.push(`Anesteziolog: ${op.anesthesiologist_name}`);
+          if (op.scrub_nurse_name) brigada.push(`Operatsion hamshira: ${op.scrub_nurse_name}`);
+          if (brigada.length > 0) y = tinyPara(doc, y, brigada.join('  ·  '));
+          if (op.anesthesia_type) y = label(doc, y, 'Narkoz', op.anesthesia_type);
+          if (op.preoperative_diagnosis) y = label(doc, y, 'Operatsiyadan oldingi tashxis', op.preoperative_diagnosis);
+          if (op.postoperative_diagnosis) y = label(doc, y, 'Operatsiyadan keyingi tashxis', op.postoperative_diagnosis);
+          if (op.blood_loss_ml != null) y = label(doc, y, 'Qon yo\'qotish', `${op.blood_loss_ml} ml`);
+          if (op.transfusion_details) y = label(doc, y, 'Gemotransfuziya', op.transfusion_details);
+          if (op.operation_description) y = tinyPara(doc, y, `Jarrohlik bayoni: ${op.operation_description}`);
+          if (op.drainage) y = label(doc, y, 'Drenaj', op.drainage);
+          if (op.complications) y = label(doc, y, 'Asorati', op.complications);
+          if (op.histology_sample) y = label(doc, y, 'Gistologik tekshiruv', 'Gistologiyaga yuborildi');
+
+          const baby = [];
+          if (op.newborn_gender) baby.push(`Jinsi: ${op.newborn_gender}`);
+          if (op.newborn_weight_gr) baby.push(`Vazni: ${op.newborn_weight_gr} gr`);
+          if (op.newborn_height_cm) baby.push(`Bo'yi: ${op.newborn_height_cm} sm`);
+          if (op.apgar_score) baby.push(`Apgar: ${op.apgar_score}`);
+          if (baby.length > 0) {
+            y = label(doc, y, 'Chaqaloq ma\'lumotlari', baby.join('  ·  '));
+          }
+          if (op.placenta_status) y = label(doc, y, 'Yo\'ldosh holati', op.placenta_status);
+          y += 4;
+        }
+      }
+
       // ── OBHOD JURNALI ──
       if (daily_notes.length > 0) {
         y = heading(doc, y, '5. Kundalik (obhod)');
@@ -291,6 +349,27 @@ export async function generateForm003Pdf(payload) {
             doc.fillColor('#000');
             y = doc.y + 4;
           }
+        }
+      }
+
+      // ── KASALLIK TARIXIDAN KO'CHIRMA (027-FORMA VY PISKA) ──
+      if (case_extracts.length > 0) {
+        y = heading(doc, y, '11b. Kasallik tarixidan ko\'chirma (027-forma Vypiska)');
+        for (const ce of case_extracts) {
+          if (y > doc.page.height - 80) { doc.addPage(); y = MARGIN; }
+          const header = `${fmtDate(ce.created_at)} — Shifokor: ${ce.doctor_name || 'Shifokor'}`;
+          doc.font(FONT_BOLD).fontSize(9).text(header, MARGIN, y);
+          y = doc.y + 2;
+          if (ce.admission_complaints) y = tinyPara(doc, y, `Qabuldagi shikoyat: ${ce.admission_complaints}`);
+          if (ce.anamnesis_summary) y = tinyPara(doc, y, `Anamnez qisqacha: ${ce.anamnesis_summary}`);
+          if (ce.examinations_summary) y = tinyPara(doc, y, `Tekshiruvlar: ${ce.examinations_summary}`);
+          if (ce.treatment_summary) y = tinyPara(doc, y, `O'tkazilgan davo: ${ce.treatment_summary}`);
+          if (ce.surgery_summary) y = tinyPara(doc, y, `Operatsiya: ${ce.surgery_summary}`);
+          if (ce.final_diagnosis) y = label(doc, y, 'Yakuniy klinik tashxis', ce.final_diagnosis);
+          if (ce.complications) y = label(doc, y, 'Asoratlari', ce.complications);
+          if (ce.condition_at_discharge) y = label(doc, y, 'Chiqarilishdagi holat', ce.condition_at_discharge);
+          if (ce.recommendations) y = tinyPara(doc, y, `Tavsiyalar: ${ce.recommendations}`);
+          y += 4;
         }
       }
 

@@ -11,14 +11,31 @@
 // ============================================================
 import { Router } from 'express';
 import { z } from 'zod';
+import fs from 'node:fs';
+import path from 'node:path';
 import { makeDeviceAuth, checkRate } from '../services/device-auth.js';
 import { parseFaceSubject, validateFaceEvent } from '../services/face-validation.js';
 import { checkInAppointment } from '../services/appointment-checkin.js';
+import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
+import { JWT_ISSUER, verifyTelegramAuth } from '../shared.js';
+import { bindTenantDbContext } from '../request-tenant-context.js';
+import { canTransition, isOverdue } from '../services/task-service.js';
 
 // Bir odam kelgach, keyingi "keldi" shu vaqt ichida e'tiborga olinmaydi.
 // Agent ham buni tekshiradi, lekin ikki kamera bir odamni ko'rsa yoki
 // navbat qayta yuborilsa — server oxirgi to'siq bo'lib qoladi.
 const DEDUP_WINDOW_MIN = 3;
+const GEOFENCE_RADIUS_METERS = 100;
+
+function distanceMeters(lat1, lon1, lat2, lon2) {
+  const rad = (v) => (v * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 export default function attendanceRoutes(pool, authMiddleware, checkRole, platformPool) {
   const router = Router();
@@ -26,6 +43,454 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
   // platformPool — RLS'ni chetlab o'tadi, token-orqali-qidiruv uchun kerak
   // (device-auth.js'dagi izohga qarang: tenant hali noma'lum bo'lgan payt).
   const deviceAuth = makeDeviceAuth(pool, ['attendance'], platformPool || pool);
+
+  // Staff Mini App: Telegram imzosi bilan xodimni aniqlaymiz; klient yuborgan
+  // tenant yoki staff IDga ishonmaymiz. Joylashuv faqat davomat hodisasida saqlanadi.
+  const exchangeTelegramInitData = (req, res, next) => {
+    if (!req.headers['x-telegram-init-data']) {
+      return res.status(401).json({ success: false, error: 'Telegram Mini App orqali kiring' });
+    }
+    return verifyTelegramAuth(req, res, () => {
+      try {
+        const token = jwt.sign({
+          jti: randomUUID(), id: req.user.id, username: req.user.username,
+          name: req.user.name, role: req.user.role, tenant_id: req.user.tenant_id,
+          staff_id: req.user.staff_id,
+        }, process.env.JWT_SECRET, {
+          algorithm: 'HS256', issuer: JWT_ISSUER, audience: 'falcon-attendance-mini-app', expiresIn: '12h',
+        });
+        res.json({ success: true, token, expires_in_seconds: 43200 });
+      } catch (e) {
+        console.error('[ATTENDANCE mini session]', e);
+        res.status(500).json({ success: false, error: 'Mini App sessiyasini yaratib bo\'lmadi' });
+      }
+    });
+  };
+
+  router.post('/mini-app/session', exchangeTelegramInitData);
+
+  const miniAppStaffJwtAuth = (req, res, next) => {
+    const header = req.headers.authorization || '';
+    if (!header.startsWith('Bearer ')) return res.status(401).json({ success: false, error: 'Mini App sessiyasi talab qilinadi' });
+    let user;
+    try {
+      user = jwt.verify(header.slice(7), process.env.JWT_SECRET, {
+        algorithms: ['HS256'], issuer: JWT_ISSUER, audience: 'falcon-attendance-mini-app',
+      });
+    } catch {
+      return res.status(401).json({ success: false, error: 'Mini App sessiyasi tugagan. Ilovani qayta oching.' });
+    }
+    if (!user.jti || !user.staff_id || !user.tenant_id || !user.id) {
+      return res.status(403).json({ success: false, error: 'Mini App sessiyasi noto‘g‘ri' });
+    }
+    req.user = user;
+    req.tenant_id = user.tenant_id;
+    return bindTenantDbContext(user.tenant_id, res, async () => {
+      try {
+        const staff = (await q(
+          `SELECT id FROM staff_members
+            WHERE tenant_id = $1 AND id = $2 AND telegram_id = $3 AND is_active = true`,
+          [user.tenant_id, user.staff_id, user.id]
+        ))[0];
+        if (!staff) return res.status(403).json({ success: false, error: 'Xodim hisobi faol emas yoki Telegram aloqasi o‘zgargan' });
+        return next();
+      } catch (e) {
+        console.error('[ATTENDANCE mini staff auth]', e);
+        return res.status(500).json({ success: false, error: 'Xodim hisobini tekshirib bo‘lmadi' });
+      }
+    });
+  };
+
+  router.get('/geofence', authMiddleware, checkRole('ceo', 'admin', 'superadmin'), async (req, res) => {
+    try {
+      const tenantId = req.user?.tenant_id || req.tenant_id;
+      const rows = await q(
+        'SELECT attendance_latitude AS latitude, attendance_longitude AS longitude FROM tenants WHERE id = $1',
+        [tenantId]
+      );
+      res.json({ success: true, radius_meters: GEOFENCE_RADIUS_METERS, center: rows[0]?.latitude != null && rows[0]?.longitude != null ? rows[0] : null });
+    } catch (e) {
+      console.error('[ATTENDANCE geofence get]', e);
+      res.status(500).json({ success: false, error: 'Klinika geozonasini olib bo\'lmadi' });
+    }
+  });
+
+  router.put('/geofence', authMiddleware, checkRole('ceo', 'admin', 'superadmin'), async (req, res) => {
+    const parsed = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ success: false, error: 'Klinika koordinatalari noto\'g\'ri' });
+    try {
+      const tenantId = req.user?.tenant_id || req.tenant_id;
+      const { latitude, longitude } = parsed.data;
+      const rows = await q(
+        `UPDATE tenants SET attendance_latitude = $2, attendance_longitude = $3
+          WHERE id = $1 RETURNING attendance_latitude AS latitude, attendance_longitude AS longitude`,
+        [tenantId, latitude, longitude]
+      );
+      if (!rows[0]) return res.status(404).json({ success: false, error: 'Klinika topilmadi' });
+      res.json({ success: true, radius_meters: GEOFENCE_RADIUS_METERS, center: rows[0] });
+    } catch (e) {
+      console.error('[ATTENDANCE geofence save]', e);
+      res.status(500).json({ success: false, error: 'Klinika geozonasini saqlab bo\'lmadi' });
+    }
+  });
+
+  router.get('/mini-app/status', miniAppStaffJwtAuth, async (req, res) => {
+    try {
+      const tenantId = req.user?.tenant_id;
+      const staffId = req.user?.staff_id;
+      if (!tenantId || !staffId) return res.status(403).json({ success: false, error: 'Xodim hisobi topilmadi' });
+      const [staffInfo, events, centers] = await Promise.all([
+        q(
+          `SELECT sm.full_name, sm.role, sm.position, sm.phone, sm.photo_url, sm.face_enrolled, sm.current_shift, t.name AS tenant_name
+             FROM staff_members sm
+             JOIN tenants t ON t.id = sm.tenant_id
+            WHERE sm.tenant_id = $1 AND sm.id = $2 LIMIT 1`,
+          [tenantId, staffId]
+        ),
+        q(
+          `SELECT id, direction, occurred_at, latitude, longitude, location_accuracy_m
+             FROM attendance_events
+            WHERE tenant_id = $1 AND staff_member_id = $2
+              AND subject_type = 'staff'
+              AND occurred_at >= ((now() AT TIME ZONE 'Asia/Tashkent')::date::timestamp - interval '5 hours')
+            ORDER BY occurred_at DESC LIMIT 1`,
+          [tenantId, staffId]
+        ),
+        q(
+          'SELECT attendance_latitude AS latitude, attendance_longitude AS longitude FROM tenants WHERE id = $1',
+          [tenantId]
+        )
+      ]);
+      const s = staffInfo[0];
+      const center = centers[0];
+      res.json({
+        success: true,
+        staff: {
+          id: staffId,
+          name: s?.full_name || req.user.name,
+          role: s?.role || req.user.role || 'staff',
+          position: s?.position || 'Xodim',
+          phone: s?.phone || null,
+          photo_url: s?.photo_url || null,
+          face_enrolled: Boolean(s?.face_enrolled),
+          current_shift: s?.current_shift || 'day',
+          tenant_name: s?.tenant_name || 'Klinika',
+        },
+        geofence: center?.latitude != null && center?.longitude != null ? {
+          latitude: Number(center.latitude),
+          longitude: Number(center.longitude),
+          radius_meters: GEOFENCE_RADIUS_METERS,
+        } : null,
+        last_event: events[0] || null,
+      });
+    } catch (e) {
+      console.error('[ATTENDANCE mini status]', e);
+      res.status(500).json({ success: false, error: 'Davomat holatini olib bo\'lmadi' });
+    }
+  });
+
+  // Xodimning yuzini birinchi marta Telegram Mini App orqali ro'yxatdan o'tkazish
+  router.post('/mini-app/enroll-face', miniAppStaffJwtAuth, async (req, res) => {
+    try {
+      const tenantId = req.user?.tenant_id;
+      const staffId = req.user?.staff_id;
+      if (!tenantId || !staffId) return res.status(403).json({ success: false, error: 'Xodim hisobi topilmadi' });
+
+      const { face_image } = req.body || {};
+      if (!face_image || typeof face_image !== 'string' || face_image.length < 100) {
+        return res.status(400).json({ success: false, error: 'Yuz tasviri yaroqsiz' });
+      }
+
+      // Base64 rasmni fayl sifatida saqlash
+      const base64Data = face_image.replace(/^data:image\/\w+;base64,/, '');
+      const buffer = Buffer.from(base64Data, 'base64');
+      
+      const dir = path.join(process.cwd(), 'public', 'uploads', 'faces', String(tenantId));
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+      const filename = `staff_${staffId}_${Date.now()}.jpg`;
+      const filePath = path.join(dir, filename);
+      fs.writeFileSync(filePath, buffer);
+
+      const photoUrl = `/uploads/faces/${tenantId}/${filename}`;
+
+      await q(
+        `UPDATE staff_members
+            SET photo_url = $1, face_enrolled = true, updated_at = NOW()
+          WHERE tenant_id = $2 AND id = $3`,
+        [photoUrl, tenantId, staffId]
+      );
+
+      res.json({ success: true, message: 'Yuz muvaffaqiyatli ro‘yxatdan o‘tkazildi', photo_url: photoUrl });
+    } catch (e) {
+      console.error('[ATTENDANCE enroll face]', e);
+      res.status(500).json({ success: false, error: 'Yuzni ro‘yxatdan o‘tkazib bo‘lmadi' });
+    }
+  });
+
+  // Klinika Garoo kamerasi agenti uchun xodimlarning yuz fotosuratlari ro'yxati
+  router.get('/staff-faces', deviceAuth, async (req, res) => {
+    try {
+      const tenantId = req.deviceTenantId;
+      const rows = await q(
+        `SELECT id, full_name, role, position, photo_url, face_enrolled
+           FROM staff_members
+          WHERE tenant_id = $1 AND is_active = true
+          ORDER BY id ASC`,
+        [tenantId]
+      );
+      res.json({ success: true, count: rows.length, staff: rows });
+    } catch (e) {
+      console.error('[ATTENDANCE staff faces]', e);
+      res.status(500).json({ success: false, error: 'Xodimlar ro‘yxatini olib bo‘lmadi' });
+    }
+  });
+
+  const miniEventSchema = z.object({
+    direction: z.enum(['in', 'out']),
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracy: z.number().min(0).max(10000),
+    liveness_score: z.number().min(0).max(1).optional(),
+    frame_count: z.number().int().min(1).max(50).optional(),
+    confidence: z.number().min(0).max(1).optional(),
+    liveness_ok: z.boolean().optional(),
+    face_snapshot: z.string().max(3_000_000).optional(),
+  });
+
+  router.post('/mini-app/events', miniAppStaffJwtAuth, async (req, res) => {
+    const parsed = miniEventSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ success: false, error: 'Joylashuv yoki amal ma\'lumoti noto\'g\'ri' });
+    const tenantId = req.user?.tenant_id;
+    const staffId = req.user?.staff_id;
+    if (!tenantId || !staffId) return res.status(403).json({ success: false, error: 'Xodim hisobi topilmadi' });
+    if (!checkRate(`attendance-mini-event:${staffId}`, 10, 60_000)) {
+      return res.status(429).json({ success: false, error: 'Juda ko‘p urinish. Birozdan keyin qayta urinib ko‘ring.' });
+    }
+    const { direction, latitude, longitude, accuracy } = parsed.data;
+      const centers = await q(
+        'SELECT attendance_latitude AS latitude, attendance_longitude AS longitude FROM tenants WHERE id = $1',
+        [tenantId]
+      );
+      const center = centers[0];
+      if (center?.latitude == null || center?.longitude == null) {
+        return res.status(409).json({ success: false, error: 'Klinika geozonasi sozlanmagan. Administrator bilan bog\'laning.' });
+      }
+      if (accuracy > GEOFENCE_RADIUS_METERS) {
+        return res.status(422).json({ success: false, error: 'Joylashuv aniqligi yetarli emas. GPS aniqligini yoqib, qayta urinib ko\'ring.' });
+      }
+      const distance = distanceMeters(Number(center.latitude), Number(center.longitude), latitude, longitude);
+      if (distance + accuracy > GEOFENCE_RADIUS_METERS && direction === 'in') {
+        return res.status(403).json({
+          success: false,
+          error: `Siz klinika markazidan taxminan ${Math.round(distance)} m uzoqdasiz (GPS aniqligi ±${Math.round(accuracy)} m). Davomatni qayd etish uchun 100 m radius ichida, aniqroq GPS bilan urinib ko‘ring.`,
+          inside_geofence: false,
+          distance_meters: Math.round(distance),
+          radius_meters: GEOFENCE_RADIUS_METERS,
+        });
+      }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const staffLock = await client.query(
+        `SELECT id FROM staff_members
+          WHERE tenant_id = $1 AND id = $2 AND is_active = true
+          FOR UPDATE`,
+        [tenantId, staffId]
+      );
+      if (!staffLock.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ success: false, error: 'Xodim hisobi faol emas' });
+      }
+      const last = await client.query(
+        `SELECT direction FROM attendance_events
+          WHERE tenant_id = $1 AND staff_member_id = $2 AND subject_type = 'staff'
+            AND occurred_at >= ((now() AT TIME ZONE 'Asia/Tashkent')::date::timestamp - interval '5 hours')
+          ORDER BY occurred_at DESC LIMIT 1 FOR UPDATE`,
+        [tenantId, staffId]
+      );
+      if (last.rows[0]?.direction === direction) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ success: false, error: direction === 'in' ? 'Bugun ishga kelganingiz qayd qilingan' : 'Bugun ishdan ketganingiz qayd qilingan' });
+      }
+      const livenessScore = parsed.data.liveness_score != null ? parsed.data.liveness_score : null;
+      const frameCount = parsed.data.frame_count != null ? parsed.data.frame_count : null;
+      const livenessOk = Boolean(parsed.data.liveness_ok);
+      const confidence = parsed.data.confidence != null ? parsed.data.confidence : (livenessOk ? 0.98 : null);
+
+      const inserted = await client.query(
+        `INSERT INTO attendance_events
+           (tenant_id, person_name, staff_member_id, direction, occurred_at, source,
+            subject_type, latitude, longitude, location_accuracy_m, liveness_score, frame_count, liveness_ok, confidence)
+         SELECT $1, s.full_name, s.id, $3, now(), 'telegram', 'staff', $4, $5, $6, $7, $8, $9, $10
+           FROM staff_members s
+          WHERE s.tenant_id = $1 AND s.id = $2 AND s.is_active = true
+         RETURNING id, direction, occurred_at, latitude, longitude, location_accuracy_m, liveness_ok`,
+        [tenantId, staffId, direction, latitude, longitude, accuracy, livenessScore, frameCount, livenessOk, confidence]
+      );
+      if (!inserted.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ success: false, error: 'Xodim hisobi faol emas' });
+      }
+      await client.query('COMMIT');
+      res.status(201).json({ success: true, event: inserted.rows[0] });
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('[ATTENDANCE mini event]', e);
+      res.status(500).json({ success: false, error: 'Davomatni saqlashda xatolik' });
+    } finally {
+      client.release();
+    }
+  });
+
+  // Mini App ochiq turgan vaqtda geozonadan chiqishni kuzatamiz. Telegram
+  // WebView fon rejimida joylashuvni kafolatlamaydi; server faqat haqiqiy
+  // Telegram initData bilan kelgan kuzatuvlarni qabul qiladi.
+  router.post('/mini-app/location', miniAppStaffJwtAuth, async (req, res) => {
+    const parsed = z.object({
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+      accuracy: z.number().min(0).max(10000),
+    }).safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ success: false, error: 'Joylashuv ma\'lumoti noto\'g\'ri' });
+    const tenantId = req.user?.tenant_id;
+    const staffId = req.user?.staff_id;
+    if (!tenantId || !staffId) return res.status(403).json({ success: false, error: 'Xodim hisobi topilmadi' });
+    if (!checkRate(`attendance-mini-location:${staffId}`, 5, 60_000)) {
+      return res.status(429).json({ success: false, error: 'Joylashuv tez-tez yuborildi' });
+    }
+    const { latitude, longitude, accuracy } = parsed.data;
+    if (accuracy > GEOFENCE_RADIUS_METERS) return res.json({ success: true, location_reliable: false });
+    try {
+      const centers = await q(
+        'SELECT attendance_latitude AS latitude, attendance_longitude AS longitude FROM tenants WHERE id = $1',
+        [tenantId]
+      );
+      const center = centers[0];
+      if (center?.latitude == null || center?.longitude == null) {
+        return res.status(409).json({ success: false, error: 'Klinika geozonasi sozlanmagan' });
+      }
+      const distance = distanceMeters(Number(center.latitude), Number(center.longitude), latitude, longitude);
+      if (distance - accuracy <= GEOFENCE_RADIUS_METERS) {
+        return res.json({ success: true, inside_geofence: distance <= GEOFENCE_RADIUS_METERS, boundary_uncertain: distance > GEOFENCE_RADIUS_METERS });
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const staffLock = await client.query(
+          `SELECT id FROM staff_members WHERE tenant_id = $1 AND id = $2 AND is_active = true FOR UPDATE`,
+          [tenantId, staffId]
+        );
+        if (!staffLock.rows[0]) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({ success: false, error: 'Xodim hisobi faol emas' });
+        }
+        const last = await client.query(
+          `SELECT direction FROM attendance_events
+            WHERE tenant_id = $1 AND staff_member_id = $2 AND subject_type = 'staff'
+              AND occurred_at >= ((now() AT TIME ZONE 'Asia/Tashkent')::date::timestamp - interval '5 hours')
+            ORDER BY occurred_at DESC LIMIT 1`,
+          [tenantId, staffId]
+        );
+        if (last.rows[0]?.direction !== 'in') {
+          await client.query('COMMIT');
+          return res.json({ success: true, inside_geofence: false, already_checked_out: true });
+        }
+        const inserted = await client.query(
+          `INSERT INTO attendance_events
+             (tenant_id, person_name, staff_member_id, direction, occurred_at, source,
+              subject_type, latitude, longitude, location_accuracy_m, flag)
+           SELECT $1, full_name, id, 'out', now(), 'telegram', 'staff', $3, $4, $5, 'outside_geofence'
+             FROM staff_members WHERE tenant_id = $1 AND id = $2
+           RETURNING id, direction, occurred_at, latitude, longitude, location_accuracy_m`,
+          [tenantId, staffId, latitude, longitude, accuracy]
+        );
+        await client.query('COMMIT');
+        res.json({ success: true, inside_geofence: false, checked_out: true, event: inserted.rows[0] });
+      } catch (e) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw e;
+      } finally {
+        client.release();
+      }
+    } catch (e) {
+      console.error('[ATTENDANCE mini geofence monitor]', e);
+      res.status(500).json({ success: false, error: 'Geozona holatini tekshirishda xatolik' });
+    }
+  });
+
+  router.get('/mini-app/tasks', miniAppStaffJwtAuth, async (req, res) => {
+    try {
+      const tenantId = req.user.tenant_id;
+      const staffId = req.user.staff_id;
+      const rows = await q(
+        `SELECT id, title, description, due_at, status, done_at, result_note,
+                duty_template_id, generated_for_date, created_at, shift_type
+           FROM staff_tasks
+          WHERE tenant_id = $1 AND staff_member_id = $2
+            AND (generated_for_date = (now() AT TIME ZONE 'Asia/Tashkent')::date
+              OR (duty_template_id IS NULL AND (created_at AT TIME ZONE 'Asia/Tashkent')::date = (now() AT TIME ZONE 'Asia/Tashkent')::date)
+              OR (status <> 'done' AND due_at < now()))
+          ORDER BY (status = 'done') ASC, due_at ASC NULLS LAST, created_at ASC
+          LIMIT 100`,
+        [tenantId, staffId]
+      );
+      const tasks = rows.map((task) => ({ ...task, overdue: isOverdue(task) }));
+      res.json({ success: true, date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' }), tasks });
+    } catch (e) {
+      console.error('[ATTENDANCE mini tasks]', e);
+      res.status(500).json({ success: false, error: 'Kunlik vazifalarni olib bo\'lmadi' });
+    }
+  });
+
+  router.post('/mini-app/shift', miniAppStaffJwtAuth, async (req, res) => {
+    try {
+      const shift = req.body?.shift === 'night' ? 'night' : 'day';
+      await q(
+        'UPDATE staff_members SET current_shift = $1 WHERE tenant_id = $2 AND id = $3',
+        [shift, req.user.tenant_id, req.user.staff_id]
+      );
+      res.json({ success: true, current_shift: shift });
+    } catch (e) {
+      console.error('[ATTENDANCE shift update]', e);
+      res.status(500).json({ success: false, error: 'Smenani yangilab bo\'lmadi' });
+    }
+  });
+
+  router.patch('/mini-app/tasks/:id', miniAppStaffJwtAuth, async (req, res) => {
+    const taskId = String(req.params.id || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(taskId)) {
+      return res.status(400).json({ success: false, error: 'Vazifa ID noto\'g\'ri' });
+    }
+    const parsed = z.object({ status: z.enum(['in_progress', 'done']) }).safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ success: false, error: 'Vazifa holati noto\'g\'ri' });
+    try {
+      const current = await q(
+        'SELECT id, status FROM staff_tasks WHERE tenant_id = $1 AND staff_member_id = $2 AND id = $3',
+        [req.user.tenant_id, req.user.staff_id, taskId]
+      );
+      if (!current[0]) return res.status(404).json({ success: false, error: 'Vazifa topilmadi' });
+      if (!canTransition(current[0].status, parsed.data.status)) {
+        return res.status(409).json({ success: false, error: 'Vazifa holati allaqachon o‘zgargan' });
+      }
+      const allowedPrevious = parsed.data.status === 'done' ? ['pending', 'in_progress'] : ['pending'];
+      const rows = await q(
+        `UPDATE staff_tasks
+            SET status = $4::varchar,
+                done_at = CASE WHEN $4::varchar = 'done' THEN now() ELSE done_at END,
+                updated_at = now()
+          WHERE tenant_id = $1 AND staff_member_id = $2 AND id = $3 AND status = ANY($5::varchar[])
+          RETURNING id, title, status, done_at, shift_type`,
+        [req.user.tenant_id, req.user.staff_id, taskId, parsed.data.status, allowedPrevious]
+      );
+      if (!rows[0]) return res.status(409).json({ success: false, error: 'Vazifa holati allaqachon o‘zgargan' });
+      res.json({ success: true, task: rows[0] });
+    } catch (e) {
+      console.error('[ATTENDANCE mini task update]', e);
+      res.status(500).json({ success: false, error: 'Vazifa holatini yangilab bo\'lmadi' });
+    }
+  });
 
   // ── AGENT: hodisalarni qabul qilish ───────────────────────
 
@@ -86,9 +551,14 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
         const subjectType = ev.subject_type || parsedSubject.subjectType;
         const personName = ev.subject_type ? ev.person_name : parsedSubject.personName;
 
-        // Server qayta tekshiruvi — shubhali hodisa ham SAQLANADI
-        // (dalil yo'qolmasin), faqat flag bilan ko'rinadi.
+        // Server qayta tekshiruvi: past ishonch (bemorlar), soxta rasm yoki kam kadr
         const check = validateFaceEvent(ev);
+        if (!check.ok) {
+          // Ishonchsiz yuz aniqlash rad etiladi (bemorlar xodimga o'xshab qolib 'keldi' bo'lmasligi uchun)
+          console.warn(`[ATTENDANCE REJECTED] ${personName} (${subjectType}): ${check.flag}, confidence=${ev.confidence}`);
+          duplicates += 1;
+          continue;
+        }
 
         // Yaqin oynada shu odamning shu yo'nalishdagi hodisasi bormi?
         const { rows } = await client.query(
@@ -192,6 +662,7 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
            FROM attendance_events
           WHERE tenant_id = $1 AND date(occurred_at AT TIME ZONE 'Asia/Tashkent') = $2::date
             AND subject_type = 'staff'
+            AND (flag IS NULL OR flag NOT LIKE 'rejected%')
        )
        SELECT person_name,
               min(occurred_at) FILTER (WHERE direction = 'in')  AS first_in,
@@ -284,6 +755,7 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
       const params = type === 'all' ? [tenantId, d] : [tenantId, d, type];
       const rows = await q(
         `SELECT person_name, direction, occurred_at, confidence, source,
+                latitude, longitude, location_accuracy_m,
                 subject_type, frame_count, liveness_score, liveness_ok, flag
            FROM attendance_events
           WHERE tenant_id = $1 AND date(occurred_at AT TIME ZONE 'Asia/Tashkent') = $2::date${where}

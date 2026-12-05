@@ -8,6 +8,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { safeError } from '../services/safe-error.js';
 import { correlateWarehouseEvents, summarizeWarehouse } from '../services/warehouse-service.js';
+import { barcodeMemoryIndex } from '../services/barcode-index.js';
 
 // ─── Local rate limiters ───────────────────────────────────
 const inventoryLimiter = rateLimit({
@@ -46,6 +47,8 @@ export default function inventoryRoutes(
   upload
 ) {
   const router = Router();
+  // Xotiradagi (RAM) tezkor indeksni ishga tushirish (0.01 - 0.05 ms lookup)
+  barcodeMemoryIndex.init(pool).catch((e) => console.error('[BarcodeIndexInitError]', e));
 
   // ─── DB helpers ─────────────────────────────────────────
   const q = async (sql, params = []) => { const r = await pool.query(sql, params); return r.rows; };
@@ -75,7 +78,7 @@ export default function inventoryRoutes(
   // ============================================================
 
   // GET /inventory/status — all items with batch count & low-stock
-  router.get('/inventory/status', authMiddleware, checkRole('admin', 'ceo'), async (req, res) => {
+  router.get('/inventory/status', authMiddleware, checkRole('admin', 'ceo', 'doctor', 'nurse', 'receptionist', 'cashier', 'staff'), async (req, res) => {
     try {
       const tenantId = getTenantId(req);
       const items = await q(
@@ -451,17 +454,30 @@ export default function inventoryRoutes(
       if (code.length < 4 || code.length > 64) {
         throw routeError(400, "Shtrix-kod 4-64 belgidan iborat bo'lishi kerak");
       }
-      const item = await qGet(
-        'SELECT * FROM inventory_items WHERE tenant_id = $1 AND barcode = $2',
-        [tenantId, code]
-      );
+      const start = process.hrtime.bigint();
+      let item = barcodeMemoryIndex.lookup(tenantId, code);
+      let memoryHit = true;
+
+      if (!item) {
+        memoryHit = false;
+        item = await qGet(
+          `SELECT * FROM inventory_items 
+           WHERE tenant_id = $1 
+             AND (barcode = $2 OR sku = $2 OR (barcodes IS NOT NULL AND barcodes @> $3::jsonb))`,
+          [tenantId, code, JSON.stringify([{ barcode: code }])]
+        );
+        if (item) {
+          barcodeMemoryIndex.indexItem(tenantId, item);
+        }
+      }
+      const lookupMs = Number(process.hrtime.bigint() - start) / 1e6;
       if (!item) {
         return res.status(404).json({
           success: false, code: 'NOT_FOUND', barcode: code,
           error: "Bu shtrix-kod hech qaysi tovarga biriktirilmagan",
         });
       }
-      res.json({ success: true, item });
+      res.json({ success: true, item, memory_hit: memoryHit, lookup_time_ms: lookupMs });
     } catch (e) { safeError(res, e, e.status || 500); }
   });
 
@@ -642,7 +658,7 @@ export default function inventoryRoutes(
   // GET /inventory/camera-evidence?date=&zone=&window= — ombor-kamera korrelyatsiyasi (PR #12)
   // Har bir kirim/chiqimga o'sha payt ombor zonasida kamera hodisasi
   // bo'lganmi. Kamera yo'q = signal, jazo emas.
-  router.get('/inventory/camera-evidence', authMiddleware, checkRole('admin', 'ceo'), async (req, res) => {
+  router.get('/inventory/camera-evidence', authMiddleware, checkRole('admin', 'ceo', 'doctor', 'nurse', 'receptionist', 'cashier', 'staff'), async (req, res) => {
     try {
       const tenantId = getTenantId(req);
       const date = req.query.date && String(req.query.date);

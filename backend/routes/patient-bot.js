@@ -104,6 +104,27 @@ export default function patientBotRoutes(pool) {
       if (!token) return;
 
       try {
+        if (text === '/davomat') {
+          const staff = (await pool.query(
+            `SELECT full_name FROM staff_members
+              WHERE telegram_id = $1 AND is_active = true LIMIT 1`,
+            [telegramId]
+          )).rows[0];
+          if (!staff) {
+            await tgSendMessage(token, chatId, 'Davomat Mini App faqat klinika reestriga Telegram IDsi kiritilgan faol xodimlar uchun ochiladi.');
+            return;
+          }
+          const publicUrl = String(process.env.PUBLIC_URL || '').replace(/\/$/, '');
+          if (!publicUrl) {
+            await tgSendMessage(token, chatId, 'Davomat sahifasi manzili sozlanmagan. Klinika administratoriga murojaat qiling.');
+            return;
+          }
+          await tgSendMessage(token, chatId, `Salom, *${staff.full_name}*. Davomatni belgilash uchun tugmani bosing.`, {
+            reply_markup: { inline_keyboard: [[{ text: '📍 Davomatni ochish', web_app: { url: `${publicUrl}/staff-attendance.html` } }]] },
+          });
+          return;
+        }
+
         // 3) Bemorni topamiz (telegram_id -> patients)
         const { rows } = await pool.query(
           `SELECT p.id AS patient_id, p.tenant_id, p.first_name, p.last_name,

@@ -18,6 +18,10 @@ const serviceSchema = z.object({
   icon: z.string().trim().max(8).optional().nullable(),
   description: z.string().max(2000).optional().nullable(),
   price: z.coerce.number().min(0).max(1_000_000_000),
+  foreign_price: z.coerce.number().min(0).max(1_000_000_000).optional().nullable(),
+  doctor_share: z.coerce.number().min(0).max(100).optional().nullable(),
+  lab_norm: z.string().max(2000).optional().nullable(),
+  source: z.string().max(50).optional().nullable(),
   duration_min: z.coerce.number().int().min(1).max(24 * 60).optional().nullable(),
   active: z.coerce.boolean().optional(),
 });
@@ -47,6 +51,9 @@ export default function servicesRoutes(pool, authMiddleware, checkRole, serverEr
       if (specialty) { params.push(specialty); where += ` AND specialty = $${params.length}`; }
       const rows = await q(
         `SELECT id, name, category, specialty, icon, description, price::float8 AS price,
+                COALESCE(foreign_price, price)::float8 AS foreign_price,
+                COALESCE(doctor_share, 0)::float8 AS doctor_share,
+                lab_norm, source,
                 duration_min, active, COALESCE(is_consultation, false) AS is_consultation,
                 created_at, updated_at
          FROM services_catalog WHERE ${where} ORDER BY category NULLS LAST, name`,
@@ -60,6 +67,9 @@ export default function servicesRoutes(pool, authMiddleware, checkRole, serverEr
     try {
       const row = await qGet(
         `SELECT id, name, category, specialty, icon, description, price::float8 AS price,
+                COALESCE(foreign_price, price)::float8 AS foreign_price,
+                COALESCE(doctor_share, 0)::float8 AS doctor_share,
+                lab_norm, source,
                 duration_min, active, COALESCE(is_consultation, false) AS is_consultation,
                 created_at, updated_at
          FROM services_catalog WHERE tenant_id = $1 AND id = $2`,
@@ -81,12 +91,15 @@ export default function servicesRoutes(pool, authMiddleware, checkRole, serverEr
       const id = uuidv4();
       const row = await qGet(
         `INSERT INTO services_catalog
-           (id, tenant_id, name, category, specialty, icon, description, price, duration_min, active)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10, TRUE))
+           (id, tenant_id, name, category, specialty, icon, description, price, foreign_price, doctor_share, lab_norm, source, duration_min, active)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,COALESCE($14, TRUE))
          RETURNING id, name, category, specialty, icon, description, price::float8 AS price,
+                   COALESCE(foreign_price, price)::float8 AS foreign_price,
+                   COALESCE(doctor_share, 0)::float8 AS doctor_share,
+                   lab_norm, source,
                    duration_min, active, created_at, updated_at`,
         [id, tid(req), d.name, d.category || null, d.specialty || null, d.icon || null,
-         d.description || null, d.price, d.duration_min ?? 15, d.active]
+         d.description || null, d.price, d.foreign_price || d.price, d.doctor_share || 0, d.lab_norm || null, d.source || 'falcon', d.duration_min ?? 15, d.active]
       );
       res.status(201).json({ success: true, service: row });
     } catch (e) { serverError(res, e); }

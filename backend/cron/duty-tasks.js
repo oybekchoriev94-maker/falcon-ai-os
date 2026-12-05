@@ -22,9 +22,10 @@ async function tick() {
       INSERT INTO staff_tasks
         (tenant_id, staff_member_id, staff_name, title, description, due_at, duty_template_id, generated_for_date)
       SELECT s.tenant_id, s.id, s.full_name, dt.title, dt.description,
-             (CURRENT_DATE::text || ' ${DUE_TIME}')::timestamptz,
-             dt.id, CURRENT_DATE
+             (d.clinic_date::timestamp + TIME '${DUE_TIME}') AT TIME ZONE 'Asia/Tashkent',
+             dt.id, d.clinic_date
         FROM staff_members s
+        CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Tashkent')::date AS clinic_date) d
         JOIN duty_templates dt
           ON dt.tenant_id = s.tenant_id AND dt.position = s.position AND dt.is_active
        WHERE s.is_active

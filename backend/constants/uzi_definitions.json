@@ -1,0 +1,209 @@
+{
+  "clinic_info": {
+    "name": "Частная клиника «Октош» от ЧП «ГулнигорШифоМед»",
+    "address": "Сурхандарьинская область, Термезский район",
+    "portal": "falconmedai.uz",
+    "phone": "+998 76 221-00-50"
+  },
+  "devices": [
+    "MINDRAY CONSONA I9",
+    "RESONA I9",
+    "SAMSUNG RS80A",
+    "CONSONA N9"
+  ],
+  "templates": {
+    "prostata": {
+      "key": "prostata",
+      "title": "УЗИ предстательной железы",
+      "title_uz": "Prostata bezi UZI",
+      "default_device": "MINDRAY CONSONA I9",
+      "icon": "Prostate",
+      "fields": [
+        { "id": "contours", "label": "Контуры", "type": "select", "options": ["ровные, чёткие", "неровные, нечёткие"], "default": "ровные, чёткие" },
+        { "id": "length_mm", "label": "Длина (мм)", "type": "number", "norm": "25-40 мм", "default": 34 },
+        { "id": "width_mm", "label": "Ширина (мм)", "type": "number", "norm": "27-45 мм", "default": 38 },
+        { "id": "thickness_mm", "label": "Толщина (мм)", "type": "number", "norm": "16-25 мм", "default": 21 },
+        { "id": "echostructure", "label": "Эхоструктура", "type": "select", "options": ["однородная", "неоднородная"], "default": "однородная" },
+        { "id": "echogenicity", "label": "Эхогенность", "type": "select", "options": ["внутренняя часть гипоэхогенная, наружная средней эхогенности", "средняя", "повышена", "понижена"], "default": "внутренняя часть гипоэхогенная, наружная средней эхогенности" },
+        { "id": "volume_cm3", "label": "Объём железы (см3)", "type": "number", "norm": "до 25-30 см3", "default": 22 },
+        { "id": "residual_urine_ml", "label": "Объём остаточной мочи (мл)", "type": "number", "norm": "до 20-30 мл", "default": 0 },
+        { "id": "conclusion", "label": "Заключение", "type": "textarea", "default": "Эхографические признаки возрастной нормы предстательной железы. Остаточной мочи нет." }
+      ]
+    },
+    "pregnancy_1": {
+      "key": "pregnancy_1",
+      "title": "УЗИ в I триместре беременности",
+      "title_uz": "Homiladorlik I trimestr UZI",
+      "default_device": "MINDRAY CONSONA I9",
+      "icon": "Baby",
+      "fields": [
+        { "id": "fetal_egg_visual", "label": "В полости матки визуализируется", "type": "text", "default": "1 плодное яйцо" },
+        { "id": "egg_diameter_mm", "label": "Диаметр плодного яйца (мм)", "type": "number", "norm": "соответствует сроку", "default": 28 },
+        { "id": "yolk_sac", "label": "Желточный мешок", "type": "text", "default": "визуализируется, d=4.2 мм" },
+        { "id": "ktr_mm", "label": "Копчико-теменной размер (КТР, мм)", "type": "number", "default": 18 },
+        { "id": "heartbeat", "label": "Сердцебиение плода", "type": "select", "options": ["ритмичное (150 уд/мин)", "неритмичное", "не визуализируется"], "default": "ритмичное (150 уд/мин)" },
+        { "id": "movements", "label": "Движения плода", "type": "select", "options": ["ритмичные / активные", "ограничены", "не визуализируются"], "default": "ритмичные / активные" },
+        { "id": "chorion_loc", "label": "Хорион расположен по", "type": "select", "options": ["задней стенке", "передней стенке", "дну матки"], "default": "задней стенке" },
+        { "id": "chorion_structure", "label": "Структура хориона", "type": "select", "options": ["однородная", "неоднородная"], "default": "однородная" },
+        { "id": "weeks", "label": "Срок беременности (недель)", "type": "number", "default": 8 },
+        { "id": "conclusion", "label": "Заключение", "type": "textarea", "default": "Беременность 8 недель по величине плода. Прогрессирует." }
+      ]
+    },
+    "prenatal_screening": {
+      "key": "prenatal_screening",
+      "title": "Протокол пренатального скринингового УЗИ",
+      "title_uz": "Prenatal skrining UZI (II-III trimestr)",
+      "default_device": "MINDRAY CONSONA I9",
+      "icon": "HeartHandshake",
+      "fields": [
+        { "id": "fetal_presentation", "label": "Предлежание плода", "type": "select", "options": ["головное", "тазовое", "поперечное"], "default": "головное" },
+        { "id": "bpr_mm", "label": "БПР головы (мм)", "type": "number", "default": 54 },
+        { "id": "head_circ_mm", "label": "Окружность головы (ОГ, мм)", "type": "number", "default": 198 },
+        { "id": "abdom_circ_mm", "label": "Окружность живота (ОЖ, мм)", "type": "number", "default": 182 },
+        { "id": "femur_left_mm", "label": "Длина бедренной кости левой (мм)", "type": "number", "default": 39 },
+        { "id": "femur_right_mm", "label": "Длина бедренной кости правой (мм)", "type": "number", "default": 39 },
+        { "id": "humerus_left_mm", "label": "Длина плечевой кости левой (мм)", "type": "number", "default": 36 },
+        { "id": "humerus_right_mm", "label": "Длина плечевой кости правой (мм)", "type": "number", "default": 36 },
+        { "id": "beclard_core", "label": "Ядро Беклара", "type": "text", "norm": "≥ 5 мм", "default": "норма (≥ 5 мм)" },
+        { "id": "cerebellum_mpr", "label": "МПР мозжечка", "type": "text", "norm": "≥ 53 мм", "default": "норма (≥ 53 мм)" },
+        { "id": "heart_rate", "label": "Сердцебиение плода (уд/мин)", "type": "number", "norm": "120-160 уд/мин", "default": 144 },
+        { "id": "movements", "label": "Движения плода", "type": "select", "options": ["активные", "ограничены"], "default": "активные" },
+        { "id": "cord_vessels", "label": "Сосуды пуповины", "type": "select", "options": ["3 сосуда", "2 сосуда"], "default": "3 сосуда" },
+        { "id": "placenta_loc", "label": "Расположение плаценты", "type": "select", "options": ["по задней стенке", "по передней стенке", "в дне матки"], "default": "по задней стенке" },
+        { "id": "placenta_thick_mm", "label": "Толщина плаценты (мм)", "type": "number", "default": 24 },
+        { "id": "placenta_maturity", "label": "Степень зрелости плаценты", "type": "select", "options": ["O", "I", "II", "III"], "default": "I" },
+        { "id": "placenta_os_dist_mm", "label": "Расстояние до в/зева (мм)", "type": "number", "default": 55 },
+        { "id": "amniotic_fluid", "label": "Околоплодные воды", "type": "select", "options": ["нормальное количество, чистые", "маловодие", "многоводие"], "default": "нормальное количество, чистые" },
+        { "id": "uterine_tone", "label": "Тонус матки", "type": "select", "options": ["не изменен", "повышен по передней стенке", "повышен по задней стенке"], "default": "не изменен" },
+        { "id": "cord_loop", "label": "Обвитие пуповиной", "type": "select", "options": ["нет", "вокруг шеи однократное", "двукратное"], "default": "нет" },
+        { "id": "lower_uterine_segment_mm", "label": "Нижний сегмент матки (мм)", "type": "number", "default": 4.5 },
+        { "id": "weeks", "label": "Срок беременности (недель)", "type": "number", "default": 22 },
+        { "id": "conclusion", "label": "Заключение", "type": "textarea", "default": "Беременность 22 недели по величине плода. Прогрессирует. Данных за врожденные пороки развития не выявлено." },
+        { "id": "recommendations", "label": "Рекомендовано", "type": "textarea", "default": "Плановый УЗ-контроль в 30-32 недели." }
+      ]
+    },
+    "obp": {
+      "key": "obp",
+      "title": "УЗИ органов брюшной полости (ОБП)",
+      "title_uz": "Qorin bo'shlig'i a'zolari UZI",
+      "default_device": "MINDRAY CONSONA I9",
+      "icon": "Activity",
+      "fields": [
+        { "id": "liver_contours", "label": "Печень: контуры", "type": "select", "options": ["ровные, чёткие", "неровные, нечёткие"], "default": "ровные, чёткие" },
+        { "id": "liver_right_mm", "label": "Правая доля ПЗР (мм)", "type": "number", "norm": "91-140 мм", "default": 125 },
+        { "id": "liver_left_mm", "label": "Левая доля ПЗР (мм)", "type": "number", "norm": "41-82 мм", "default": 58 },
+        { "id": "liver_echostructure", "label": "Печень: эхоструктура", "type": "select", "options": ["однородная, мелкозернистая", "неоднородная"], "default": "однородная, мелкозернистая" },
+        { "id": "liver_echogenicity", "label": "Печень: эхогенность", "type": "select", "options": ["средняя", "повышена", "понижена"], "default": "средняя" },
+        { "id": "liver_portal_vein_mm", "label": "Воротная вена (VP, мм)", "type": "number", "norm": "8-14 мм", "default": 10 },
+        { "id": "gb_shape", "label": "Желчный пузырь: форма", "type": "text", "default": "овальная" },
+        { "id": "gb_length_mm", "label": "Желчный пузырь: длина (мм)", "type": "number", "norm": "40-100 мм", "default": 68 },
+        { "id": "gb_width_mm", "label": "Желчный пузырь: ширина (мм)", "type": "number", "norm": "20-50 мм", "default": 26 },
+        { "id": "gb_wall_mm", "label": "Толщина стенки желчного (мм)", "type": "number", "norm": "1-3 мм", "default": 2.0 },
+        { "id": "gb_contents", "label": "Содержимое желчного пузыря", "type": "text", "default": "однородное, анэхогенное, конкрементов нет" },
+        { "id": "panc_head_mm", "label": "Поджелудочная: головка (мм)", "type": "number", "norm": "11-32 мм", "default": 24 },
+        { "id": "panc_body_mm", "label": "Поджелудочная: тело (мм)", "type": "number", "norm": "4-21 мм", "default": 15 },
+        { "id": "panc_tail_mm", "label": "Поджелудочная: хвост (мм)", "type": "number", "norm": "7-25 мм", "default": 20 },
+        { "id": "panc_echostructure", "label": "Поджелудочная: эхоструктура", "type": "select", "options": ["однородная", "неоднородная"], "default": "однородная" },
+        { "id": "panc_wirsung", "label": "Вирсунгов проток", "type": "select", "options": ["не расширен", "расширен"], "default": "не расширен" },
+        { "id": "spleen_size_mm", "label": "Селезенка: размеры (мм)", "type": "text", "norm": "до 120х50 мм", "default": "98х42 мм" },
+        { "id": "spleen_vein_mm", "label": "Селезеночная вена (мм)", "type": "number", "norm": "до 9 мм", "default": 6 },
+        { "id": "right_kidney_size", "label": "Правая почка: размеры", "type": "text", "norm": "75-130 х 35-50 мм", "default": "104х44 мм, ТПП 16 мм" },
+        { "id": "left_kidney_size", "label": "Левая почка: размеры", "type": "text", "norm": "75-130 х 35-50 мм", "default": "106х45 мм, ТПП 17 мм" },
+        { "id": "kidneys_chls", "label": "ЧЛС обеих почек", "type": "select", "options": ["не расширена, конкрементов нет", "расширена справа", "расширена слева", "микролиты"], "default": "не расширена, конкрементов нет" },
+        { "id": "conclusion", "label": "Заключение", "type": "textarea", "default": "Эхографические признаки нормы органов брюшной полости и почек. Органической патологии не выявлено." },
+        { "id": "recommendations", "label": "Рекомендовано", "type": "textarea", "default": "Консультация терапевта по показаниям. Контрольное УЗИ 1 раз в год." }
+      ]
+    },
+    "ginekologiya": {
+      "key": "ginekologiya",
+      "title": "УЗИ матки и придатков",
+      "title_uz": "Kichik chanoq va Bachadon UZI",
+      "default_device": "MINDRAY CONSONA I9",
+      "icon": "Layers",
+      "fields": [
+        { "id": "method", "label": "Метод исследования", "type": "select", "options": ["трансвагинальное", "трансабдоминальное"], "default": "трансвагинальное" },
+        { "id": "last_period", "label": "Последняя менструация / менопауза", "type": "text", "default": "сохранен регулярный цикл" },
+        { "id": "uterus_position", "label": "Положение матки", "type": "select", "options": ["anteflexio-versio", "retroflexio", "nonversio"], "default": "anteflexio-versio" },
+        { "id": "uterus_shape", "label": "Форма матки", "type": "select", "options": ["грушевидная", "округлая", "неправильная"], "default": "грушевидная" },
+        { "id": "uterus_long_mm", "label": "Продольный размер (мм)", "type": "number", "norm": "50-70 мм", "default": 56 },
+        { "id": "uterus_thick_mm", "label": "Толщина матки (мм)", "type": "number", "norm": "34-48 мм", "default": 38 },
+        { "id": "uterus_width_mm", "label": "Ширина матки (мм)", "type": "number", "norm": "40-55 мм", "default": 48 },
+        { "id": "myometrium", "label": "Миометрий", "type": "select", "options": ["однородной эхоструктуры", "неоднородной эхоструктуры, диффузные изменения"], "default": "однородной эхоструктуры" },
+        { "id": "endometrium_mm", "label": "Толщина эндометрия (мм)", "type": "number", "default": 8.5 },
+        { "id": "endometrium_struct", "label": "Эхоструктура эндометрия", "type": "text", "default": "однородный, трехслойный, соответствует фазе цикла" },
+        { "id": "cervix_mm", "label": "Шейка матки (мм)", "type": "text", "default": "32х24 мм, контуры четкие" },
+        { "id": "endocervix_mm", "label": "Эндоцервикс (толщина до мм)", "type": "number", "default": 2.0 },
+        { "id": "right_ovary_mm", "label": "Правый яичник (мм)", "type": "text", "norm": "20-37 х 16-22 мм", "default": "28х18 мм, фолликулы d 4-6 мм" },
+        { "id": "left_ovary_mm", "label": "Левый яичник (мм)", "type": "text", "norm": "20-37 х 16-22 мм", "default": "27х17 мм, фолликулы d 4-6 мм" },
+        { "id": "fallopian_tubes", "label": "Маточные трубы", "type": "text", "default": "не визуализируются (норма)" },
+        { "id": "free_fluid", "label": "Свободная жидкость в малом тазу", "type": "select", "options": ["не визуализируется", "в незначительном количестве", "в умеренном количестве"], "default": "не визуализируется" },
+        { "id": "conclusion", "label": "Заключение", "type": "textarea", "default": "Эхографическая картина нормы матки и придатков. Патологических изменений не выявлено." },
+        { "id": "recommendations", "label": "Рекомендовано", "type": "textarea", "default": "Консультация гинеколога в плановом порядке." }
+      ]
+    },
+    "breast": {
+      "key": "breast",
+      "title": "УЗИ молочных желез",
+      "title_uz": "Ko'krak bezi UZI (Mammologiya)",
+      "default_device": "SAMSUNG RS80A",
+      "icon": "Heart",
+      "fields": [
+        { "id": "symmetry", "label": "Симметричность", "type": "select", "options": ["симметричны", "асимметричны"], "default": "симметричны" },
+        { "id": "skin", "label": "Кожа и соски", "type": "text", "default": "без УЗ-признаков патологии" },
+        { "id": "diff_tissue", "label": "Дифференциация тканей", "type": "select", "options": ["хорошая", "нечеткая"], "default": "хорошая" },
+        { "id": "gland_right_mm", "label": "Железистая ткань справа (мм)", "type": "number", "default": 13 },
+        { "id": "gland_left_mm", "label": "Железистая ткань слева (мм)", "type": "number", "default": 13 },
+        { "id": "ducts_status", "label": "Млечные протоки", "type": "text", "default": "не расширены, до 1.8 мм, соответствуют возрастной норме" },
+        { "id": "focal_changes", "label": "Очаговые изменения структуры", "type": "select", "options": ["не выявлены", "киста справа", "киста слева", "фиброаденома"], "default": "не выявлены" },
+        { "id": "quadrants_detail", "label": "Детализация по квадрантам (ВВК, ВНК, НВК, ННК)", "type": "text", "default": "Очаговых образований во всех квадрантах обеих желез не выявлено" },
+        { "id": "lymph_nodes", "label": "Зоны лимфооттока (подмышечные и др.)", "type": "text", "default": "без УЗ-признаков патологии, не увеличены" },
+        { "id": "conclusion", "label": "Заключение", "type": "textarea", "default": "Эхографические признаки нормы молочных желез (BI-RADS 1). Очаговой патологии не выявлено." },
+        { "id": "recommendations", "label": "Рекомендовано", "type": "textarea", "default": "Контрольный осмотр и УЗИ 1 раз в год." }
+      ]
+    },
+    "thyroid": {
+      "key": "thyroid",
+      "title": "УЗИ щитовидной железы",
+      "title_uz": "Qalqonsimon bez UZI",
+      "default_device": "SAMSUNG RS80A",
+      "icon": "Feather",
+      "fields": [
+        { "id": "contour", "label": "Контур железы", "type": "select", "options": ["ровный, чёткий", "неровный, нечёткий"], "default": "ровный, чёткий" },
+        { "id": "right_lobe_size", "label": "Правая доля размеры (мм)", "type": "text", "default": "48х17х16 мм" },
+        { "id": "right_lobe_vol_cm3", "label": "Объем правой доли (см3)", "type": "number", "default": 6.2 },
+        { "id": "left_lobe_size", "label": "Левая доля размеры (мм)", "type": "text", "default": "46х16х15 мм" },
+        { "id": "left_lobe_vol_cm3", "label": "Объем левой доли (см3)", "type": "number", "default": 5.3 },
+        { "id": "isthmus_mm", "label": "Перешеек (мм)", "type": "number", "norm": "до 4-5 мм", "default": 3.2 },
+        { "id": "total_vol_cm3", "label": "Общий объем железы (см3)", "type": "number", "norm": "женщины до 18, мужчины до 25", "default": 11.5 },
+        { "id": "structure", "label": "Эхоструктура", "type": "select", "options": ["однородная", "неоднородная"], "default": "однородная" },
+        { "id": "echogenicity", "label": "Эхогенность", "type": "select", "options": ["средняя", "повышена", "понижена"], "default": "средняя" },
+        { "id": "nodes_cysts", "label": "Узлы и кисты", "type": "text", "default": "не выявлены" },
+        { "id": "cdk", "label": "На ЦДК васкуляризация", "type": "select", "options": ["не изменена", "усилена", "ослаблена"], "default": "не изменена" },
+        { "id": "conclusion", "label": "Заключение", "type": "textarea", "default": "Эхографические признаки нормы щитовидной железы (TI-RADS 1). Диффузных и очаговых изменений не выявлено." },
+        { "id": "recommendations", "label": "Рекомендовано", "type": "textarea", "default": "Контрольное УЗИ 1 раз в год." }
+      ]
+    },
+    "kidneys": {
+      "key": "kidneys",
+      "title": "УЗИ почек и мочевого пузыря",
+      "title_uz": "Buyrak va siydik qopi UZI",
+      "default_device": "CONSONA N9",
+      "icon": "Droplets",
+      "fields": [
+        { "id": "rk_topography", "label": "Правая почка: топография и подвижность", "type": "text", "default": "типичная, дыхательная подвижность сохранена" },
+        { "id": "rk_size_mm", "label": "Правая почка: размеры", "type": "text", "norm": "75-130 х 35-50 мм", "default": "106х44 мм" },
+        { "id": "rk_tpp_mm", "label": "Правая почка: толщина паренхимы ТПП (мм)", "type": "number", "norm": "10-20 мм", "default": 16 },
+        { "id": "rk_chls", "label": "Правая почка: ЧЛС", "type": "select", "options": ["не расширена, конкрементов нет", "расширена", "микролиты"], "default": "не расширена, конкрементов нет" },
+        { "id": "lk_topography", "label": "Левая почка: топография и подвижность", "type": "text", "default": "типичная, дыхательная подвижность сохранена" },
+        { "id": "lk_size_mm", "label": "Левая почка: размеры", "type": "text", "norm": "75-130 х 35-50 мм", "default": "108х46 мм" },
+        { "id": "lk_tpp_mm", "label": "Левая почка: толщина паренхимы ТПП (мм)", "type": "number", "norm": "10-20 мм", "default": 17 },
+        { "id": "lk_chls", "label": "Левая почка: ЧЛС", "type": "select", "options": ["не расширена, конкрементов нет", "расширена", "микролиты"], "default": "не расширена, конкрементов нет" },
+        { "id": "bladder_volume_ml", "label": "Мочевой пузырь: объём (мл)", "type": "number", "default": 160 },
+        { "id": "bladder_walls", "label": "Стенки мочевого пузыря", "type": "text", "default": "ровные, не утолщены, содержимое анэхогенное" },
+        { "id": "bladder_stones", "label": "Конкременты в мочевом пузыре", "type": "select", "options": ["не выявлены", "выявлен конкремент"], "default": "не выявлены" },
+        { "id": "conclusion", "label": "Заключение", "type": "textarea", "default": "Эхографические признаки нормы почек и мочевого пузыря. Уродинамика не нарушена. Конкрементов не выявлено." },
+        { "id": "recommendations", "label": "Рекомендовано", "type": "textarea", "default": "Контрольное УЗИ по показаниям." }
+      ]
+    }
+  }
+}

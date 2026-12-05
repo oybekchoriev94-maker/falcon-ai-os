@@ -51,14 +51,15 @@ IMG_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 # SFace kosinus chegarasi.
 #
-# Manba loyihada 0.363 (OpenCV tavsiyasi), webcam konfiguratsiyasida 0.30
-# qo'yilgan edi. Davomat uchun 0.30 XAVFLI: past chegara "noto'g'ri qabul"
-# ehtimolini oshiradi — ya'ni A xodim kirganda B xodim "keldi" deb
-# belgilanadi. Bu davomat tizimining eng yomon xatosi.
+# Standart tavsiya: 0.363 (1:1 tekshirish uchun).
+# Ochiq klinikada (1:N tanish — yuzlab bemorlar o'tib turadigan joyda)
+# 0.40 yetarli emas: tasodifiy o'tgan bemorlar 0.40-0.46 oralig'ida
+# xodimga o'xshab qolib, noto'g'ri 'keldi' yozilardi.
 #
-# "O'tkazib yuborish" esa zararsiz: odam kadrda bir necha marta ko'rinadi,
-# keyingi kadrda taniladi. Shuning uchun QAT'IYROQ chegara olamiz.
-COSINE_THRESHOLD = 0.40
+# Qat'iy chegara: kamida 0.58 va margin (eng yaxshi va ikkinchi
+# nomzod o'rtasidagi farq kamida 0.06 bo'lishi shart).
+COSINE_THRESHOLD = 0.58
+MARGIN_THRESHOLD = 0.06
 
 
 def ensure_models(log=print):
@@ -94,13 +95,14 @@ def _normalize(v):
 
 
 class FaceEngine:
-    def __init__(self, det_size=(320, 320), score_thresh=0.7, nms=0.3, top_k=5000,
-                 cosine_thresh=COSINE_THRESHOLD, log=print):
+    def __init__(self, det_size=(320, 320), score_thresh=0.82, nms=0.3, top_k=5000,
+                 cosine_thresh=COSINE_THRESHOLD, margin_thresh=MARGIN_THRESHOLD, log=print):
         ensure_models(log=log)
         self.detector = cv2.FaceDetectorYN.create(
             DET_MODEL, "", det_size, score_thresh, nms, top_k)
         self.recognizer = cv2.FaceRecognizerSF.create(REC_MODEL, "")
         self.cosine_thresh = cosine_thresh
+        self.margin_thresh = margin_thresh
 
     def detect(self, frame):
         """Yuzlar: (N x 15) massiv yoki bo'sh ro'yxat."""
@@ -114,13 +116,48 @@ class FaceEngine:
         return _normalize(self.recognizer.feature(aligned))
 
     def match(self, feat, db_matrix, names):
-        """(ism yoki None, eng yuqori o'xshashlik)."""
+        """
+        (ism yoki None, eng yuqori o'xshashlik).
+        
+        Qat'iy 1:N filtrlash:
+        1. Har bir shaxs bo'yicha eng yuqori o'xshashlik olinadi.
+        2. Eng yuqori ball >= self.cosine_thresh (0.58) bo'lishi shart.
+        3. Margin tekshiruvi: Agar bazada 2+ shaxs bo'lsa, eng yaxshi
+           natija ikkinchi eng yaxshi shaxsdan kamida self.margin_thresh (0.06)
+           farq qilishi kerak. Aks holda noaniq (ambiguous) deb rad etiladi.
+        """
         if db_matrix is None or len(db_matrix) == 0:
             return None, 0.0
         sims = db_matrix @ feat          # hammasi normallashtirilgan -> kosinus
-        idx = int(np.argmax(sims))
-        best = float(sims[idx])
-        return (names[idx], best) if best >= self.cosine_thresh else (None, best)
+
+        # Har bir shaxs bo'yicha maksimal ballni yig'amiz
+        person_best = {}
+        for sim, name in zip(sims, names):
+            val = float(sim)
+            if name not in person_best or val > person_best[name]:
+                person_best[name] = val
+
+        if not person_best:
+            return None, 0.0
+
+        # Kamayish tartibida saralaymiz: [(ism, ball), ...]
+        sorted_candidates = sorted(person_best.items(), key=lambda x: x[1], reverse=True)
+        best_name, best_score = sorted_candidates[0]
+
+        # 1. Asosiy qat'iy chegara tekshiruvi
+        if best_score < self.cosine_thresh:
+            return None, best_score
+
+        # 2. Margin (aniqlik ustunligi) tekshiruvi
+        if len(sorted_candidates) > 1:
+            second_name, second_score = sorted_candidates[1]
+            margin = best_score - second_score
+            if margin < self.margin_thresh:
+                # Bemor yuzi ikki xodimga ham bir xil o'xshab qolgan (masalan 0.59 vs 0.55).
+                # Noto'g'ri odamga yozib qo'ymaslik uchun rad etiladi!
+                return None, best_score
+
+        return best_name, best_score
 
 
 def folder_signature(faces_dir=FACES_DIR):

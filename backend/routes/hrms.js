@@ -39,6 +39,7 @@ const staffSchema = z.object({
   role: z.string().trim().min(2).max(50).default('staff'),
   position: z.string().trim().max(80).optional(),
   phone: z.string().trim().max(30).optional(),
+  telegram_id: z.string().trim().regex(/^\d{5,20}$/).optional().or(z.literal('')),
   doctor_id: z.string().uuid().optional(),
 });
 
@@ -104,7 +105,7 @@ export default function hrmsRoutes() {
   router.get('/staff', authMiddleware, requirePermission('staff.read'), async (req, res) => {
     try {
       let sql = `SELECT id, full_name, role, position, phone, doctor_id, is_active,
-                        frappe_employee_name, telegram_id IS NOT NULL AS has_telegram
+                        frappe_employee_name, telegram_id, telegram_id IS NOT NULL AS has_telegram
                    FROM staff_members WHERE tenant_id = $1`;
       const params = [req.user.tenant_id];
       if (req.query.active === 'true' || req.query.active === 'false') {
@@ -123,10 +124,10 @@ export default function hrmsRoutes() {
     try {
       const b = req.body;
       const row = await qGet(
-        `INSERT INTO staff_members (tenant_id, full_name, role, position, phone, doctor_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO staff_members (tenant_id, full_name, role, position, phone, doctor_id, telegram_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id, full_name, role, position, phone, doctor_id, is_active`,
-        [req.user.tenant_id, b.full_name, b.role, b.position || null, b.phone || null, b.doctor_id || null]
+        [req.user.tenant_id, b.full_name, b.role, b.position || null, b.phone || null, b.doctor_id || null, b.telegram_id || null]
       );
       res.status(201).json({ success: true, staff: row });
     } catch (e) {
@@ -149,9 +150,10 @@ export default function hrmsRoutes() {
       const fields = [];
       const values = [req.user.tenant_id, id];
       for (const [key, col] of [['full_name', 'full_name'], ['role', 'role'], ['position', 'position'],
-        ['phone', 'phone'], ['doctor_id', 'doctor_id'], ['is_active', 'is_active']]) {
+        ['phone', 'phone'], ['doctor_id', 'doctor_id'], ['telegram_id', 'telegram_id'], ['is_active', 'is_active']]) {
         if (req.body[key] !== undefined) {
           values.push(req.body[key]);
+          if (key === 'telegram_id' && values[values.length - 1] === '') values[values.length - 1] = null;
           fields.push(`${col} = $${values.length}`);
         }
       }

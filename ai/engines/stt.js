@@ -11,6 +11,8 @@
 // yoki Groq turishi mumkin, kod o'zgarmaydi. Faqat WHISPER_URL almashadi.
 // ============================================================
 
+import { normalizeNumbersInText } from '../../backend/services/itn-normalizer.js';
+
 // ASOSIY STT — klinika kompyuteridagi GPU (SSH reverse tunnel orqali).
 // O'lchangan farq: 25s audio GPU'da 1.2s, VPS protsessorida ~9.4s (8x).
 const WHISPER_URL = process.env.WHISPER_URL || 'http://localhost:8081';
@@ -215,8 +217,9 @@ export async function transcribe(audioBuffer, filename = 'audio.webm', opts = {}
         throw new Error(body.detail ? `${body.detail} (HTTP ${res.status})` : `STT HTTP ${res.status}`);
       }
       const data = await res.json();
-      const text = data.text || '';
-      return { text, segments: data.segments || null, language: normalizeLanguage(opts.language), error: null };
+      const rawText = data.text || '';
+      const text = normalizeNumbersInText(rawText);
+      return { text, raw_text: rawText, segments: data.segments || null, language: normalizeLanguage(opts.language), error: null };
     } catch (e) {
       // Lokal STT ishlamadi. Maxfiylik: cloud fallback faqat aniq ruxsat berilgan bo'lsa.
       if (!cloudFallbackAllowed() || !groqKey()) {
@@ -240,7 +243,9 @@ export async function transcribe(audioBuffer, filename = 'audio.webm', opts = {}
       signal: AbortSignal.timeout(60000)
     });
     const data = await res.json();
-    return { text: data.text || '', segments: data.segments || null, language: normalizeLanguage(opts.language), error: data.error?.message || null };
+    const rawText = data.text || '';
+    const text = normalizeNumbersInText(rawText);
+    return { text, raw_text: rawText, segments: data.segments || null, language: normalizeLanguage(opts.language), error: data.error?.message || null };
   } catch (e) {
     return { text: '', error: e.message };
   }

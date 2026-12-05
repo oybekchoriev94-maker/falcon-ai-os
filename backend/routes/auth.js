@@ -321,5 +321,72 @@ export default function(pool, authMiddleware, checkRole, validate, schemas, tele
     } catch (e) { safeError(res, e); }
   });
 
+  // POST /change-password — foydalanuvchi yoki shifokor o'z parolini yangilashi
+  router.post('/change-password', authMiddleware, async (req, res) => {
+    try {
+      const { current_password, new_password } = req.body || {};
+      if (!current_password || !new_password) {
+        return res.status(400).json({ success: false, error: "Joriy parol va yangi parol kiritilishi shart" });
+      }
+      if (typeof new_password !== 'string' || new_password.length < 6) {
+        return res.status(400).json({ success: false, error: "Yangi parol kamida 6 ta belgidan iborat bo'lishi kerak" });
+      }
+
+      const tenantId = req.user?.tenant_id;
+      const userId = req.user?.id;
+
+      // 1. Shifokor bo'lsa yoki doctors jadvalida bo'lsa
+      let doctor = await unsafeQuery.qGet(
+        'SELECT id, password_hash FROM doctors WHERE id = $1 AND tenant_id = $2',
+        [userId, tenantId]
+      );
+      if (!doctor && req.user?.doctor_id) {
+        doctor = await unsafeQuery.qGet(
+          'SELECT id, password_hash FROM doctors WHERE id = $1 AND tenant_id = $2',
+          [req.user.doctor_id, tenantId]
+        );
+      }
+
+      if (doctor) {
+        if (!doctor.password_hash) {
+          return res.status(400).json({ success: false, error: "Hisobingizda dastlabki parol o'rnatilmagan" });
+        }
+        const valid = await bcrypt.compare(current_password, doctor.password_hash);
+        if (!valid) {
+          return res.status(400).json({ success: false, error: "Joriy (eski) parol noto'g'ri" });
+        }
+        const hashed = await bcrypt.hash(new_password, 10);
+        await unsafeQuery.q(
+          'UPDATE doctors SET password_hash = $1, failed_attempts = 0, locked_until = NULL WHERE id = $2',
+          [hashed, doctor.id]
+        );
+        return res.json({ success: true, message: "Parol muvaffaqiyatli yangilandi" });
+      }
+
+      // 2. Users jadvalida bo'lsa (ceo, admin, receptionist, cashier)
+      const user = await unsafeQuery.qGet(
+        'SELECT id, password FROM users WHERE id = $1 AND tenant_id = $2',
+        [userId, tenantId]
+      );
+
+      if (!user) {
+        return res.status(404).json({ success: false, error: "Foydalanuvchi topilmadi" });
+      }
+
+      const valid = await bcrypt.compare(current_password, user.password);
+      if (!valid) {
+        return res.status(400).json({ success: false, error: "Joriy (eski) parol noto'g'ri" });
+      }
+
+      const hashed = await bcrypt.hash(new_password, 10);
+      await unsafeQuery.q(
+        'UPDATE users SET password = $1, failed_attempts = 0, locked_until = NULL WHERE id = $2',
+        [hashed, user.id]
+      );
+
+      return res.json({ success: true, message: "Parol muvaffaqiyatli yangilandi" });
+    } catch (e) { safeError(res, e); }
+  });
+
   return router;
 }
