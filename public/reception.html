@@ -56,12 +56,53 @@
         <input id="field_phone" class="form-input" placeholder="+998 90 123 45 67">
       </div>
       <div>
+        <label class="text-xs opacity-50 mb-1 block">🌍 Fuqaroligi</label>
+        <select id="field_citizenship" class="form-input" onchange="updateReceptionPrice()">
+          <option value="uzbekistan">🇺🇿 O'zbekiston fuqarosi</option>
+          <option value="foreign">🌍 Chet el fuqarosi (2x tarif)</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs opacity-50 mb-1 block">🪪 Pasport seriya / raqam</label>
+        <input id="field_passport" class="form-input" placeholder="AA 1234567">
+      </div>
+      <div>
+        <label class="text-xs opacity-50 mb-1 block">📍 Viloyat / Hudud</label>
+        <select id="field_region" class="form-input">
+          <option value="">Viloyatni tanlang</option>
+          <option value="Samarqand viloyati">Samarqand viloyati</option>
+          <option value="Toshkent shahri">Toshkent shahri</option>
+          <option value="Toshkent viloyati">Toshkent viloyati</option>
+          <option value="Jizzax viloyati">Jizzax viloyati</option>
+          <option value="Qashqadaryo viloyati">Qashqadaryo viloyati</option>
+          <option value="Surxondaryo viloyati">Surxondaryo viloyati</option>
+          <option value="Buxoro viloyati">Buxoro viloyati</option>
+          <option value="Navoiy viloyati">Navoiy viloyati</option>
+          <option value="Andijon viloyati">Andijon viloyati</option>
+          <option value="Farg'ona viloyati">Farg'ona viloyati</option>
+          <option value="Namangan viloyati">Namangan viloyati</option>
+          <option value="Xorazm viloyati">Xorazm viloyati</option>
+          <option value="Sirdaryo viloyati">Sirdaryo viloyati</option>
+          <option value="Qoraqalpog'iston">Qoraqalpog'iston</option>
+          <option value="Chet el">Chet el</option>
+        </select>
+      </div>
+      <div>
         <label class="text-xs opacity-50 mb-1 block">🩺 Shifokor mutaxassisligi</label>
         <input id="field_doctor" class="form-input" placeholder="Terapevt, Xirurg...">
       </div>
       <div>
-        <label class="text-xs opacity-50 mb-1 block">🏥 Bo'lim</label>
-        <input id="field_department" class="form-input" placeholder="Terapiya">
+        <label class="text-xs opacity-50 mb-1 block">🔬 Tibbiy xizmat / tekshiruv</label>
+        <select id="field_service" class="form-input" onchange="updateReceptionPrice()">
+          <option value="">-- Xizmatni tanlang (Laboratoriya, UZI, Rentgen...) --</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs opacity-50 mb-1 block">🏷️ Chegirma / To'lov narxi</label>
+        <div class="flex gap-2">
+          <input id="field_discount" class="form-input" type="number" placeholder="Chegirma %" min="0" max="100" value="0" oninput="updateReceptionPrice()" style="width:110px">
+          <span id="priceDisplay" class="flex-1 form-input font-bold text-emerald-400 flex items-center justify-center bg-slate-900">0 so'm</span>
+        </div>
       </div>
       <div>
         <label class="text-xs opacity-50 mb-1 block">⏰ Vaqt</label>
@@ -70,6 +111,10 @@
       <div>
         <label class="text-xs opacity-50 mb-1 block">📅 Sana</label>
         <input id="field_date" class="form-input" type="date">
+      </div>
+      <div>
+        <label class="text-xs opacity-50 mb-1 block">🏥 Bo'lim</label>
+        <input id="field_department" class="form-input" placeholder="Terapiya">
       </div>
     </div>
     <div class="mb-4">
@@ -185,10 +230,17 @@ async function sendAudio() {
       const ext = data.extraction;
       document.getElementById('field_name').value = ext.patient_name || '';
       document.getElementById('field_phone').value = ext.phone || '';
-      document.getElementById('field_doctor').value = ext.doctor_specialty || '';
-      document.getElementById('field_department').value = ext.department || '';
+      document.getElementById('field_doctor').value = ext.doctor_name || ext.doctor_specialty || '';
+      document.getElementById('field_department').value = ext.department || ext.doctor_specialty || '';
       document.getElementById('field_time').value = ext.preferred_time || '';
       document.getElementById('field_notes').value = ext.notes || '';
+      if (ext.district && document.getElementById('field_district')) {
+        document.getElementById('field_district').value = ext.district;
+      }
+      if (ext.service_ids && ext.service_ids.length > 0 && document.getElementById('field_service')) {
+        document.getElementById('field_service').value = ext.service_ids[0];
+        updateReceptionPrice();
+      }
       document.getElementById('transcriptPreview').textContent = data.transcript ? `"${data.transcript.substring(0, 60)}..."` : '';
 
       document.getElementById('resultCard').style.display = 'block';
@@ -209,6 +261,54 @@ async function sendAudio() {
   }
 }
 
+let servicesList = [];
+
+async function loadServicesCatalog() {
+  try {
+    const res = await fetch(API + '/api/services?active_only=true');
+    const data = await res.json();
+    const select = document.getElementById('field_service');
+    if (!select) return;
+    if (data && data.services) {
+      servicesList = data.services;
+      const byCat = {};
+      for (const s of data.services) {
+        const cat = s.category || "Boshqa";
+        if (!byCat[cat]) byCat[cat] = [];
+        byCat[cat].push(s);
+      }
+      let html = '<option value="">-- Xizmatni tanlang (Laboratoriya, UZI, Rentgen...) --</option>';
+      for (const [cat, svcs] of Object.entries(byCat)) {
+        html += `<optgroup label="${cat}">`;
+        for (const s of svcs) {
+          html += `<option value="${s.id}">${s.name} (${(s.price||0).toLocaleString()} so'm)</option>`;
+        }
+        html += '</optgroup>';
+      }
+      select.innerHTML = html;
+    }
+  } catch (e) { console.error('Error loading services:', e); }
+}
+
+function updateReceptionPrice() {
+  const sId = document.getElementById('field_service')?.value;
+  const isForeign = document.getElementById('field_citizenship')?.value === 'foreign';
+  const disc = Math.min(100, Math.max(0, parseFloat(document.getElementById('field_discount')?.value) || 0));
+  const badge = document.getElementById('priceDisplay');
+  if (!badge) return;
+
+  if (!sId) {
+    badge.textContent = "0 so'm";
+    return;
+  }
+  const svc = servicesList.find(s => s.id === sId);
+  if (!svc) return;
+
+  const basePrice = isForeign ? (svc.foreign_price || (svc.price * 2)) : (svc.price || 0);
+  const finalPrice = Math.round(basePrice * (1 - disc / 100));
+  badge.textContent = `${finalPrice.toLocaleString()} so'm` + (disc > 0 ? ` (-${disc}%)` : (isForeign ? ' [2x]' : ''));
+}
+
 async function confirmAppointment() {
   const name = document.getElementById('field_name').value.trim();
   if (!name) {
@@ -218,6 +318,11 @@ async function confirmAppointment() {
 
   document.getElementById('confirmBtn').disabled = true;
   document.getElementById('confirmBtn').textContent = '⏳ Saqlanmoqda...';
+
+  const sId = document.getElementById('field_service')?.value || null;
+  const svc = servicesList.find(s => s.id === sId);
+  const isForeign = document.getElementById('field_citizenship')?.value === 'foreign';
+  const disc = parseFloat(document.getElementById('field_discount')?.value) || 0;
 
   try {
     const res = await fetch(API + '/api/reception/confirm', {
@@ -230,7 +335,13 @@ async function confirmAppointment() {
         doctor_name: document.getElementById('field_doctor').value.trim(),
         appointment_date: document.getElementById('field_date').value,
         appointment_time: document.getElementById('field_time').value.trim(),
-        notes: document.getElementById('field_notes').value.trim()
+        notes: document.getElementById('field_notes').value.trim(),
+        citizenship: isForeign ? 'foreign' : 'uzbekistan',
+        passport_number: document.getElementById('field_passport')?.value.trim() || null,
+        region: document.getElementById('field_region')?.value || null,
+        service_id: sId,
+        service_name: svc?.name || null,
+        discount_percent: disc
       })
     });
     const data = await res.json();
@@ -323,6 +434,7 @@ function stopTimer() {
 
 // Init
 loadTodayAppointments();
+loadServicesCatalog();
 setInterval(loadTodayAppointments, 30000);
 </script>
 <script>if(window.self !== window.top) document.body.classList.add('in-iframe');</script></body>

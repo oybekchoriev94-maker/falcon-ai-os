@@ -179,7 +179,7 @@ button:disabled{opacity:0.6;cursor:not-allowed}
 
     <!-- DASHBOARD -->
     <div id="tab-dashboard" class="space-y-6">
-      <section class="relative overflow-hidden" style="border-radius:1.5rem;background:var(--primary);padding:24px;box-shadow:0 8px 30px rgba(0,0,0,.12)">
+      <section class="relative overflow-hidden cursor-pointer active-tap" onclick="openServicesTab('all')" style="border-radius:1.5rem;background:var(--primary);padding:24px;box-shadow:0 8px 30px rgba(0,0,0,.12)">
         <div class="relative" style="z-index:10;space-y:16px">
           <div class="fs-24 fw-700" id="dashboardGreeting" style="line-height:1.2;color:var(--on-primary-container)">O'zingizni bugun qanday his qilyapsiz?</div>
           <div class="d-flex items-center gap-2" style="background:rgba(255,255,255,0.2);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:9999px;padding:8px 16px;width:fit-content;color:var(--on-primary-container);font-size:14px">
@@ -188,6 +188,87 @@ button:disabled{opacity:0.6;cursor:not-allowed}
           </div>
         </div>
         <div class="absolute" style="right:-20px;bottom:-20px;opacity:0.2"><span class="material-symbols-outlined" style="font-size:120px;font-variation-settings:'FILL'1;color:var(--on-primary-container)">medical_services</span></div>
+      </section>
+
+      <!-- KLINIKA BO'LIMLARI (Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG) -->
+      <section>
+        <div class="d-flex items-center justify-between mb-3">
+          <div class="fs-20 fw-600" style="letter-spacing:-0.01em">Klinika bo'limlari</div>
+          <div class="fs-12 fw-600 ls-02" style="color:var(--primary);cursor:pointer" onclick="openServicesTab('all')">Barchasi</div>
+        </div>
+        <div class="d-grid grid-cols-2 gap-3" id="departmentGrid">
+          <!-- Laboratoriya -->
+          <div class="active-tap cursor-pointer" onclick="openServicesTab('Laboratoriya')" style="background:var(--surface-container-lowest);padding:14px;border-radius:1.25rem;border:1px solid rgba(195,198,215,0.3);box-shadow:0 1px 3px rgba(0,0,0,.06)">
+            <div class="d-flex items-center justify-between mb-2">
+              <div class="d-flex items-center justify-center" style="width:40px;height:40px;border-radius:12px;background:#f3e8ff;color:#7c3aed">
+                <span class="material-symbols-outlined" style="font-size:22px">biotech</span>
+              </div>
+              <span class="fs-10 fw-700" style="background:#f3e8ff;color:#6d28d9;padding:3px 8px;border-radius:999px" id="badge-lab">60 tahlil</span>
+            </div>
+            <div class="fs-15 fw-700" style="color:var(--on-surface)">Laboratoriya</div>
+            <div class="fs-11" style="color:var(--on-surface-variant);opacity:0.75;margin-top:2px">Qon, siydik, gormonlar</div>
+          </div>
+
+          <!-- UZI -->
+          <div class="active-tap cursor-pointer" onclick="openServicesTab('UZI')" style="background:var(--surface-container-lowest);padding:14px;border-radius:1.25rem;border:1px solid rgba(195,198,215,0.3);box-shadow:0 1px 3px rgba(0,0,0,.06)">
+            <div class="d-flex items-center justify-between mb-2">
+              <div class="d-flex items-center justify-center" style="width:40px;height:40px;border-radius:12px;background:#e0f2fe;color:#0284c7">
+                <span class="material-symbols-outlined" style="font-size:22px">radiology</span>
+              </div>
+              <span class="fs-10 fw-700" style="background:#e0f2fe;color:#0369a1;padding:3px 8px;border-radius:999px" id="badge-uzi">11 tur</span>
+            </div>
+            <div class="fs-15 fw-700" style="color:var(--on-surface)">UZI</div>
+            <div class="fs-11" style="color:var(--on-surface-variant);opacity:0.75;margin-top:2px">Homila, ichki a'zolar</div>
+          </div>
+
+          <!-- Rentgen -->
+          <div class="active-tap cursor-pointer" onclick="openServicesTab('Rentgen')" style="background:var(--surface-container-lowest);padding:14px;border-radius:1.25rem;border:1px solid rgba(195,198,215,0.3);box-shadow:0 1px 3px rgba(0,0,0,.06)">
+            <div class="d-flex items-center justify-between mb-2">
+              <div class="d-flex items-center justify-center" style="width:40px;height:40px;border-radius:12px;background:#fef3c7;color:#d97706">
+                <span class="material-symbols-outlined" style="font-size:22px">medical_information</span>
+              </div>
+              <span class="fs-10 fw-700" style="background:#fef3c7;color:#b45309;padding:3px 8px;border-radius:999px" id="badge-rentgen">21 tekshiruv</span>
+            </div>
+            <div class="fs-15 fw-700" style="color:var(--on-surface)">Rentgen</div>
+            <div class="fs-11" style="color:var(--on-surface-variant);opacity:0.75;margin-top:2px">Ko'krak qafasi, suyaklar</div>
+          </div>
+
+          <!-- Fizioterapiya -->
+          <div class="active-tap cursor-pointer" onclick="openServicesTab('Fizioterapiya')" style="background:var(--surface-container-lowest);padding:14px;border-radius:1.25rem;border:1px solid rgba(195,198,215,0.3);box-shadow:0 1px 3px rgba(0,0,0,.06)">
+            <div class="d-flex items-center justify-between mb-2">
+              <div class="d-flex items-center justify-center" style="width:40px;height:40px;border-radius:12px;background:#d1fae5;color:#059669">
+                <span class="material-symbols-outlined" style="font-size:22px">spa</span>
+              </div>
+              <span class="fs-10 fw-700" style="background:#d1fae5;color:#047857;padding:3px 8px;border-radius:999px" id="badge-fizio">5 muolaja</span>
+            </div>
+            <div class="fs-15 fw-700" style="color:var(--on-surface)">Fizioterapiya</div>
+            <div class="fs-11" style="color:var(--on-surface-variant);opacity:0.75;margin-top:2px">Elektroforez, magnit</div>
+          </div>
+
+          <!-- EKG -->
+          <div class="active-tap cursor-pointer" onclick="openServicesTab('EKG')" style="background:var(--surface-container-lowest);padding:14px;border-radius:1.25rem;border:1px solid rgba(195,198,215,0.3);box-shadow:0 1px 3px rgba(0,0,0,.06)">
+            <div class="d-flex items-center justify-between mb-2">
+              <div class="d-flex items-center justify-center" style="width:40px;height:40px;border-radius:12px;background:#fee2e2;color:#dc2626">
+                <span class="material-symbols-outlined" style="font-size:22px">monitor_heart</span>
+              </div>
+              <span class="fs-10 fw-700" style="background:#fee2e2;color:#b91c1c;padding:3px 8px;border-radius:999px" id="badge-ekg">Yurak</span>
+            </div>
+            <div class="fs-15 fw-700" style="color:var(--on-surface)">EKG</div>
+            <div class="fs-11" style="color:var(--on-surface-variant);opacity:0.75;margin-top:2px">Kardiografiya tahlili</div>
+          </div>
+
+          <!-- Shifokor qabuli -->
+          <div class="active-tap cursor-pointer" onclick="switchTab('appointments')" style="background:var(--surface-container-lowest);padding:14px;border-radius:1.25rem;border:1px solid rgba(195,198,215,0.3);box-shadow:0 1px 3px rgba(0,0,0,.06)">
+            <div class="d-flex items-center justify-between mb-2">
+              <div class="d-flex items-center justify-center" style="width:40px;height:40px;border-radius:12px;background:#dbeafe;color:#2563eb">
+                <span class="material-symbols-outlined" style="font-size:22px">stethoscope</span>
+              </div>
+              <span class="fs-10 fw-700" style="background:#dbeafe;color:#1d4ed8;padding:3px 8px;border-radius:999px">Mutaxassislar</span>
+            </div>
+            <div class="fs-15 fw-700" style="color:var(--on-surface)">Shifokor qabuli</div>
+            <div class="fs-11" style="color:var(--on-surface-variant);opacity:0.75;margin-top:2px">Vrachlar ko'rigi</div>
+          </div>
+        </div>
       </section>
 
       <section>
@@ -226,6 +307,46 @@ button:disabled{opacity:0.6;cursor:not-allowed}
       </section>
     </div>
 
+    <!-- SERVICES CATALOG (Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG) -->
+    <div id="tab-services" class="space-y-5 d-none">
+      <section style="padding-top:8px">
+        <div class="d-flex items-center justify-between">
+          <div>
+            <div class="fs-24 fw-700">Klinika xizmatlari</div>
+            <div class="fs-13" style="color:var(--on-surface-variant);margin-top:2px">Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG</div>
+          </div>
+          <div class="d-flex items-center justify-center" style="width:44px;height:44px;border-radius:14px;background:var(--secondary-container);color:var(--primary);flex-shrink:0">
+            <span class="material-symbols-outlined" style="font-size:24px">medical_services</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Search Bar -->
+      <section>
+        <div style="position:relative;width:100%">
+          <span class="material-symbols-outlined" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--on-surface-variant);font-size:20px;pointer-events:none">search</span>
+          <input id="svcCatalogSearch" type="search" placeholder="Xizmat yoki tahlil nomini qidiring..." oninput="onServiceSearch(this.value)" style="width:100%;padding:14px 40px 14px 44px;background:var(--surface-container-low);border:1px solid rgba(115,118,134,0.2);border-radius:14px;font-size:14px;color:var(--on-surface);box-sizing:border-box">
+          <button type="button" id="svcSearchClearBtn" onclick="clearServiceSearch()" class="d-none" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);padding:4px">
+            <span class="material-symbols-outlined" style="font-size:20px">close</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Department Category Filter Pills -->
+      <section>
+        <div id="catalogCategoryPills" class="d-flex" style="flex-wrap:nowrap;overflow-x:auto;gap:8px;padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none"></div>
+      </section>
+
+      <!-- Results Count & Active Badge -->
+      <section>
+        <div class="d-flex items-center justify-between mb-3">
+          <div class="fs-13 fw-600" id="svcCountLabel" style="color:var(--on-surface-variant)">Xizmatlar yuklanmoqda...</div>
+          <span class="fs-11 fw-700" id="svcCategoryBadgeLabel" style="background:var(--secondary-container);color:var(--primary);padding:3px 10px;border-radius:999px">Barchasi</span>
+        </div>
+        <div id="servicesCatalogContainer" class="space-y-3"></div>
+      </section>
+    </div>
+
     <!-- QUEUE -->
     <div id="tab-queue" class="space-y-6 d-none">
       <section style="padding-top:8px">
@@ -256,7 +377,12 @@ button:disabled{opacity:0.6;cursor:not-allowed}
           <select id="bookDoctor" style="width:100%;padding:14px 36px 14px 16px;background:var(--surface-container-low);border:1px solid rgba(115,118,134,0.2);border-radius:12px;font-size:14px;color:var(--on-surface)"><option value="">Shifokorni tanlang</option></select>
         </div>
         <div class="space-y-2">
-          <div class="fs-12 fw-600 ls-02" style="color:var(--on-surface-variant);margin-left:4px">Xizmat</div>
+          <div class="d-flex items-center justify-between" style="margin-left:4px">
+            <span class="fs-12 fw-600 ls-02" style="color:var(--on-surface-variant)">Xizmat bo'limi</span>
+            <span class="fs-11 fw-600" id="bookCatCount" style="color:var(--primary)"></span>
+          </div>
+          <div id="bookCategoryPills" class="d-flex" style="flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none"></div>
+          <div class="fs-12 fw-600 ls-02" style="color:var(--on-surface-variant);margin-left:4px;margin-top:6px">Xizmat</div>
           <select id="bookService" style="width:100%;padding:14px 36px 14px 16px;background:var(--surface-container-low);border:1px solid rgba(115,118,134,0.2);border-radius:12px;font-size:14px;color:var(--on-surface)"><option value="">Xizmatni tanlang</option></select>
         </div>
         <div class="space-y-2">
@@ -330,26 +456,30 @@ button:disabled{opacity:0.6;cursor:not-allowed}
   </div>
 
   <!-- BOTTOM NAV -->
-  <div class="nav-wrap" id="navWrap">
-    <div class="d-flex justify-around items-center">
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="dashboard" style="border:none;background:var(--secondary-container);padding:6px 12px;cursor:pointer;color:var(--primary);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1">dashboard</span>
+  <div class="nav-wrap" id="navWrap" style="padding:8px 8px;padding-bottom:calc(8px + env(safe-area-inset-bottom,16px))">
+    <div class="d-flex justify-between items-center" style="gap:2px">
+      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="dashboard" style="border:none;background:var(--secondary-container);padding:6px 4px;flex:1;cursor:pointer;color:var(--primary);touch-action:manipulation">
+        <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1;font-size:22px">dashboard</span>
         <span class="fs-10 fw-600" style="margin-top:2px">Asosiy</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="queue" style="border:none;background:transparent;padding:6px 12px;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined">format_list_numbered</span>
+      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="services" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined" style="font-size:22px">medical_services</span>
+        <span class="fs-10 fw-600" style="margin-top:2px">Xizmatlar</span>
+      </button>
+      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="queue" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined" style="font-size:22px">format_list_numbered</span>
         <span class="fs-10 fw-600" style="margin-top:2px">Navbat</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="appointments" style="border:none;background:transparent;padding:6px 12px;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined">calendar_today</span>
+      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="appointments" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined" style="font-size:22px">calendar_today</span>
         <span class="fs-10 fw-600" style="margin-top:2px">Qabullar</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="consultations" style="border:none;background:transparent;padding:6px 12px;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined">description</span>
+      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="consultations" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined" style="font-size:22px">description</span>
         <span class="fs-10 fw-600" style="margin-top:2px">Tashxislar</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="reminders" style="border:none;background:transparent;padding:6px 12px;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined">notification_add</span>
+      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="reminders" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined" style="font-size:22px">notification_add</span>
         <span class="fs-10 fw-600" style="margin-top:2px">Eslatmalar</span>
       </button>
     </div>
@@ -363,6 +493,47 @@ button:disabled{opacity:0.6;cursor:not-allowed}
 
 <script>
 const API='';let tg=null,telegramId='',userName='',registered=false,patientData=null,clinicCode='';
+let allServices=[],catalogActiveCat='all',catalogSearchQuery='',bookingActiveCat='all';
+
+const CLINIC_DEPARTMENTS=[
+  {key:'all',label:'Barchasi',icon:'grid_view',color:'var(--primary)',bg:'var(--secondary-container)'},
+  {key:'Laboratoriya',label:'Laboratoriya',icon:'biotech',color:'#7c3aed',bg:'#f3e8ff'},
+  {key:'UZI',label:'UZI',icon:'radiology',color:'#0284c7',bg:'#e0f2fe'},
+  {key:'Rentgen',label:'Rentgen',icon:'medical_information',color:'#d97706',bg:'#fef3c7'},
+  {key:'Fizioterapiya',label:'Fizioterapiya',icon:'spa',color:'#059669',bg:'#d1fae5'},
+  {key:'EKG',label:'EKG',icon:'monitor_heart',color:'#dc2626',bg:'#fee2e2'}
+];
+
+function getCategoryMeta(cat, name){
+  const c=(cat||'').toLowerCase();
+  const n=(name||'').toLowerCase();
+  if(c.includes('lab') || c.startsWith('laboratoriya')) return CLINIC_DEPARTMENTS.find(d=>d.key==='Laboratoriya');
+  if(c.includes('uzi') || (c==='diagnostika' && n.includes('uzi'))) return CLINIC_DEPARTMENTS.find(d=>d.key==='UZI');
+  if(c.includes('rentgen')) return CLINIC_DEPARTMENTS.find(d=>d.key==='Rentgen');
+  if(c.includes('fizio') || n.includes('terapiya') || n.includes('elektroforez') || n.includes('parafin')) return CLINIC_DEPARTMENTS.find(d=>d.key==='Fizioterapiya');
+  if(c.includes('ekg') || n.includes('ekg') || n.includes('elektrokardiogramma')) return CLINIC_DEPARTMENTS.find(d=>d.key==='EKG');
+  return {key:cat,label:cat||'Xizmat',icon:'medical_services',color:'var(--primary)',bg:'var(--secondary-container)'};
+}
+
+function matchCategory(service, catKey){
+  if(!catKey || catKey==='all') return true;
+  const target=catKey.toLowerCase();
+  const c=(service.category||'').toLowerCase();
+  const n=(service.name||'').toLowerCase();
+  if(target==='laboratoriya') return c.includes('lab') || c.startsWith('laboratoriya');
+  if(target==='uzi') return c.includes('uzi') || (c==='diagnostika' && n.includes('uzi'));
+  if(target==='rentgen') return c.includes('rentgen');
+  if(target==='fizioterapiya') return c.includes('fizio') || n.includes('terapiya') || n.includes('elektroforez') || n.includes('parafin');
+  if(target==='ekg') return c.includes('ekg') || n.includes('ekg') || n.includes('elektrokardiogramma');
+  return c===target;
+}
+
+function isClinical(service){
+  if(!service || service.is_consultation) return false;
+  const c=(service.category||'').toLowerCase();
+  if(c.includes('dori') || c.includes('darmon')) return false;
+  return true;
+}
 function hideSplash(){document.getElementById('splash').classList.add('hidden')}
 function showScreen(id){document.getElementById('screen-'+id).className=''}
 function showToast(msg,type='success'){const t=document.getElementById('toast');t.textContent=msg;t.className='toast toast-'+type;t.style.display='block';setTimeout(()=>t.style.display='none',2500)}
@@ -397,6 +568,10 @@ async function api(method,path,body){
   // ma'lumot kabi oqib o'tib, har bir ro'yxat "bo'sh" bo'lib chizilardi
   // va ekranda hech qanday xato ko'rinmasdi.
   if(r.status===401||r.status===403){
+    if(path.includes('/services') || path.includes('/doctors') || path.includes('/service-categories')){
+      console.warn('Guest access fallback for', path);
+      return { success: true, services: [], doctors: [] };
+    }
     showFatal(window.Telegram?.WebApp
       ? 'Telegram autentifikatsiyasi ishlamadi. Ilovani yopib qayta oching.'
       : 'Bu sahifani Telegram ilovasi ichida oching.');
@@ -412,7 +587,21 @@ async function init(){
       const data=await api('GET','/api/tma/my-data');
       if(data?.registered&&data?.patient){registered=true;patientData=data.patient;document.getElementById('greetingLabel').textContent='Xush kelibsiz,'}
     }catch(e){console.warn('Sync error:',e)}
-    showScreen('main');loadDashboard();loadDoctors();loadServices();loadConsultCatalog();
+    showScreen('main');
+    await Promise.all([loadDashboard(),loadDoctors(),loadServices(),loadConsultCatalog()]);
+
+    // Deep link or hash navigation
+    const urlParams=new URLSearchParams(window.location.search);
+    const hash=(window.location.hash||'').replace('#','').toLowerCase();
+    const targetTab=urlParams.get('tab')||hash;
+    if(['services','xizmatlar','narxlar','catalog'].includes(targetTab)){
+      const cat=urlParams.get('cat')||urlParams.get('category');
+      openServicesTab(cat||'all');
+    }else if(['appointments','booking','bron','qabul'].includes(targetTab)){
+      switchTab('appointments');
+    }else if(['reminders','payment','tolov','qr'].includes(targetTab)){
+      switchTab('reminders');
+    }
   }catch(e){showToast('Xatolik: '+e.message,'error')}
   hideSplash()
 }
@@ -427,7 +616,7 @@ function updateGreeting(){
 
 function switchTab(tab){
   try{
-    ['dashboard','queue','appointments','consultations','reminders'].forEach(t=>{
+    ['dashboard','services','queue','appointments','consultations','reminders'].forEach(t=>{
       const el=document.getElementById('tab-'+t);
       if(el)el.style.display='none';
     });
@@ -436,7 +625,13 @@ function switchTab(tab){
     if(target)target.style.display='block';
     const nav=document.querySelector(`.nav-tab[data-tab="${tab}"]`);
     if(nav){nav.style.background='var(--secondary-container)';nav.style.color='var(--primary)'}
-    if(tab==='dashboard')loadDashboard();else if(tab==='queue')loadQueue();else if(tab==='appointments'){loadAppointments();loadDoctors();loadConsultCatalog();const dr=document.getElementById('bookDoctor')?.value,dt=document.getElementById('bookDate')?.value;if(dr&&dt)loadSlots(dr,dt)}else if(tab==='consultations')loadConsultations();else if(tab==='reminders')loadReminders()
+    if(tab==='dashboard')loadDashboard();
+    else if(tab==='services'){renderCatalogCategoryPills();renderServicesCatalog();}
+    else if(tab==='queue')loadQueue();
+    else if(tab==='appointments'){loadAppointments();loadDoctors();loadConsultCatalog();renderBookingCatPills();populateBookingServiceSelect();const dr=document.getElementById('bookDoctor')?.value,dt=document.getElementById('bookDate')?.value;if(dr&&dt)loadSlots(dr,dt)}
+    else if(tab==='consultations')loadConsultations();
+    else if(tab==='reminders')loadReminders();
+    window.scrollTo({top:0,behavior:'smooth'});
   }catch(e){console.error('switchTab error:',e)}
 }
 
@@ -485,10 +680,190 @@ async function loadQueue(){
 async function loadDoctors(){
   try{const data=await api('GET','/api/tma/doctors');const sel=document.getElementById('bookDoctor');if(!sel)return;sel.innerHTML='<option value="">Shifokorni tanlang</option>'+(data?.doctors||[]).map(d=>`<option value="${d.id}">${d.first_name+' '+(d.last_name||'')} — ${d.specialty||d.specialization||''}</option>`).join('')}catch(e){console.error('loadDoctors error:',e)}
 }
+/* ── Xizmatlar katalogi va Bo'limlar (Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG) ── */
+function openServicesTab(cat){
+  catalogActiveCat=cat||'all';
+  switchTab('services');
+  const searchInput=document.getElementById('svcCatalogSearch');
+  if(searchInput){
+    searchInput.value='';
+    catalogSearchQuery='';
+    const clr=document.getElementById('svcSearchClearBtn');
+    if(clr)clr.classList.add('d-none');
+  }
+  renderCatalogCategoryPills();
+  renderServicesCatalog();
+}
+
+function renderCatalogCategoryPills(){
+  const wrap=document.getElementById('catalogCategoryPills');if(!wrap)return;
+  wrap.innerHTML=CLINIC_DEPARTMENTS.map(dept=>{
+    const on=(catalogActiveCat||'all').toLowerCase()===dept.key.toLowerCase();
+    const count=dept.key==='all'
+      ?allServices.filter(isClinical).length
+      :allServices.filter(s=>isClinical(s)&&matchCategory(s,dept.key)).length;
+    return `<button type="button" class="active-tap cursor-pointer" onclick="selectCatalogCategory('${dept.key}')" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid ${on?'var(--primary)':'rgba(115,118,134,0.2)'};background:${on?'var(--primary)':'var(--surface-container-lowest)'};color:${on?'#fff':'var(--on-surface)'};font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;flex-shrink:0;box-shadow:0 1px 2px rgba(0,0,0,0.04)">
+      <span class="material-symbols-outlined" style="font-size:18px;${on?'color:#fff':'color:'+dept.color}">${dept.icon}</span>
+      <span>${dept.label}</span>
+      <span style="font-size:11px;padding:1px 6px;border-radius:999px;background:${on?'rgba(255,255,255,0.25)':'rgba(0,0,0,0.06)'};color:${on?'#fff':'var(--on-surface-variant)'}">${count}</span>
+    </button>`;
+  }).join('');
+}
+
+function selectCatalogCategory(cat){
+  catalogActiveCat=cat;
+  renderCatalogCategoryPills();
+  renderServicesCatalog();
+}
+
+function onServiceSearch(val){
+  catalogSearchQuery=(val||'').trim().toLowerCase();
+  const clr=document.getElementById('svcSearchClearBtn');
+  if(clr){if(catalogSearchQuery)clr.classList.remove('d-none');else clr.classList.add('d-none')}
+  renderServicesCatalog();
+}
+
+function clearServiceSearch(){
+  const inp=document.getElementById('svcCatalogSearch');
+  if(inp)inp.value='';
+  catalogSearchQuery='';
+  const clr=document.getElementById('svcSearchClearBtn');
+  if(clr)clr.classList.add('d-none');
+  renderServicesCatalog();
+}
+
+function renderServicesCatalog(){
+  const container=document.getElementById('servicesCatalogContainer');
+  const countLabel=document.getElementById('svcCountLabel');
+  const badgeLabel=document.getElementById('svcCategoryBadgeLabel');
+  if(!container)return;
+
+  let list=allServices.filter(isClinical);
+  if(catalogActiveCat&&catalogActiveCat!=='all'){
+    list=list.filter(s=>matchCategory(s,catalogActiveCat));
+  }
+  if(catalogSearchQuery){
+    list=list.filter(s=>(s.name||'').toLowerCase().includes(catalogSearchQuery));
+  }
+
+  const activeDept=CLINIC_DEPARTMENTS.find(d=>d.key.toLowerCase()===(catalogActiveCat||'all').toLowerCase());
+  if(badgeLabel)badgeLabel.textContent=activeDept?activeDept.label:catalogActiveCat;
+  if(countLabel)countLabel.textContent=`${list.length} ta xizmat topildi`;
+
+  if(list.length===0){
+    container.innerHTML=`<div style="background:var(--surface-container-lowest);padding:36px 20px;border-radius:1.5rem;border:1px solid rgba(195,198,215,0.3);text-align:center">
+      <span class="material-symbols-outlined" style="font-size:48px;margin-bottom:8px;opacity:0.3;color:var(--outline)">search_off</span>
+      <div class="fs-15 fw-600" style="color:var(--on-surface)">Xizmat topilmadi</div>
+      <div class="fs-13" style="color:var(--on-surface-variant);margin-top:4px">Boshqa so'z bilan qidirib ko'ring yoki bo'limni o'zgartiring</div>
+    </div>`;
+    return;
+  }
+
+  container.innerHTML=list.map((svc,i)=>{
+    const meta=getCategoryMeta(svc.category,svc.name);
+    const priceFormatted=Number(svc.price||0).toLocaleString('uz-UZ')+" so'm";
+    const hasNorm=svc.lab_norm&&svc.lab_norm.trim().length>0;
+    const normSnippet=hasNorm?svc.lab_norm.replace(/<[^>]*>/g,'').trim():'';
+    const safeCat=(svc.category||'').replace(/'/g,"\\'");
+
+    return `<div class="active-tap anim-in" style="background:var(--surface-container-lowest);padding:16px;border-radius:1.25rem;border:1px solid rgba(195,198,215,0.3);box-shadow:0 1px 3px rgba(0,0,0,.05);animation-delay:${Math.min(i*0.03,0.4)}s">
+      <div class="d-flex items-start justify-between gap-3">
+        <div class="d-flex items-start gap-3 flex-1 min-w-0">
+          <div class="d-flex items-center justify-center flex-shrink-0" style="width:40px;height:40px;border-radius:12px;background:${meta.bg};color:${meta.color}">
+            <span class="material-symbols-outlined" style="font-size:22px">${meta.icon}</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="d-flex items-center gap-2 mb-1">
+              <span class="fs-10 fw-700" style="background:${meta.bg};color:${meta.color};padding:2px 8px;border-radius:999px">${meta.label}</span>
+              ${svc.duration_min?`<span class="fs-10" style="color:var(--on-surface-variant);opacity:0.7">⏱ ${svc.duration_min} daq</span>`:''}
+            </div>
+            <div class="fs-14 fw-700" style="color:var(--on-surface);line-height:1.35">${svc.name}</div>
+            ${normSnippet?`<div class="fs-11" style="color:var(--on-surface-variant);opacity:0.75;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px">Norma: ${normSnippet}</div>`:''}
+          </div>
+        </div>
+        <div class="d-flex flex-col items-end flex-shrink-0">
+          <div class="fs-14 fw-700" style="color:var(--primary);white-space:nowrap">${priceFormatted}</div>
+          <button type="button" class="active-tap cursor-pointer" onclick="bookSpecificService('${svc.id}','${safeCat}')" style="margin-top:8px;padding:6px 14px;border-radius:999px;border:none;background:var(--primary);color:#fff;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer;box-shadow:0 2px 6px rgba(0,74,198,0.25)">
+            <span class="material-symbols-outlined" style="font-size:14px">event_available</span>
+            <span>Yozilish</span>
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function bookSpecificService(svcId,cat){
+  switchTab('appointments');
+  setBookingCatFilter(cat||'all');
+  const sel=document.getElementById('bookService');
+  if(sel){
+    sel.value=svcId;
+    tryLoadSlots();
+    sel.scrollIntoView({behavior:'smooth',block:'center'});
+  }
+}
+
+function setBookingCatFilter(cat){
+  bookingActiveCat=cat||'all';
+  renderBookingCatPills();
+  populateBookingServiceSelect();
+}
+
+function renderBookingCatPills(){
+  const wrap=document.getElementById('bookCategoryPills');if(!wrap)return;
+  wrap.innerHTML=CLINIC_DEPARTMENTS.map(dept=>{
+    const on=(bookingActiveCat||'all').toLowerCase()===dept.key.toLowerCase();
+    return `<button type="button" class="active-tap cursor-pointer" onclick="setBookingCatFilter('${dept.key}')" style="display:inline-flex;align-items:center;gap:4px;padding:6px 12px;border-radius:999px;border:1px solid ${on?'var(--primary)':'rgba(115,118,134,0.2)'};background:${on?'rgba(0,74,198,0.1)':'transparent'};color:${on?'var(--primary)':'var(--on-surface-variant)'};font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;flex-shrink:0">
+      <span class="material-symbols-outlined" style="font-size:16px">${dept.icon}</span>
+      <span>${dept.label}</span>
+    </button>`;
+  }).join('');
+}
+
+function populateBookingServiceSelect(){
+  const sel=document.getElementById('bookService');if(!sel)return;
+  const currentVal=sel.value;
+  let list=allServices.filter(isClinical);
+  if(bookingActiveCat&&bookingActiveCat!=='all'){
+    list=list.filter(s=>matchCategory(s,bookingActiveCat));
+  }
+  const countLabel=document.getElementById('bookCatCount');
+  if(countLabel)countLabel.textContent=`${list.length} ta`;
+
+  sel.innerHTML='<option value="">Xizmatni tanlang ('+list.length+' ta)</option>'+
+    list.map(s=>`<option value="${s.id}">${s.name} — ${Number(s.price||0).toLocaleString('uz-UZ')} so'm</option>`).join('');
+
+  if(currentVal&&list.some(s=>s.id===currentVal)){
+    sel.value=currentVal;
+  }
+}
+
 async function loadServices(){
-  // Qabul xizmatlari BU RO'YXATDA YO'Q — ular yuqoridagi "Shifokor qabuli"
-  // bo'limida. Aks holda bitta narsa ikki joyda chiqib chalkashtirardi.
-  try{const data=await api('GET','/api/tma/services');const sel=document.getElementById('bookService');if(!sel)return;const list=(data?.services||[]).filter(s=>!s.is_consultation);sel.innerHTML='<option value="">Xizmatni tanlang</option>'+list.map(s=>`<option value="${s.id}">${s.name} — ${Number(s.price||0).toLocaleString('uz-UZ')} so'm</option>`).join('')}catch(e){console.error('loadServices error:',e)}
+  // Qabul xizmatlari alohida "Shifokor qabuli" bo'limida
+  try{
+    const data=await api('GET','/api/tma/services');
+    allServices=data?.services||[];
+    
+    // Update badge counts on dashboard
+    const clinical=allServices.filter(isClinical);
+    const labCount=clinical.filter(s=>matchCategory(s,'Laboratoriya')).length;
+    const uziCount=clinical.filter(s=>matchCategory(s,'UZI')).length;
+    const rentgenCount=clinical.filter(s=>matchCategory(s,'Rentgen')).length;
+    const fizioCount=clinical.filter(s=>matchCategory(s,'Fizioterapiya')).length;
+    const ekgCount=clinical.filter(s=>matchCategory(s,'EKG')).length;
+    
+    const bLab=document.getElementById('badge-lab'),bUzi=document.getElementById('badge-uzi'),bRent=document.getElementById('badge-rentgen'),bFizio=document.getElementById('badge-fizio'),bEkg=document.getElementById('badge-ekg');
+    if(bLab&&labCount)bLab.textContent=`${labCount} tahlil`;
+    if(bUzi&&uziCount)bUzi.textContent=`${uziCount} tur`;
+    if(bRent&&rentgenCount)bRent.textContent=`${rentgenCount} tekshiruv`;
+    if(bFizio&&fizioCount)bFizio.textContent=`${fizioCount} muolaja`;
+    if(bEkg&&ekgCount)bEkg.textContent=`${ekgCount} xizmat`;
+
+    renderCatalogCategoryPills();
+    renderServicesCatalog();
+    setBookingCatFilter(bookingActiveCat||'all');
+  }catch(e){console.error('loadServices error:',e)}
 }
 
 /* ── "Shifokor qabuli" bo'limi ──

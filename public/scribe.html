@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Scribe — Oqtosh Klinikasi</title>
+  <title>AI Scribe — Falcon AI OS</title>
 
   <!-- Google Material Symbols + Fonts -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
@@ -206,9 +206,28 @@
     // AI SCRIBE — Frontend Controller
     // ============================================================
 
-    // ---- Auth ----
-    const token = localStorage.getItem('falcon_token') || '';
-    function authHeaders(extra) { return { ...(token ? { 'Authorization': 'Bearer ' + token } : {}), ...extra }; }
+    // ---- Auth & Workstation Session ----
+    function getValidToken() {
+      return localStorage.getItem('falcon_token') || localStorage.getItem('token') || '';
+    }
+    function setWorkstationToken(tok) {
+      if (!tok) return;
+      localStorage.setItem('falcon_token', tok);
+      localStorage.setItem('token', tok);
+    }
+    function authHeaders(extra) {
+      const t = getValidToken();
+      return { ...(t ? { 'Authorization': 'Bearer ' + t } : {}), ...extra };
+    }
+
+    // Token bo'lmasa yoki muddati o'tgan bo'lsa — login sahifasiga.
+    // (Avvalgi tokensiz "ish stansiyasi" sessiyasi xavfsizlik sababli olib tashlandi.)
+    async function ensureWorkstationSession() {
+      const t = getValidToken();
+      if (t) return t;
+      window.location.href = '/login.html?next=' + encodeURIComponent(location.pathname);
+      return '';
+    }
 
     // ---- DOM refs ----
     const patientNameInput = document.getElementById('patientName');
@@ -654,11 +673,22 @@
         formData.append('language', (document.getElementById('languageSelect')?.value) || 'uz');
         formData.append('specialty', specialtySelect.value);
 
-        const res = await fetch('/api/scribe/transcribe', {
+        let res = await fetch('/api/scribe/transcribe', {
           method: 'POST',
           headers: authHeaders({}),
           body: formData
         });
+
+        if (res.status === 401) {
+          localStorage.removeItem('falcon_token');
+          localStorage.removeItem('token');
+          await ensureWorkstationSession();
+          res = await fetch('/api/scribe/transcribe', {
+            method: 'POST',
+            headers: authHeaders({}),
+            body: formData
+          });
+        }
 
         if (!res.ok) {
           const errText = await res.text();
@@ -882,11 +912,21 @@
       btnAnalyzeText.textContent = 'Tahlil qilinmoqda...';
 
       try {
-        const res = await fetch('/api/scribe/transcribe', {
+        let res = await fetch('/api/scribe/transcribe', {
           method: 'POST',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ patient_name: patientName, raw_text: rawText, specialty })
         });
+        if (res.status === 401) {
+          localStorage.removeItem('falcon_token');
+          localStorage.removeItem('token');
+          await ensureWorkstationSession();
+          res = await fetch('/api/scribe/transcribe', {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ patient_name: patientName, raw_text: rawText, specialty })
+          });
+        }
         if (!res.ok) { const e = await res.json().catch(()=>({})); throw new Error(e.error || 'Server xatosi'); }
         const data = await res.json();
 
@@ -1406,13 +1446,15 @@
       fetchClinics();
       // Yo'nalish shablonlari va tillarni serverdan yuklash (yagona manba)
       loadSpecialties();
+      // Login qilinmagan bo'lsa — login sahifasiga yo'naltirish
+      ensureWorkstationSession();
     });
 
     // ---- Yo'nalish shablonlari (backend MEDICAL_SKILLS dan) ----
     async function loadSpecialties() {
       try {
         const headers = {};
-        const tok = localStorage.getItem('token');
+        const tok = getValidToken();
         if (tok) headers['Authorization'] = 'Bearer ' + tok;
         const res = await fetch(API + '/api/scribe/specialties', { headers });
         if (!res.ok) throw new Error('HTTP ' + res.status);
