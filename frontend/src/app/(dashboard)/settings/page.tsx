@@ -28,8 +28,10 @@ import {
   Mail,
   Loader2,
   FileText,
+  KeyRound,
 } from "lucide-react";
 import { useTheme } from "next-themes";
+import { DoctorLoginsSection } from "@/components/settings/doctor-logins";
 
 export default function ClinicSettingsPage() {
   const { user } = useAuth();
@@ -37,8 +39,10 @@ export default function ClinicSettingsPage() {
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<
-    "profile" | "schedule" | "billing" | "notifications" | "security"
+    "profile" | "schedule" | "billing" | "notifications" | "security" | "doctors"
   >("profile");
+  // Shifokorlarga login berish — faqat klinika rahbariyati
+  const canManageLogins = ["ceo", "admin", "superadmin"].includes(String(user?.role || "").toLowerCase());
 
   // Klinika profili holati
   const [clinicName, setClinicName] = useState("");
@@ -198,6 +202,7 @@ export default function ClinicSettingsPage() {
             { id: "billing", label: "Kassa va Printer (POS)", icon: Wallet },
             { id: "notifications", label: "Xabarnomalar (SMS/Bot)", icon: Bell },
             { id: "security", label: "Profil va Parol", icon: Lock },
+            ...(canManageLogins ? [{ id: "doctors", label: "Shifokor loginlari", icon: KeyRound }] : []),
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -612,6 +617,9 @@ export default function ClinicSettingsPage() {
               </div>
             </motion.div>
           )}
+
+          {/* TAB 6: SHIFOKOR LOGINLARI */}
+          {activeTab === "doctors" && canManageLogins && <DoctorLoginsSection />}
 
           {/* TAB 5: PROFIL VA XAVFSIZLIK */}
           {activeTab === "security" && (

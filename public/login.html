@@ -34,6 +34,20 @@
       </div>
       <button type="submit" id="loginBtn" class="btn-primary w-full text-lg">Kirish</button>
     </form>
+    <!-- Admin bergan vaqtinchalik parol bilan kirilganda: yangi parol o'rnatish -->
+    <form id="changeForm" class="space-y-4 hidden">
+      <p class="text-sm text-slate-300">Sizga vaqtinchalik parol berilgan. Davom etish uchun o'zingizning yangi parolingizni o'rnating.</p>
+      <div>
+        <label class="block text-sm font-medium text-slate-300 mb-1">Yangi parol</label>
+        <input type="password" id="newPassword" class="input-field" autocomplete="new-password" minlength="6" required>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-300 mb-1">Yangi parolni takrorlang</label>
+        <input type="password" id="newPassword2" class="input-field" autocomplete="new-password" minlength="6" required>
+      </div>
+      <div id="changeError" class="text-red-400 text-sm hidden"></div>
+      <button type="submit" id="changeBtn" class="btn-primary w-full text-lg">Parolni saqlash va kirish</button>
+    </form>
   </div>
 </div>
 
@@ -81,14 +95,54 @@ document.getElementById('loginForm').onsubmit = async (e) => {
       btn.disabled=false; btn.textContent='Kirish'; return;
     }
 
-    localStorage.setItem('falcon_token', data.token);
-    localStorage.setItem('falcon_user', JSON.stringify(data.user));
-    window.location.href = '/dashboard.html';
+    if (data.must_change_password) {
+      pendingLogin = { token: data.token, user: data.user, password: password };
+      document.getElementById('loginForm').classList.add('hidden');
+      document.getElementById('roleTabs').classList.add('hidden');
+      document.getElementById('changeForm').classList.remove('hidden');
+      document.getElementById('newPassword').focus();
+      return;
+    }
+    finishLogin(data.token, data.user);
   } catch(e) {
     errEl.textContent = 'Server bilan bog\'lanishda xatolik';
     errEl.classList.remove('hidden');
   }
   btn.disabled = false; btn.textContent = 'Kirish';
+};
+
+let pendingLogin = null;
+
+function finishLogin(token, user) {
+  localStorage.setItem('falcon_token', token);
+  localStorage.setItem('falcon_user', JSON.stringify(user));
+  window.location.href = '/dashboard.html';
+}
+
+document.getElementById('changeForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const p1 = document.getElementById('newPassword').value;
+  const p2 = document.getElementById('newPassword2').value;
+  const errEl = document.getElementById('changeError');
+  const btn = document.getElementById('changeBtn');
+  const fail = (msg) => { errEl.textContent = msg; errEl.classList.remove('hidden'); };
+  errEl.classList.add('hidden');
+  if (p1.length < 6) return fail("Yangi parol kamida 6 ta belgi bo'lsin");
+  if (p1 !== p2) return fail('Parollar bir xil emas');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pendingLogin.token },
+      body: JSON.stringify({ current_password: pendingLogin.password, new_password: p1 }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.token) { btn.disabled = false; return fail(data.error || "Parolni almashtirib bo'lmadi"); }
+    finishLogin(data.token, pendingLogin.user);
+  } catch (err) {
+    btn.disabled = false;
+    fail("Server bilan bog'lanishda xatolik");
+  }
 };
 
 setSpec('uzi');

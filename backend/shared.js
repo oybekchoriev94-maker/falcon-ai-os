@@ -28,7 +28,9 @@ export function signToken(user, options = {}) {
     tenant_id: tenantId || 'default',
     specialization: user.specialization || null,
     doctor_id: user.doctor_id || user.id,
-    patient_id: user.patient_id || null
+    patient_id: user.patient_id || null,
+    // Admin bergan vaqtinchalik parol: almashtirilmaguncha API yopiq (authMiddleware)
+    ...(user.must_change_password ? { pwd_change: true } : {}),
   }, process.env.JWT_SECRET, {
     algorithm: 'HS256',
     issuer: JWT_ISSUER,
@@ -36,6 +38,9 @@ export function signToken(user, options = {}) {
     expiresIn: options.expiresIn || JWT_EXPIRES,
   });
 }
+
+// Vaqtinchalik parol bilan kirgan foydalanuvchiga faqat shular ochiq
+const PWD_CHANGE_ALLOWED = /\/auth\/(change-password|me|logout|refresh)(\?|$)/;
 
 export async function authMiddleware(req, res, next) {
   const header = req.headers.authorization;
@@ -64,6 +69,12 @@ export async function authMiddleware(req, res, next) {
       } catch (_) {
         return res.status(503).json({ error: 'Session holatini tekshirib bo\'lmadi' });
       }
+    }
+    if (decoded.pwd_change && !PWD_CHANGE_ALLOWED.test(req.originalUrl || '')) {
+      return res.status(403).json({
+        error: "Avval vaqtinchalik parolni o'zingizning parolingizga almashtiring",
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
     }
     req.user = decoded;
     req.tenant_id = decoded.tenant_id;
@@ -99,6 +110,8 @@ export async function optionalAuth(req, res, next) {
   } catch {
     return next();   // yaroqsiz token — ochiq foydalanuvchi sifatida davom etadi
   }
+  // Vaqtinchalik parol almashtirilmagan — xodim huquqlari berilmaydi
+  if (decoded.pwd_change) return next();
 
   // BEKOR QILINGAN TOKEN TEKSHIRUVI. Ilgari bu yerda yo'q edi: xodim
   // tizimdan chiqqach uning tokeni authMiddleware'da rad etilardi, lekin

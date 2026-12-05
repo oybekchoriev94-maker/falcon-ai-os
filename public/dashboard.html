@@ -523,6 +523,7 @@
       const res = await fetch(API + '/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({username,password}) });
       const data = await res.json();
       if (!data.success) { errEl.textContent = data.error; errEl.classList.remove('hidden'); btn.disabled=false; btn.textContent='Kirish'; return; }
+      if (data.must_change_password) { alert("Vaqtinchalik parolni almashtirish uchun kirish sahifasiga o'tasiz"); window.location.href = '/login.html'; return; }
       token = data.token; user = data.user;
       localStorage.setItem('falcon_token', token);
       localStorage.setItem('falcon_user', JSON.stringify(user));

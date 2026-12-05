@@ -132,7 +132,7 @@ async function main() {
     const pwd = randomPassword();
     if (!dryRun) {
       await pool.query(
-        'UPDATE doctors SET username = $1, password_hash = $2 WHERE id = $3 AND tenant_id = $4',
+        'UPDATE doctors SET username = $1, password_hash = $2, must_change_password = true WHERE id = $3 AND tenant_id = $4',
         [login, await bcrypt.hash(pwd, 10), d.id, tenant.id]
       );
     }

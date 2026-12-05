@@ -112,6 +112,7 @@ export default function OnboardingPage() {
   const [uName, setUName] = useState("");
   const [uEmail, setUEmail] = useState("");
   const [uRole, setURole] = useState("receptionist");
+  const [invited, setInvited] = useState<{ name: string; username: string; password: string } | null>(null);
 
   const { data: me, isLoading } = useQuery({
     queryKey: ["tenant-me"],
@@ -225,13 +226,15 @@ export default function OnboardingPage() {
 
   const inviteUser = useMutation({
     mutationFn: async () => {
-      const res = await api.post<{ message: string }>("/api/v1/tenants/users/invite", {
+      const res = await api.post<{ message: string; username: string; password: string }>("/api/v1/tenants/users/invite", {
         name: uName.trim(), email: uEmail.trim().toLowerCase(), role: uRole,
       });
       if (!res.success) throw new Error(res.error);
       return res;
     },
     onSuccess: (res) => {
+      // Parol faqat shu yerda bir marta ko'rinadi — xodimga shaxsan bering
+      setInvited({ name: uName.trim(), username: res.username, password: res.password });
       toast.success("Xodim qo'shildi", { description: res.message });
       setUName(""); setUEmail("");
       refresh();
@@ -652,17 +655,30 @@ export default function OnboardingPage() {
                 <Select value={uRole} onValueChange={(v) => setURole(v ?? "receptionist")}>
                   <SelectTrigger>
                     <span data-slot="select-value" className="line-clamp-1 flex-1 text-left">
-                      {{ receptionist: "Qabulxona", admin: "Administrator", doctor: "Shifokor" }[uRole] || uRole}
+                      {{ receptionist: "Qabulxona", admin: "Administrator", nurse: "Hamshira", cashier: "Kassir" }[uRole] || uRole}
                     </span>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="receptionist">Qabulxona</SelectItem>
                     <SelectItem value="admin">Administrator</SelectItem>
-                    <SelectItem value="doctor">Shifokor</SelectItem>
+                    <SelectItem value="nurse">Hamshira</SelectItem>
+                    <SelectItem value="cashier">Kassir</SelectItem>
                   </SelectContent>
                 </Select></div>
             </div>
-            <p className="text-xs text-muted-foreground">Vaqtinchalik parol yaratiladi va xodimga yuboriladi.</p>
+            <p className="text-xs text-muted-foreground">
+              Vaqtinchalik parol yaratiladi va shu yerda bir marta ko&apos;rsatiladi — xodimga shaxsan bering.
+              Xodim birinchi kirishda o&apos;z parolini o&apos;rnatadi. Shifokorlarga login yuqoridagi 1-bosqichda
+              yoki Sozlamalar → Shifokor loginlari bo&apos;limida beriladi.
+            </p>
+            {invited && (
+              <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/30">
+                <p className="font-medium">{invited.name}</p>
+                <p>Login: <span className="font-mono font-semibold">{invited.username}</span></p>
+                <p>Vaqtinchalik parol: <span className="font-mono font-semibold tracking-wider">{invited.password}</span></p>
+                <p className="mt-1 text-xs text-muted-foreground">Bu parol qayta ko&apos;rsatilmaydi.</p>
+              </div>
+            )}
             <Button variant="outline" onClick={() => inviteUser.mutate()}
               disabled={inviteUser.isPending || !uName.trim() || !uEmail.trim()}>
               {inviteUser.isPending ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}

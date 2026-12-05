@@ -105,6 +105,10 @@ class ApiClient {
       }
 
       const data = await res.json();
+      // Vaqtinchalik parol almashtirilmagan — login sahifasiga qaytaramiz
+      if (res.status === 403 && data?.code === "PASSWORD_CHANGE_REQUIRED" && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("auth:expired"));
+      }
       if (!res.ok) {
         return { success: false, error: data.error || `HTTP ${res.status}` };
       }
