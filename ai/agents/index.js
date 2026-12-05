@@ -31,6 +31,8 @@ import { BUSINESS_AGENTS } from './business-intel.js';
 import { COPILOT_AGENTS } from './doctor-copilot.js';
 // Bemor Telegram chatboti
 import { CHATBOT_AGENTS } from './patient-chatbot.js';
+// Aziza AI — Shaxsiy Akusherka
+import { MIDWIFE_AGENTS } from './midwife-agent.js';
 
 const SINGLE = [visitScribe, admissionScribe];
 
@@ -42,10 +44,11 @@ for (const mod of PATIENT_NOTIFY_AGENTS) registerAgent(mod);
 for (const mod of BUSINESS_AGENTS) registerAgent(mod);
 for (const mod of COPILOT_AGENTS) registerAgent(mod);
 for (const mod of CHATBOT_AGENTS) registerAgent(mod);
+for (const mod of MIDWIFE_AGENTS) registerAgent(mod);
 
 const total = SINGLE.length + CLINICAL_WORKFLOW.length + SAFETY_AGENTS.length +
               TIME_SAVER_AGENTS.length + PATIENT_NOTIFY_AGENTS.length +
-              BUSINESS_AGENTS.length + COPILOT_AGENTS.length + CHATBOT_AGENTS.length;
+              BUSINESS_AGENTS.length + COPILOT_AGENTS.length + CHATBOT_AGENTS.length + MIDWIFE_AGENTS.length;
 
 console.log(
   `[AI] ${total} ta agent ro'yxatdan o'tdi ` +

@@ -1,5 +1,5 @@
 /**
- * Migratsiya 056: tenant_id ustuni bor, lekin RLS siyosati yo'q jadvallarni yopish.
+ * Migratsiya 058: tenant_id ustuni bor, lekin RLS siyosati yo'q jadvallarni yopish.
  *
  * 054 migratsiyasi `surgeries` va `operation_protocols` jadvallarini RLS'siz
  * yaratgan edi — ya'ni bir klinika ilovasi boshqa klinika jarrohlik

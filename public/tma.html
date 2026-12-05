@@ -145,7 +145,75 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .text-white{color:#fff}
 .text-xl{font-size:20px}.text-2xl{font-size:24px}.text-4xl{font-size:36px}.text-5xl{font-size:48px}.text-7xl{font-size:80px}
 .border-outline-variant-20{border-color:rgba(195,198,215,0.2)}.border-outline-variant-30{border-color:rgba(195,198,215,0.3)}
-.nav-wrap{position:fixed;bottom:0;left:0;width:100%;z-index:50;background:var(--surface-container-lowest);border-top:1px solid rgba(195,198,215,0.2);padding:12px 16px;padding-bottom:calc(12px + env(safe-area-inset-bottom,16px));box-shadow:0 -4px 20px rgba(0,0,0,.06)}
+.nav-wrap{
+  position:fixed;
+  bottom:calc(10px + env(safe-area-inset-bottom,6px));
+  left:10px;
+  right:10px;
+  width:auto;
+  z-index:50;
+  background:rgba(255,255,255,0.92);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border-radius:9999px;
+  border:1px solid rgba(255,255,255,0.85);
+  padding:4px 6px;
+  box-shadow:0 10px 30px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.04);
+  box-sizing:border-box;
+}
+.nav-inner{
+  display:flex;
+  align-items:center;
+  gap:2px;
+  overflow-x:auto;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+  -webkit-overflow-scrolling:touch;
+  width:100%;
+}
+.nav-inner::-webkit-scrollbar{display:none}
+.nav-tab{
+  border-radius:9999px !important;
+  transition:all .2s ease;
+  padding:4px 6px !important;
+  font-size:10px !important;
+  flex:1 0 auto;
+  min-width:44px;
+  max-height:42px !important;
+  height:42px !important;
+  box-sizing:border-box;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  outline:none !important;
+  border:none !important;
+}
+.nav-tab span.material-symbols-outlined{
+  font-size:19px !important;
+  line-height:1;
+}
+.nav-tab span:last-child{
+  font-size:10px !important;
+  line-height:1;
+  margin-top:2px;
+  white-space:nowrap;
+}
+@keyframes azizaIdleBreathe{
+  0%,100%{transform:translateY(0px) scale(1)}
+  50%{transform:translateY(-4px) scale(1.015)}
+}
+@keyframes azizaTalkingPulse{
+  0%,100%{transform:scale(1);filter:drop-shadow(0 14px 28px rgba(168,85,247,0.35))}
+  50%{transform:scale(1.025) translateY(-2px);filter:drop-shadow(0 16px 32px rgba(168,85,247,0.5))}
+}
+@keyframes azizaAlertPulse{
+  0%,100%{transform:scale(1);filter:drop-shadow(0 0 25px rgba(239,68,68,0.95)) drop-shadow(0 10px 20px rgba(220,38,38,0.6))}
+  50%{transform:scale(1.03);filter:drop-shadow(0 0 35px rgba(239,68,68,1)) drop-shadow(0 12px 24px rgba(220,38,38,0.75))}
+}
+.aziza-anim-idle{animation:azizaIdleBreathe 4s ease-in-out infinite}
+.aziza-anim-talking{animation:azizaTalkingPulse 1.2s ease-in-out infinite}
+.aziza-anim-alert{animation:azizaAlertPulse 0.8s ease-in-out infinite}
 button:disabled{opacity:0.6;cursor:not-allowed}
 </style>
 </head>
@@ -175,7 +243,7 @@ button:disabled{opacity:0.6;cursor:not-allowed}
     </button>
   </div>
 
-  <div style="padding:8px 20px 16px;space-y:24px">
+  <div style="padding:8px 20px calc(88px + env(safe-area-inset-bottom,16px));space-y:24px">
 
     <!-- DASHBOARD -->
     <div id="tab-dashboard" class="space-y-6">
@@ -189,6 +257,23 @@ button:disabled{opacity:0.6;cursor:not-allowed}
         </div>
         <div class="absolute" style="right:-20px;bottom:-20px;opacity:0.2"><span class="material-symbols-outlined" style="font-size:120px;font-variation-settings:'FILL'1;color:var(--on-primary-container)">medical_services</span></div>
       </section>
+
+      
+      <!-- AZIZA AI HERO CARD ON DASHBOARD -->
+      <section class="active-tap cursor-pointer" onclick="switchTab('aziza')" style="border-radius:1.5rem;background:linear-gradient(135deg, #f43f5e 0%, #ec4899 50%, #8b5cf6 100%);padding:18px 20px;color:#fff;box-shadow:0 8px 24px rgba(236,72,153,0.28);position:relative;overflow:hidden">
+        <div style="position:relative;z-index:2">
+          <div class="d-flex items-center justify-between mb-2">
+            <span style="background:rgba(255,255,255,0.25);padding:3px 10px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:0.5px">YANGI • OQTOSH RODDOM</span>
+            <span class="material-symbols-outlined" style="font-size:18px">arrow_forward</span>
+          </div>
+          <div class="fs-18 fw-700" style="line-height:1.2">🌸 Aziza AI — Shaxsiy Akusherka</div>
+          <div class="fs-12" style="opacity:0.92;margin-top:4px">Homiladorlik haftangizni hisoblang, 24/7 savol bering va klinika shifokorlariga yoziling!</div>
+        </div>
+        <div style="position:absolute;right:-10px;bottom:-15px;opacity:0.2">
+          <span class="material-symbols-outlined" style="font-size:100px;color:#fff">pregnant_woman</span>
+        </div>
+      </section>
+
 
       <!-- KLINIKA BO'LIMLARI (Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG) -->
       <section>
@@ -423,7 +508,236 @@ button:disabled{opacity:0.6;cursor:not-allowed}
       <div id="consultationsList" class="space-y-3"></div>
     </div>
 
-    <!-- REMINDERS -->
+    
+        <!-- AZIZA AI (Shaxsiy Akusherka - Gamified Stage) -->
+    <div id="tab-aziza" class="space-y-4 d-none">
+      <!-- HERO GAMIFIED STAGE -->
+      <section style="position:relative;border-radius:2rem;background:linear-gradient(150deg, #fce7f3 0%, #fae8ff 45%, #ede9fe 100%);padding:20px 18px 22px;border:1px solid rgba(255,255,255,0.85);box-shadow:0 12px 32px rgba(236,72,153,0.14), 0 2px 6px rgba(0,0,0,0.03);overflow:hidden">
+        <!-- Ambient glow spots -->
+        <div style="position:absolute;top:-40px;left:-40px;width:140px;height:140px;border-radius:50%;background:rgba(244,114,182,0.3);filter:blur(40px);pointer-events:none"></div>
+        <div style="position:absolute;bottom:-30px;right:-30px;width:160px;height:160px;border-radius:50%;background:rgba(192,132,252,0.3);filter:blur(45px);pointer-events:none"></div>
+
+        <!-- Top row: Patient Name & 2 Glassmorphism buttons -->
+        <div class="d-flex items-center justify-between" style="position:relative;z-index:5">
+          <div class="d-flex items-center gap-2">
+            <div style="width:36px;height:36px;border-radius:12px;background:rgba(255,255,255,0.7);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(112,26,117,0.08);border:1px solid rgba(255,255,255,0.9);font-size:18px">
+              🌸
+            </div>
+            <div>
+              <div class="fs-11 fw-700" style="color:#9d174d;letter-spacing:0.5px;text-transform:uppercase">Homiladorlik Hamrohi</div>
+              <div class="fs-16 fw-800" id="azizaPatientName" style="color:#4a044e;line-height:1.2">Malika Karimova</div>
+            </div>
+          </div>
+          
+          <div class="d-flex items-center gap-2">
+            <!-- 🔊 Audio Button -->
+            <button id="azizaAudioToggleBtn" onclick="toggleAzizaAudio()" class="active-tap" title="Ovozni yoqish / o'chirish" style="width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,0.65);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.9);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#831843;box-shadow:0 2px 10px rgba(112,26,117,0.08);transition:all 0.2s">
+              <span class="material-symbols-outlined" id="azizaAudioIcon" style="font-size:20px">volume_up</span>
+            </button>
+
+            <!-- 📅 Hafta picker button -->
+            <button id="azizaWeekPickerBtn" onclick="toggleAzizaLmpPicker()" class="active-tap" title="Haftani hisoblash yoki o'zgartirish" style="width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,0.65);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.9);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#831843;box-shadow:0 2px 10px rgba(112,26,117,0.08);transition:all 0.2s">
+              <span class="material-symbols-outlined" style="font-size:20px">calendar_month</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible LMP Picker Sheet (opens on 📅 click) -->
+        <div id="azizaLmpPickerSheet" class="d-none" style="margin-top:14px;background:rgba(255,255,255,0.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:16px;padding:14px;border:1px solid rgba(244,114,182,0.4);box-shadow:0 6px 20px rgba(236,72,153,0.12);position:relative;z-index:10">
+          <div class="d-flex items-center justify-between mb-2">
+            <span class="fs-12 fw-700" style="color:#831843">Oxirgi hayz ko'rgan sana (LMP):</span>
+            <span class="material-symbols-outlined active-tap" onclick="toggleAzizaLmpPicker()" style="font-size:18px;color:#9d174d;cursor:pointer">close</span>
+          </div>
+          <div class="d-flex gap-2">
+            <input type="date" id="azizaLmpDate" style="flex:1;padding:10px 12px;border-radius:10px;border:1px solid #fbcfe8;background:#fff;color:#1e293b;font-size:13px;font-weight:600">
+            <button class="active-tap" onclick="calcAzizaWeek()" style="background:linear-gradient(135deg, #ec4899, #8b5cf6);color:#fff;border:none;border-radius:10px;padding:0 16px;font-weight:700;font-size:13px;cursor:pointer">
+              Hisoblash
+            </button>
+          </div>
+        </div>
+
+        <!-- Center Visual Stage: 3D Week Text + Transparent Aziza Video -->
+        <div style="position:relative;height:290px;display:flex;align-items:center;justify-content:center;margin-top:6px;overflow:hidden">
+          <!-- Giant 3D Embossed Week Text (raised ~38px behind head) -->
+          <div id="azizaBgWeekText" style="position:absolute;font-size:54px;font-weight:900;letter-spacing:-0.5px;text-transform:uppercase;color:rgba(255,255,255,0.94);text-shadow:0 1px 0 #fff, 0 3px 0 #ebd5ff, 0 5px 0 #d8b4fe, 0 7px 0 #c084fc, 0 12px 28px rgba(168,85,247,0.25);user-select:none;pointer-events:none;z-index:1;text-align:center;line-height:0.9;top:32%;left:50%;transform:translate(-50%,-50%);width:100%">
+            16-HAFTA
+          </div>
+
+          <!-- Transparent Aziza Video Avatar (smooth bottom gradient mask) -->
+          <div id="azizaVideoWrapper" style="position:relative;z-index:3;width:230px;height:290px;display:flex;align-items:flex-end;justify-content:center;-webkit-mask-image:linear-gradient(to bottom, black 78%, transparent 100%);mask-image:linear-gradient(to bottom, black 78%, transparent 100%)">
+            <video id="azizaVideo" autoplay muted loop playsinline webkit-playsinline style="width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 12px 20px rgba(168,85,247,0.18));transition:all 0.4s ease">
+              <source id="azizaSrcWebm" src="/assets/aziza/aziza_idle.webm" type="video/webm">
+            </video>
+            <img id="azizaAvatarImg" class="aziza-anim-idle d-none" src="/assets/aziza/aziza_avatar.png" alt="Aziza AI" style="width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 12px 20px rgba(168,85,247,0.18));transition:all 0.4s ease">
+          </div>
+        </div>
+
+        <!-- Overview (2x2 White Cards Grid) -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;position:relative;z-index:5">
+          <!-- 1. Bolaning o'lchami -->
+          <div style="background:#ffffff;border-radius:16px;padding:12px 14px;border:1px solid rgba(244,114,182,0.2);box-shadow:0 3px 10px rgba(0,0,0,0.03);display:flex;flex-direction:column;justify-content:space-between">
+            <div class="d-flex items-center gap-2 mb-1">
+              <span style="font-size:20px" id="azizaFruitEmoji">🥑</span>
+              <span class="fs-10 fw-700" style="color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">Bolaning Hajmi</span>
+            </div>
+            <div>
+              <div class="fs-14 fw-800" id="azizaFruitName" style="color:#1e293b;line-height:1.2">Avokado</div>
+              <div class="fs-11 fw-600" id="azizaFruitSize" style="color:#ec4899;margin-top:2px">12 sm • 100 g</div>
+            </div>
+          </div>
+
+          <!-- 2. Tug'ruqqacha -->
+          <div style="background:#ffffff;border-radius:16px;padding:12px 14px;border:1px solid rgba(192,132,252,0.2);box-shadow:0 3px 10px rgba(0,0,0,0.03);display:flex;flex-direction:column;justify-content:space-between">
+            <div class="d-flex items-center gap-2 mb-1">
+              <span style="font-size:20px">⏳</span>
+              <span class="fs-10 fw-700" style="color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">Tug'ruqqacha</span>
+            </div>
+            <div>
+              <div class="fs-14 fw-800" id="azizaRemainingDays" style="color:#1e293b;line-height:1.2">168 kun</div>
+              <div class="fs-11 fw-600" id="azizaEddDate" style="color:#8b5cf6;margin-top:2px">08.05.2027</div>
+            </div>
+          </div>
+
+          <!-- 3. Trimestr -->
+          <div style="background:#ffffff;border-radius:16px;padding:12px 14px;border:1px solid rgba(244,114,182,0.2);box-shadow:0 3px 10px rgba(0,0,0,0.03);display:flex;flex-direction:column;justify-content:space-between">
+            <div class="d-flex items-center gap-2 mb-1">
+              <span style="font-size:20px">🌸</span>
+              <span class="fs-10 fw-700" style="color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">Trimestr</span>
+            </div>
+            <div>
+              <div class="fs-14 fw-800" id="azizaTrimesterName" style="color:#1e293b;line-height:1.2">II Trimestr</div>
+              <div class="fs-11 fw-600" style="color:#10b981;margin-top:2px">Oltin davr ✨</div>
+            </div>
+          </div>
+
+          <!-- 4. Keyingi ko'rik (clickable booking) -->
+          <div class="active-tap cursor-pointer" onclick="openDoctorBooking()" style="background:linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);border-radius:16px;padding:12px 14px;border:1px solid #bfdbfe;box-shadow:0 3px 10px rgba(37,99,235,0.06);display:flex;flex-direction:column;justify-content:space-between">
+            <div class="d-flex items-center justify-between mb-1">
+              <div class="d-flex items-center gap-2">
+                <span style="font-size:20px">🩺</span>
+                <span class="fs-10 fw-700" style="color:#3b82f6;text-transform:uppercase;letter-spacing:0.5px">Keyingi ko'rik</span>
+              </div>
+              <span class="material-symbols-outlined" style="font-size:16px;color:#2563eb">chevron_right</span>
+            </div>
+            <div>
+              <div class="fs-13 fw-800" id="azizaNextCheckup" style="color:#1e3a8a;line-height:1.2">2-Skrining UZI</div>
+              <div class="fs-11 fw-700" style="color:#2563eb;margin-top:2px">Mutaxassis ko'rigi →</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bugungi Vazifa (Daily Mission) -->
+        <div style="background:#ffffff;border-radius:18px;padding:14px 16px;border:1px solid rgba(244,114,182,0.25);box-shadow:0 4px 14px rgba(236,72,153,0.06);margin-top:12px;position:relative;z-index:5">
+          <div class="d-flex items-center justify-between mb-2">
+            <div class="d-flex items-center gap-2">
+              <div style="width:32px;height:32px;border-radius:10px;background:#fdf2f8;display:flex;align-items:center;justify-content:center;font-size:18px">🎯</div>
+              <div>
+                <div class="fs-10 fw-700" style="color:#be185d;text-transform:uppercase;letter-spacing:0.5px">Bugungi Vazifa</div>
+                <div class="fs-13 fw-800" id="azizaMissionTitle" style="color:#1e293b">8 stakan toza suv ichish</div>
+              </div>
+            </div>
+            <span class="fs-12 fw-700" id="azizaMissionCount" style="color:#ec4899">5 / 8</span>
+          </div>
+          <div style="height:8px;width:100%;background:#fce7f3;border-radius:999px;overflow:hidden;margin-top:6px">
+            <div id="azizaMissionProgressBar" style="height:100%;width:62%;background:linear-gradient(90deg, #ec4899, #8b5cf6);border-radius:999px;transition:width 0.3s ease"></div>
+          </div>
+          <div class="d-flex items-center justify-between mt-2 pt-2" style="border-top:1px dashed #fce7f3">
+            <span class="fs-11" id="azizaMissionTip" style="color:#64748b">💧 Suv homila atrofidagi suyuqlikni me'yorda saqlaydi</span>
+            <button onclick="logAzizaWater()" class="active-tap" style="background:#fdf2f8;border:1px solid #fbcfe8;color:#be185d;font-size:11px;font-weight:700;border-radius:8px;padding:3px 10px;cursor:pointer">
+              +1 Ichdim
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Aziza AI Jonli Chat Oynasi -->
+      <section style="background:var(--surface-container-lowest);border-radius:1.5rem;padding:18px;border:1px solid rgba(195,198,215,0.3);box-shadow:0 2px 8px rgba(0,0,0,0.04)">
+        <div class="d-flex items-center justify-between mb-3">
+          <div class="d-flex items-center gap-2">
+            <div style="width:10px;height:10px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981"></div>
+            <span class="fs-16 fw-700">Aziza bilan jonli muloqot</span>
+          </div>
+          <span class="fs-11 fw-600" style="background:#fdf2f8;color:#be185d;padding:2px 8px;border-radius:999px">Xavfsiz AI</span>
+        </div>
+
+        <!-- Tezkor Savollar Chips -->
+        <div class="d-flex gap-2 mb-3" style="overflow-x:auto;padding-bottom:4px;scrollbar-width:none">
+          <button class="active-tap" onclick="sendAzizaPrompt('Toksikozda nima qilish kerak?')" style="white-space:nowrap;padding:7px 12px;border-radius:999px;border:1px solid #fbcfe8;background:#fff5f7;color:#be185d;font-size:12px;cursor:pointer">
+            🍋 Toksikozda nima qilish kerak?
+          </button>
+          <button class="active-tap" onclick="sendAzizaPrompt('Homiladorlik testida 2-chiziq xira chiqdi')" style="white-space:nowrap;padding:7px 12px;border-radius:999px;border:1px solid #fbcfe8;background:#fff5f7;color:#be185d;font-size:12px;cursor:pointer">
+            🔬 Testdagi xira chiziq
+          </button>
+          <button class="active-tap" onclick="sendAzizaPrompt('1-skrining UZI qachon qilinadi?')" style="white-space:nowrap;padding:7px 12px;border-radius:999px;border:1px solid #fbcfe8;background:#fff5f7;color:#be185d;font-size:12px;cursor:pointer">
+            👶 1-Skrining UZI vaqti
+          </button>
+          <button class="active-tap" onclick="sendAzizaPrompt('Homiladorlikda eng xavfsiz uyqu pozitsiyasi qaysi?')" style="white-space:nowrap;padding:7px 12px;border-radius:999px;border:1px solid #fbcfe8;background:#fff5f7;color:#be185d;font-size:12px;cursor:pointer">
+            🛌 Uyqu pozitsiyasi
+          </button>
+        </div>
+
+        <!-- Xabarlar Tarixi -->
+        <div id="azizaChatMessages" class="space-y-3 mb-3" style="max-height:360px;overflow-y:auto;padding:8px 4px">
+          <div class="d-flex gap-2">
+            <div style="width:36px;height:36px;border-radius:50%;background:#fce7f3;color:#be185d;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">🌸</div>
+            <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:14px;color:#1e293b;line-height:1.4">
+              Assalomu alaykum, aziz onajon! Men — <b>Aziza AI</b>, Oqtosh Klinikasining shaxsiy akusherkasi bo'laman.<br><br>
+              Homiladorlik davringiz, vitaminlar, tahlillar yoki o'zingizdagi o'zgarishlar bo'yicha istalgan savolingizni bering. Men har doim siz bilan birgaman! 💖
+            </div>
+          </div>
+        </div>
+
+        <!-- Hidden file input for document/image upload -->
+        <input type="file" id="azizaDocFileInput" accept="image/*" style="display:none" onchange="handleAzizaImageUpload(event)">
+
+        <!-- Input Box & Action Buttons -->
+        <div id="azizaInputControls" class="d-flex items-center gap-2">
+          <!-- 📷 Camera / Photo upload button -->
+          <button type="button" class="active-tap" id="azizaCameraBtn" onclick="document.getElementById('azizaDocFileInput').click()" title="UZI yoki tahlil rasmini tahlil qilish" style="background:#fdf2f8;border:1px solid #fbcfe8;color:#be185d;border-radius:12px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
+            <span class="material-symbols-outlined" style="font-size:22px">photo_camera</span>
+          </button>
+
+          <!-- 🎤 Voice recording button -->
+          <button type="button" class="active-tap" id="azizaMicBtn" onclick="toggleAzizaVoiceRecording()" title="Ovozli savol berish" style="background:#fdf2f8;border:1px solid #fbcfe8;color:#be185d;border-radius:12px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:all 0.2s ease">
+            <span class="material-symbols-outlined" id="azizaMicIcon" style="font-size:22px">mic</span>
+          </button>
+
+          <input type="text" id="azizaChatInput" placeholder="Savolingizni yozing..." style="flex:1;padding:12px 14px;border-radius:12px;border:1px solid rgba(115,118,134,0.2);background:var(--surface-container-low);color:var(--on-surface);font-size:14px" onkeydown="if(event.key==='Enter')sendAzizaMessage()">
+
+          <button type="button" class="active-tap" id="azizaSendBtn" onclick="sendAzizaMessage()" style="background:#ec4899;color:#fff;border:none;border-radius:12px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
+            <span class="material-symbols-outlined" style="font-size:22px">send</span>
+          </button>
+        </div>
+
+        <!-- Voice Recording Status Pill (shown while recording) -->
+        <div id="azizaRecordingPill" class="d-none items-center justify-between mt-2" style="background:#fee2e2;border:1px solid #fca5a5;border-radius:12px;padding:8px 14px;animation:pulse 1.2s infinite">
+          <div class="d-flex items-center gap-2">
+            <div style="width:10px;height:10px;border-radius:50%;background:#ef4444;box-shadow:0 0 8px #ef4444"></div>
+            <span class="fs-12 fw-700" style="color:#b91c1c" id="azizaRecordTimer">00:00</span>
+            <span class="fs-12" style="color:#7f1d1d">Ovoz yozilmoqda...</span>
+          </div>
+          <div class="d-flex items-center gap-2">
+            <button type="button" onclick="cancelAzizaVoiceRecording()" class="active-tap" style="background:#fff;border:1px solid #f87171;color:#b91c1c;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer">Bekor qilish</button>
+            <button type="button" onclick="stopAndSendAzizaVoiceRecording()" class="active-tap" style="background:#ef4444;border:none;color:#fff;border-radius:8px;padding:4px 12px;font-size:11px;font-weight:700;cursor:pointer">Yuborish ✓</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Klinika Shifokorlari Gorizontal Karuseli (Dinamik) -->
+      <section style="margin-top:16px;margin-bottom:8px">
+        <div class="d-flex items-center justify-between mb-2 px-1">
+          <div class="fs-14 fw-700" style="color:#1e3a8a;display:flex;align-items:center;gap:6px">
+            <span>👨‍⚕️</span>
+            <span>Klinika Shifokorlari</span>
+          </div>
+          <span class="fs-11 fw-600" style="color:#3b82f6;cursor:pointer" onclick="openDoctorBooking()">Barchasi →</span>
+        </div>
+        <div id="azizaDoctorsCarousel" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none;-webkit-overflow-scrolling:touch">
+          <!-- Dinamik ravishda renderAzizaDoctorsCarousel orqali to'ldiriladi -->
+          <div style="padding:16px;color:#64748b;font-size:12px">Shifokorlar ro'yxati yuklanmoqda...</div>
+        </div>
+      </section>
+    </div><!-- REMINDERS -->
     <div id="tab-reminders" class="space-y-6 d-none">
       <section style="padding-top:8px">
         <div class="fs-24 fw-700">Dori eslatmalari</div>
@@ -456,31 +770,35 @@ button:disabled{opacity:0.6;cursor:not-allowed}
   </div>
 
   <!-- BOTTOM NAV -->
-  <div class="nav-wrap" id="navWrap" style="padding:8px 8px;padding-bottom:calc(8px + env(safe-area-inset-bottom,16px))">
-    <div class="d-flex justify-between items-center" style="gap:2px">
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="dashboard" style="border:none;background:var(--secondary-container);padding:6px 4px;flex:1;cursor:pointer;color:var(--primary);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1;font-size:22px">dashboard</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Asosiy</span>
+  <div class="nav-wrap" id="navWrap">
+    <div class="nav-inner">
+      <button class="nav-tab active-tap" data-tab="dashboard" style="border:none;background:var(--secondary-container);cursor:pointer;color:var(--primary);touch-action:manipulation">
+        <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1">dashboard</span>
+        <span>Asosiy</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="services" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">medical_services</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Xizmatlar</span>
+      <button class="nav-tab active-tap" data-tab="aziza" style="border:none;background:transparent;cursor:pointer;color:#ec4899;touch-action:manipulation">
+        <span class="material-symbols-outlined" style="color:#ec4899">pregnant_woman</span>
+        <span style="font-weight:700;color:#ec4899">Aziza AI</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="queue" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">format_list_numbered</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Navbat</span>
+      <button class="nav-tab active-tap" data-tab="services" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">medical_services</span>
+        <span>Xizmatlar</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="appointments" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">calendar_today</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Qabullar</span>
+      <button class="nav-tab active-tap" data-tab="queue" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">format_list_numbered</span>
+        <span>Navbat</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="consultations" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">description</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Tashxislar</span>
+      <button class="nav-tab active-tap" data-tab="appointments" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">calendar_today</span>
+        <span>Qabullar</span>
       </button>
-      <button class="nav-tab d-flex flex-col items-center justify-center active-tap" data-tab="reminders" style="border:none;background:transparent;padding:6px 4px;flex:1;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
-        <span class="material-symbols-outlined" style="font-size:22px">notification_add</span>
-        <span class="fs-10 fw-600" style="margin-top:2px">Eslatmalar</span>
+      <button class="nav-tab active-tap" data-tab="consultations" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">description</span>
+        <span>Tashxislar</span>
+      </button>
+      <button class="nav-tab active-tap" data-tab="reminders" style="border:none;background:transparent;cursor:pointer;color:var(--on-surface-variant);touch-action:manipulation">
+        <span class="material-symbols-outlined">notification_add</span>
+        <span>Eslatmalar</span>
       </button>
     </div>
   </div>
@@ -492,7 +810,7 @@ button:disabled{opacity:0.6;cursor:not-allowed}
 </div>
 
 <script>
-const API='';let tg=null,telegramId='',userName='',registered=false,patientData=null,clinicCode='';
+const API='';let tg=null,telegramId='',userName='',registered=false,patientData=null,currentPatientId=null,clinicCode='';
 let allServices=[],catalogActiveCat='all',catalogSearchQuery='',bookingActiveCat='all';
 
 const CLINIC_DEPARTMENTS=[
@@ -585,7 +903,7 @@ async function init(){
     try{
       await api('POST','/api/tma/user/sync',{telegram_id:telegramId,first_name:userName,username:initData?.user?.username||'',patient_name:''});
       const data=await api('GET','/api/tma/my-data');
-      if(data?.registered&&data?.patient){registered=true;patientData=data.patient;document.getElementById('greetingLabel').textContent='Xush kelibsiz,'}
+      if(data?.registered&&data?.patient){registered=true;patientData=data.patient;currentPatientId=patientData.id||patientData.patient_id||null;document.getElementById('greetingLabel').textContent='Xush kelibsiz,'}
     }catch(e){console.warn('Sync error:',e)}
     showScreen('main');
     await Promise.all([loadDashboard(),loadDoctors(),loadServices(),loadConsultCatalog()]);
@@ -614,9 +932,832 @@ function updateGreeting(){
 
 
 
+
+let azizaPregnancyContext = { weeks: null, trimester: null, edd: null };
+let azizaChatHistory = [];
+let azizaAudioEnabled = true;
+let azizaWaterCount = 5;
+const AZIZA_VIDEOS = {
+  idle: '/assets/aziza/aziza_idle.webm',
+  talking: '/assets/aziza/aziza_talking.webm',
+  alert: '/assets/aziza/aziza_alert.webm'
+};
+let currentAzizaVideoState = 'idle';
+let isAzizaImgFallback = false;
+
+function checkAzizaVideoSupport() {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const v = document.createElement('video');
+  const canWebm = v.canPlayType && (v.canPlayType('video/webm; codecs="vp9"') !== '' || v.canPlayType('video/webm') !== '');
+  if (isIOS || !canWebm) {
+    enableAzizaImgFallback();
+  }
+}
+
+function enableAzizaImgFallback() {
+  isAzizaImgFallback = true;
+  const vid = document.getElementById('azizaVideo');
+  const img = document.getElementById('azizaAvatarImg');
+  if (vid) vid.classList.add('d-none');
+  if (img) img.classList.remove('d-none');
+}
+
+function setAzizaVideoState(state) {
+  if (state === currentAzizaVideoState) return;
+  currentAzizaVideoState = state;
+  const vid = document.getElementById('azizaVideo');
+  const srcWebm = document.getElementById('azizaSrcWebm');
+  const img = document.getElementById('azizaAvatarImg');
+
+  if (isAzizaImgFallback) {
+    if (img) {
+      img.className = 'aziza-anim-' + state;
+      if (state === 'alert') {
+        img.style.filter = 'drop-shadow(0 0 25px rgba(239, 68, 68, 0.95)) drop-shadow(0 10px 20px rgba(220, 38, 38, 0.6))';
+      } else if (state === 'talking') {
+        img.style.filter = 'drop-shadow(0 14px 28px rgba(168, 85, 247, 0.45))';
+      } else {
+        img.style.filter = 'drop-shadow(0 12px 20px rgba(168, 85, 247, 0.18))';
+      }
+    }
+    return;
+  }
+
+  if (!vid || !AZIZA_VIDEOS[state]) return;
+
+  if (state === 'alert') {
+    vid.style.filter = 'drop-shadow(0 0 25px rgba(239, 68, 68, 0.9)) drop-shadow(0 10px 20px rgba(220, 38, 38, 0.55))';
+  } else if (state === 'talking') {
+    vid.style.filter = 'drop-shadow(0 14px 28px rgba(168, 85, 247, 0.35))';
+  } else {
+    vid.style.filter = 'drop-shadow(0 12px 20px rgba(168, 85, 247, 0.18))';
+  }
+
+  if (srcWebm) srcWebm.src = AZIZA_VIDEOS[state];
+  vid.load();
+  vid.play().catch(() => {
+    enableAzizaImgFallback();
+  });
+}
+function toggleAzizaAudio() {
+  azizaAudioEnabled = !azizaAudioEnabled;
+  const icon = document.getElementById('azizaAudioIcon');
+  if (icon) {
+    icon.textContent = azizaAudioEnabled ? 'volume_up' : 'volume_off';
+    icon.style.color = azizaAudioEnabled ? '#831843' : '#94a3b8';
+  }
+  showToast(azizaAudioEnabled ? 'Ovoz yoqildi 🔊' : "Ovoz o'chirildi 🔇");
+}
+
+function toggleAzizaLmpPicker() {
+  const sheet = document.getElementById('azizaLmpPickerSheet');
+  if (sheet) {
+    sheet.classList.toggle('d-none');
+  }
+}
+
+function logAzizaWater() {
+  if (azizaWaterCount < 8) {
+    azizaWaterCount++;
+    const countEl = document.getElementById('azizaMissionCount');
+    const barEl = document.getElementById('azizaMissionProgressBar');
+    if (countEl) countEl.textContent = azizaWaterCount + ' / 8';
+    if (barEl) barEl.style.width = Math.round((azizaWaterCount / 8) * 100) + '%';
+    showToast('Barakalla! +1 stakan toza suv qayd etildi 💧');
+  } else {
+    showToast("Bugungi suv me'yori to'liq bajarildi! 🌸");
+  }
+}
+
+function updateAzizaUI(d) {
+  const bgWeek = document.getElementById('azizaBgWeekText');
+  if (bgWeek) bgWeek.textContent = (d.weeks || 16) + '-HAFTA';
+
+  const fruitEmoji = document.getElementById('azizaFruitEmoji');
+  const fruitName = document.getElementById('azizaFruitName');
+  const fruitSize = document.getElementById('azizaFruitSize');
+  const emojis = { "Ko'knor urug'i":"🌱", "Kunjut urug'i":"🌱", "Yasmiq donasi":"🫘", "Ko'kat no'xati":"🫐", "Malina":"🍓", "Qulupnay":"🍓", "Laym":"🍋", "Shaftoli":"🍑", "Avokado":"🥑", "Bolgar qalampiri":"🫑", "Banan":"🍌", "Makkajo'xori":"🌽", "Baqlajon":"🍆", "Qovun":"🍈", "Papayya":"🥭", "Qovoq":"🎃", "Tarvuz":"🍉" };
+  
+  if (fruitEmoji) fruitEmoji.textContent = emojis[d.fruit] || '🥑';
+  if (fruitName) fruitName.textContent = d.fruit || 'Avokado';
+  if (fruitSize) fruitSize.textContent = d.size || '12 sm • 100 g';
+
+  const remainingDaysEl = document.getElementById('azizaRemainingDays');
+  const eddDateEl = document.getElementById('azizaEddDate');
+  if (eddDateEl) eddDateEl.textContent = d.edd || '08.05.2027';
+  if (remainingDaysEl) {
+    const remainingDays = Math.max(0, (40 - (d.weeks || 16)) * 7 - (d.days || 0));
+    remainingDaysEl.textContent = remainingDays + ' kun';
+  }
+
+  const trimesterEl = document.getElementById('azizaTrimesterName');
+  if (trimesterEl) trimesterEl.textContent = (d.trimester || 'II') + '-Trimestr';
+
+  const checkupEl = document.getElementById('azizaNextCheckup');
+  if (checkupEl) {
+    if ((d.weeks || 16) < 14) checkupEl.textContent = '1-Skrining UZI';
+    else if ((d.weeks || 16) <= 24) checkupEl.textContent = '2-Skrining UZI';
+    else checkupEl.textContent = '3-Skrining / KTG';
+  }
+}
+
+function initAzizaSection() {
+  checkAzizaVideoSupport();
+  const pName = patientData?.full_name || patientData?.first_name || userName || 'Malika Karimova';
+  const nameEl = document.getElementById('azizaPatientName');
+  if (nameEl) nameEl.textContent = pName;
+  
+  if (!azizaPregnancyContext.weeks && patientData?.pregnancy_weeks) {
+    azizaPregnancyContext.weeks = patientData.pregnancy_weeks;
+    azizaPregnancyContext.lmp_date = patientData.lmp_date;
+    api('POST', '/api/tma/aziza/calculate-week', { weeks: patientData.pregnancy_weeks, lmp_date: patientData.lmp_date })
+      .then(info => { if (info && info.weeks) updateAzizaUI(info); })
+      .catch(_ => {});
+  } else if (!azizaPregnancyContext.weeks) {
+    updateAzizaUI({
+      weeks: 16,
+      days: 2,
+      trimester: 'II',
+      edd: '08.05.2027',
+      fruit: 'Avokado',
+      size: '12 sm • 100 g',
+      milestone: 'Bola ovozlarni eshitishni boshlaydi.'
+    });
+  }
+  const vid = document.getElementById('azizaVideo');
+  if (vid && !isAzizaImgFallback) {
+    vid.play().catch(() => {
+      enableAzizaImgFallback();
+    });
+  }
+  if (window.clinicDoctorsList && window.clinicDoctorsList.length > 0) {
+    renderAzizaDoctorsCarousel(window.clinicDoctorsList);
+  } else {
+    loadDoctors();
+  }
+}
+let azizaAudioPlayer = null;
+let azizaCurrentAudioGeneration = 0;
+let azizaMediaRecorder = null;
+let azizaAudioChunks = [];
+let azizaIsRecording = false;
+let azizaRecordTimerInterval = null;
+let azizaRecordStartTime = 0;
+
+function splitIntoSentencesForTts(text) {
+  if (!text) return [];
+  // Imzo, markdown va emojilarni tozalash
+  let clean = text
+    .replace(/_🌸.*?Hamrohi_?/g, '')
+    .replace(/[*#_~`]/g, '')
+    .replace(/[\u{1F600}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .trim();
+
+  // Gaplar bo'yicha ajratish (. ! ? yoki yangi qator)
+  const parts = clean.split(/(?<=[.!?\n])\s+/);
+  const sentences = [];
+  for (let p of parts) {
+    const s = p.trim();
+    if (s.length >= 3) {
+      sentences.push(s);
+    }
+  }
+  return sentences.length > 0 ? sentences : [clean];
+}
+
+async function fetchSentenceTtsAudio(sentenceText) {
+  try {
+    const res = await fetch('/api/tma/aziza/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+      body: JSON.stringify({ text: sentenceText })
+    });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  } catch (e) {
+    console.warn('Sentence TTS fetch error:', e);
+    return null;
+  }
+}
+
+async function speakAzizaReply(text, urgency) {
+  if (!azizaAudioEnabled) {
+    setTimeout(() => {
+      if (currentAzizaVideoState === 'talking' || currentAzizaVideoState === 'alert') {
+        setAzizaVideoState('idle');
+      }
+    }, 3500);
+    return;
+  }
+  
+  if (azizaAudioPlayer) {
+    try { azizaAudioPlayer.pause(); } catch(e){}
+    azizaAudioPlayer = null;
+  }
+
+  // Triajga qarab avatar holatini darhol yangilash
+  if (urgency === 'red') {
+    setAzizaVideoState('alert');
+  } else {
+    setAzizaVideoState('talking');
+  }
+
+  const sentences = splitIntoSentencesForTts(text);
+  if (sentences.length === 0) {
+    setAzizaVideoState('idle');
+    return;
+  }
+
+  const currentGen = ++azizaCurrentAudioGeneration;
+
+  // 1-gapni darhol chaqirib, qolgan gaplarni fonda parallel yuklash (prefetch)
+  const audioPromises = sentences.map(s => fetchSentenceTtsAudio(s));
+
+  try {
+    for (let i = 0; i < sentences.length; i++) {
+      if (currentGen !== azizaCurrentAudioGeneration) return;
+
+      const audioUrl = await audioPromises[i];
+      if (currentGen !== azizaCurrentAudioGeneration) {
+        if (audioUrl) URL.revokeObjectURL(audioUrl);
+        return;
+      }
+
+      if (!audioUrl) continue;
+
+      // 1-gapni darhol o'ynatish va u tugagach navbatdagisiga uzluksiz o'tish
+      await new Promise((resolve) => {
+        const audio = new Audio(audioUrl);
+        azizaAudioPlayer = audio;
+
+        audio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          if (azizaAudioPlayer === audio) azizaAudioPlayer = null;
+          resolve();
+        };
+
+        audio.onerror = () => {
+          URL.revokeObjectURL(audioUrl);
+          if (azizaAudioPlayer === audio) azizaAudioPlayer = null;
+          resolve();
+        };
+
+        audio.play().catch(err => {
+          console.warn('Audio autoplay blocked:', err);
+          URL.revokeObjectURL(audioUrl);
+          if (azizaAudioPlayer === audio) azizaAudioPlayer = null;
+          resolve();
+        });
+      });
+    }
+  } catch (err) {
+    console.warn('Pipelined TTS audio error:', err);
+  } finally {
+    if (currentGen === azizaCurrentAudioGeneration) {
+      setAzizaVideoState('idle');
+    }
+  }
+}
+
+function renderAzizaReply(d) {
+  const chatBox = document.getElementById('azizaChatMessages');
+  const azizaBubble = document.createElement('div');
+  azizaBubble.className = 'd-flex gap-2';
+
+  let extraCta = '';
+  if (d.urgency === 'red') {
+    setAzizaVideoState('alert');
+    extraCta = `
+      <div class="mt-2 p-2" style="background:#fee2e2;border:1px solid #ef4444;border-radius:10px;text-align:center">
+        <div class="fs-12 fw-700" style="color:#b91c1c">⚠️ FAVQULODDA QO'NG'IROQ:</div>
+        <a href="tel:+998972430124" style="display:inline-block;margin-top:4px;background:#dc2626;color:#fff;padding:8px 16px;border-radius:8px;font-weight:700;text-decoration:none;font-size:13px">
+          📞 Oqtosh Roddomiga Qo'ng'iroq (+998 97 243 01 24)
+        </a>
+      </div>
+    `;
+  } else {
+    setAzizaVideoState('talking');
+    const hasDoc = d.suggest_appointment || d.appointment_doctor || d.recommended_doctor;
+    if (hasDoc) {
+      const docIdAttr = (d.appointment_doctor_id || d.recommended_doctor_id) ? String(d.appointment_doctor_id || d.recommended_doctor_id) : '';
+      const docNameClean = (d.appointment_doctor || d.recommended_doctor || "Klinika Shifokori").replace(/'/g, "\\'");
+      const docSpecialty = (d.appointment_specialty || d.recommended_specialty) ? ` (${d.appointment_specialty || d.recommended_specialty})` : '';
+      extraCta = `
+        <div class="mt-2 p-2" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;text-align:center">
+          <div class="fs-11 fw-600" style="color:#1e40af">${d.reason || "Mutaxassis ko'rigi tavsiya etiladi"}</div>
+          <button onclick="selectDoctorAndBook('${docIdAttr}', '${docNameClean}')" style="margin-top:6px;background:#2563eb;color:#fff;border:none;padding:10px 18px;border-radius:12px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.25)">
+            <span>📅</span>
+            <span>${docNameClean}${docSpecialty} qabuliga yozilish</span>
+          </button>
+        </div>
+      `;
+    }
+  }
+
+  const formattedReply = (d.reply || '')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+
+  azizaBubble.innerHTML = `
+    <div style="width:36px;height:36px;border-radius:50%;background:#fce7f3;color:#be185d;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">🌸</div>
+    <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:14px;color:#1e293b;line-height:1.4;max-width:85%">
+      <div>${formattedReply}</div>
+      ${extraCta}
+    </div>
+  `;
+  chatBox.appendChild(azizaBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  if (d.saved_pregnancy_week) {
+    azizaPregnancyContext.weeks = d.saved_pregnancy_week;
+    api('POST', '/api/tma/aziza/calculate-week', { weeks: d.saved_pregnancy_week })
+      .then(info => { if (info && info.weeks) updateAzizaUI(info); })
+      .catch(_ => {});
+  }
+
+  speakAzizaReply(d.reply, d.urgency);
+}
+
+function getSupportedAudioMimeType() {
+  if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) {
+    return '';
+  }
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || 
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  
+  const iosTypes = [
+    'audio/mp4',
+    'audio/aac',
+    'audio/m4a',
+    'audio/webm;codecs=opus',
+    'audio/webm'
+  ];
+
+  const standardTypes = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/aac',
+    'audio/ogg;codecs=opus'
+  ];
+
+  const candidateList = isIOS ? iosTypes : standardTypes;
+  for (const mime of candidateList) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) {
+        return mime;
+      }
+    } catch(e){}
+  }
+  return '';
+}
+
+// 🎤 OVOZLI MULOQOT (STT) FUNKSIYALARI
+async function toggleAzizaVoiceRecording() {
+  if (azizaIsRecording) {
+    stopAndSendAzizaVoiceRecording();
+  } else {
+    startAzizaVoiceRecording();
+  }
+}
+
+async function startAzizaVoiceRecording() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("Brauzeringiz ovoz yozishni qo'llab-quvvatlamaydi", "error");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    azizaAudioChunks = [];
+
+    const selectedMime = getSupportedAudioMimeType();
+    const options = selectedMime ? { mimeType: selectedMime } : {};
+    try {
+      azizaMediaRecorder = new MediaRecorder(stream, options);
+    } catch (e) {
+      console.warn('MediaRecorder options fallback:', e);
+      azizaMediaRecorder = new MediaRecorder(stream);
+    }
+
+    azizaMediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) azizaAudioChunks.push(e.data);
+    };
+
+    azizaMediaRecorder.onstop = async () => {
+      try {
+        stream.getTracks().forEach(t => t.stop());
+      } catch(e){}
+
+      if (!azizaAudioChunks || azizaAudioChunks.length === 0) {
+        showToast("Ovoz yozilmadi (audio olingan ma'lumot bo'sh)", "error");
+        return;
+      }
+
+      const finalMime = azizaMediaRecorder.mimeType || selectedMime || 'audio/mp4';
+      const audioBlob = new Blob(azizaAudioChunks, { type: finalMime });
+
+      if (audioBlob.size < 100) {
+        showToast(`Ovoz juda qisqa yoki bo'sh (${audioBlob.size} bayt)`, "error");
+        return;
+      }
+
+      await sendAzizaVoiceAudio(audioBlob);
+    };
+
+    // Use timeslice 250ms to ensure iOS WebKit flushes data chunks
+    azizaMediaRecorder.start(250);
+    azizaIsRecording = true;
+    updateAzizaRecordingUI(true);
+
+    azizaRecordStartTime = Date.now();
+    const timerEl = document.getElementById('azizaRecordTimer');
+    if (timerEl) timerEl.textContent = '00:00';
+    clearInterval(azizaRecordTimerInterval);
+    azizaRecordTimerInterval = setInterval(() => {
+      const diffSec = Math.floor((Date.now() - azizaRecordStartTime) / 1000);
+      const m = String(Math.floor(diffSec / 60)).padStart(2, '0');
+      const s = String(diffSec % 60).padStart(2, '0');
+      if (timerEl) timerEl.textContent = `${m}:${s}`;
+    }, 500);
+
+  } catch (err) {
+    console.error('Mic access error:', err);
+    showToast(`Mikrofon ruxsati berilmadi (${err.message || err})`, "error");
+    updateAzizaRecordingUI(false);
+  }
+}
+
+function stopAndSendAzizaVoiceRecording() {
+  clearInterval(azizaRecordTimerInterval);
+  if (azizaMediaRecorder && azizaMediaRecorder.state === 'recording') {
+    try { azizaMediaRecorder.requestData(); } catch(e){}
+    azizaMediaRecorder.stop();
+  }
+  azizaIsRecording = false;
+  updateAzizaRecordingUI(false);
+}
+
+function cancelAzizaVoiceRecording() {
+  clearInterval(azizaRecordTimerInterval);
+  if (azizaMediaRecorder && azizaMediaRecorder.state !== 'inactive') {
+    azizaAudioChunks = [];
+    azizaMediaRecorder.stop();
+  }
+  azizaIsRecording = false;
+  updateAzizaRecordingUI(false);
+  showToast("Ovoz yozish bekor qilindi");
+}
+
+function updateAzizaRecordingUI(isRec) {
+  const micBtn = document.getElementById('azizaMicBtn');
+  const micIcon = document.getElementById('azizaMicIcon');
+  const recPill = document.getElementById('azizaRecordingPill');
+  const chatInput = document.getElementById('azizaChatInput');
+
+  if (isRec) {
+    if (micBtn) {
+      micBtn.style.background = '#ef4444';
+      micBtn.style.color = '#ffffff';
+      micBtn.style.borderColor = '#dc2626';
+    }
+    if (micIcon) micIcon.textContent = 'stop';
+    if (recPill) {
+      recPill.classList.remove('d-none');
+      recPill.classList.add('d-flex');
+    }
+    if (chatInput) chatInput.placeholder = "Ovozingiz yozilmoqda... Tugatish uchun bosing";
+  } else {
+    if (micBtn) {
+      micBtn.style.background = '#fdf2f8';
+      micBtn.style.color = '#be185d';
+      micBtn.style.borderColor = '#fbcfe8';
+    }
+    if (micIcon) micIcon.textContent = 'mic';
+    if (recPill) {
+      recPill.classList.add('d-none');
+      recPill.classList.remove('d-flex');
+    }
+    if (chatInput) chatInput.placeholder = "Savolingizni yozing...";
+  }
+}
+
+async function sendAzizaVoiceAudio(blob) {
+  if (!blob || blob.size < 100) {
+    showToast(`Ovoz juda qisqa (${blob ? blob.size : 0} bayt)`, "error");
+    return;
+  }
+
+  const chatBox = document.getElementById('azizaChatMessages');
+  const sizeKb = Math.round(blob.size / 1024) || 1;
+  
+  const sendingBubble = document.createElement('div');
+  sendingBubble.className = 'd-flex justify-end';
+  sendingBubble.innerHTML = `
+    <div style="background:#fce7f3;color:#be185d;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:13px;display:flex;align-items:center;gap:6px">
+      <span class="material-symbols-outlined" style="font-size:18px;animation:spin 1.5s linear infinite">sync</span>
+      <span>Ovoz GPU STT orqali tahlil qilinmoqda (${sizeKb} KB)...</span>
+    </div>
+  `;
+  chatBox.appendChild(sendingBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  const reader = new FileReader();
+  reader.readAsDataURL(blob);
+  reader.onloadend = async () => {
+    const base64Data = reader.result;
+    if (!base64Data || typeof base64Data !== 'string') {
+      sendingBubble.remove();
+      setAzizaVideoState('idle');
+      showToast("Audio ma'lumotini o'qishda xatolik", "error");
+      return;
+    }
+
+    try {
+      setAzizaVideoState('talking');
+      const res = await fetch('/api/tma/aziza/voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+        body: JSON.stringify({
+          audio_base64: base64Data,
+          patient_id: (typeof currentPatientId !== 'undefined' && currentPatientId) || (typeof patientData !== 'undefined' && patientData ? (patientData.id || patientData.patient_id) : null) || null,
+          history: azizaChatHistory,
+          pregnancy_context: azizaPregnancyContext
+        })
+      });
+
+      sendingBubble.remove();
+
+      if (!res.ok) {
+        let errDetail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson && errJson.error) errDetail += `: ${errJson.error}`;
+        } catch (_) {
+          try {
+            const errText = await res.text();
+            if (errText) errDetail += `: ${errText.slice(0, 80)}`;
+          } catch (_) {}
+        }
+        setAzizaVideoState('idle');
+        showToast(`Xatolik (${errDetail})`, "error");
+        return;
+      }
+
+      const d = await res.json();
+      if (d && d.success) {
+        const userBubble = document.createElement('div');
+        userBubble.className = 'd-flex justify-end';
+        userBubble.innerHTML = `
+          <div style="background:var(--primary);color:#fff;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:14px;max-width:85%;line-height:1.4">
+            <div style="font-size:11px;opacity:0.85;margin-bottom:2px">🎤 Ovozli savolingiz:</div>
+            ${d.user_text || 'Ovozli xabar'}
+          </div>
+        `;
+        chatBox.appendChild(userBubble);
+        chatBox.scrollTop = chatBox.scrollHeight;
+
+        azizaChatHistory.push({ role: 'user', content: d.user_text || 'Ovozli savol' });
+        azizaChatHistory.push({ role: 'assistant', content: d.reply });
+
+        renderAzizaReply(d);
+      } else {
+        setAzizaVideoState('idle');
+        showToast((d && d.error) || 'Ovozni aniqlashda xatolik', 'error');
+      }
+    } catch (e) {
+      sendingBubble.remove();
+      setAzizaVideoState('idle');
+      console.error('sendAzizaVoiceAudio fetch error:', e);
+      showToast(`Ovoz yuborishda xatolik: ${e.message || e}`, 'error');
+    }
+  };
+  reader.onerror = (err) => {
+    sendingBubble.remove();
+    setAzizaVideoState('idle');
+    showToast("Fayl o'qishda xatolik", "error");
+  };
+}
+
+// 📷 UZI VA HUJJAT VISION TAHLIL FUNKSIYALARI
+async function handleAzizaImageUpload(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+
+  const chatBox = document.getElementById('azizaChatMessages');
+  const previewUrl = URL.createObjectURL(file);
+  const userBubble = document.createElement('div');
+  userBubble.className = 'd-flex justify-end';
+  userBubble.innerHTML = `
+    <div style="background:var(--primary);color:#fff;border-radius:16px 16px 4px 16px;padding:8px;max-width:75%">
+      <div style="font-size:11px;opacity:0.85;margin-bottom:4px;padding:0 4px">📷 Tibbiy hujjat / UZI:</div>
+      <img src="${previewUrl}" style="max-width:100%;max-height:200px;border-radius:10px;display:block;object-fit:cover">
+    </div>
+  `;
+  chatBox.appendChild(userBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  const loadingBubble = document.createElement('div');
+  loadingBubble.className = 'd-flex gap-2 aziza-loading';
+  loadingBubble.innerHTML = `
+    <div style="width:36px;height:36px;border-radius:50%;background:#fce7f3;color:#be185d;display:flex;align-items:center;justify-content:center;flex-shrink:0">🔍</div>
+    <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:13px;color:#be185d">
+      Hujjat / tahlil tahlil qilinmoqda (Groq Vision)...
+    </div>
+  `;
+  chatBox.appendChild(loadingBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  try {
+    const resizedBase64 = await resizeImageToMax(file, 1280, 0.82);
+    setAzizaVideoState('talking');
+
+    const res = await fetch('/api/tma/aziza/analyze-document', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+      body: JSON.stringify({
+        image_base64: resizedBase64,
+        patient_id: (typeof currentPatientId !== 'undefined' && currentPatientId) || (typeof patientData !== 'undefined' && patientData ? (patientData.id || patientData.patient_id) : null) || null,
+        pregnancy_context: azizaPregnancyContext
+      })
+    });
+    loadingBubble.remove();
+    const d = await res.json();
+    if (d.success) {
+      azizaChatHistory.push({ role: 'user', content: '[Tibbiy rasm yuklandi]' });
+      azizaChatHistory.push({ role: 'assistant', content: d.reply });
+      renderAzizaReply(d);
+    } else {
+      setAzizaVideoState('idle');
+      showToast(d.error || 'Hujjatni tahlil qilishda xatolik', 'error');
+    }
+  } catch (err) {
+    loadingBubble.remove();
+    setAzizaVideoState('idle');
+    console.error('Vision analysis error:', err);
+    showToast('Tahlil qilishda xatolik yuz berdi', 'error');
+  }
+}
+
+function resizeImageToMax(file, maxDimension, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      let width = img.width;
+      let height = img.height;
+      if (width > maxDimension || height > maxDimension) {
+        if (width > height) {
+          height = Math.round((height * maxDimension) / width);
+          width = maxDimension;
+        } else {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function calcAzizaWeek(){
+  const dt = document.getElementById('azizaLmpDate').value;
+  if(!dt){ showToast('Iltimos, sanani tanlang', 'error'); return; }
+  try {
+    const res = await fetch('/api/tma/aziza/calculate-week', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+      body: JSON.stringify({ lmp_date: dt })
+    });
+    const d = await res.json();
+    if(d.success){
+      azizaPregnancyContext = { weeks: d.weeks, trimester: d.trimester, edd: d.edd };
+      updateAzizaUI(d);
+      const sheet = document.getElementById('azizaLmpPickerSheet');
+      if (sheet) sheet.classList.add('d-none');
+      showToast('Homiladorlik haftangiz hisoblandi! 🌸');
+    } else {
+      showToast(d.error || 'Hisoblashda xatolik', 'error');
+    }
+  } catch(e){
+    showToast('Tarmoq xatosi', 'error');
+  }
+}
+
+function sendAzizaPrompt(text){
+  document.getElementById('azizaChatInput').value = text;
+  sendAzizaMessage();
+}
+
+async function sendAzizaMessage(){
+  const inp = document.getElementById('azizaChatInput');
+  const msg = inp.value.trim();
+  if(!msg) return;
+
+  const chatBox = document.getElementById('azizaChatMessages');
+  
+  // Onaning xabarini qo'shish
+  const userBubble = document.createElement('div');
+  userBubble.className = 'd-flex justify-end';
+  userBubble.innerHTML = `
+    <div style="background:var(--primary);color:#fff;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:14px;max-width:85%;line-height:1.4">
+      ${msg}
+    </div>
+  `;
+  chatBox.appendChild(userBubble);
+  inp.value = '';
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  // Video gapirish rejimiga o'tadi
+  setAzizaVideoState('talking');
+
+  // Kutish indikatori
+  const loadingBubble = document.createElement('div');
+  loadingBubble.className = 'd-flex gap-2 aziza-loading';
+  loadingBubble.innerHTML = `
+    <div style="width:36px;height:36px;border-radius:50%;background:#fce7f3;color:#be185d;display:flex;align-items:center;justify-content:center;flex-shrink:0">🌸</div>
+    <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:13px;color:#be185d">
+      Aziza o'ylamoqda...
+    </div>
+  `;
+  chatBox.appendChild(loadingBubble);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  try {
+    const res = await fetch('/api/tma/aziza/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-clinic-code': clinicCode || 'oqtosh' },
+      body: JSON.stringify({
+        message: msg,
+        history: azizaChatHistory,
+        pregnancy_context: azizaPregnancyContext
+      })
+    });
+    const d = await res.json();
+    loadingBubble.remove();
+
+    if(d.success){
+      azizaChatHistory.push({ role: 'user', content: msg });
+      azizaChatHistory.push({ role: 'assistant', content: d.reply });
+      renderAzizaReply(d);
+    } else {
+      setAzizaVideoState('idle');
+      showToast(d.error || 'Xatolik yuz berdi', 'error');
+    }
+  } catch(e){
+    loadingBubble.remove();
+    setAzizaVideoState('idle');
+    showToast('Tarmoq xatosi', 'error');
+  }
+}
+
+function selectDoctorAndBook(docId, docName){
+  switchTab('appointments');
+  const attemptSelect = (retries = 6) => {
+    const drSelect = document.getElementById('bookDoctor');
+    if(drSelect && drSelect.options.length > 1){
+      let selected = false;
+      if(docId){
+        for(let opt of drSelect.options){
+          if(opt.value === String(docId)){
+            drSelect.value = opt.value;
+            selected = true;
+            break;
+          }
+        }
+      }
+      if(!selected && docName){
+        const nameClean = docName.toLowerCase().replace('dr.', '').replace('shifokor', '').trim();
+        for(let opt of drSelect.options){
+          if(opt.text.toLowerCase().includes(nameClean)){
+            drSelect.value = opt.value;
+            selected = true;
+            break;
+          }
+        }
+      }
+      drSelect.dispatchEvent(new Event('change'));
+    } else if (retries > 0) {
+      setTimeout(() => attemptSelect(retries - 1), 300);
+    }
+  };
+  setTimeout(() => attemptSelect(6), 250);
+}
+
+function openDoctorBooking(){
+  switchTab('appointments');
+}
+
 function switchTab(tab){
   try{
-    ['dashboard','services','queue','appointments','consultations','reminders'].forEach(t=>{
+    ['dashboard','aziza','services','queue','appointments','consultations','reminders'].forEach(t=>{
       const el=document.getElementById('tab-'+t);
       if(el)el.style.display='none';
     });
@@ -624,8 +1765,21 @@ function switchTab(tab){
     const target=document.getElementById('tab-'+tab);
     if(target)target.style.display='block';
     const nav=document.querySelector(`.nav-tab[data-tab="${tab}"]`);
-    if(nav){nav.style.background='var(--secondary-container)';nav.style.color='var(--primary)'}
-    if(tab==='dashboard')loadDashboard();
+    if(nav){
+      if(tab === 'aziza'){
+        nav.style.background = '#fce7f3';
+        nav.style.color = '#be185d';
+      } else {
+        nav.style.background = 'var(--secondary-container)';
+        nav.style.color = 'var(--primary)';
+      }
+    }
+    const fab = document.getElementById('fabBtn');
+    if (fab) {
+      fab.style.display = (tab === 'aziza') ? 'none' : 'flex';
+    }
+    if(tab==='aziza')initAzizaSection();
+    else if(tab==='dashboard')loadDashboard();
     else if(tab==='services'){renderCatalogCategoryPills();renderServicesCatalog();}
     else if(tab==='queue')loadQueue();
     else if(tab==='appointments'){loadAppointments();loadDoctors();loadConsultCatalog();renderBookingCatPills();populateBookingServiceSelect();const dr=document.getElementById('bookDoctor')?.value,dt=document.getElementById('bookDate')?.value;if(dr&&dt)loadSlots(dr,dt)}
@@ -634,7 +1788,6 @@ function switchTab(tab){
     window.scrollTo({top:0,behavior:'smooth'});
   }catch(e){console.error('switchTab error:',e)}
 }
-
 async function loadDashboard(){
   try{
     const[qD,aD,cD]=await Promise.all([api('GET','/api/tma/my-queue'),api('GET','/api/tma/my-appointments'),api('GET','/api/tma/consultations')]);
@@ -678,7 +1831,59 @@ async function loadQueue(){
 }
 
 async function loadDoctors(){
-  try{const data=await api('GET','/api/tma/doctors');const sel=document.getElementById('bookDoctor');if(!sel)return;sel.innerHTML='<option value="">Shifokorni tanlang</option>'+(data?.doctors||[]).map(d=>`<option value="${d.id}">${d.first_name+' '+(d.last_name||'')} — ${d.specialty||d.specialization||''}</option>`).join('')}catch(e){console.error('loadDoctors error:',e)}
+  try{
+    const data = await api('GET','/api/tma/doctors');
+    const docs = data?.doctors || [];
+    window.clinicDoctorsList = docs;
+    const sel = document.getElementById('bookDoctor');
+    if(sel){
+      sel.innerHTML = '<option value="">Shifokorni tanlang</option>' +
+        docs.map(d=>`<option value="${d.id}">${(d.full_name || (d.first_name+' '+(d.last_name||'')))} — ${d.specialty||d.specialization||''}</option>`).join('');
+    }
+    renderAzizaDoctorsCarousel(docs);
+  } catch(e){
+    console.error('loadDoctors error:', e);
+  }
+}
+
+function renderAzizaDoctorsCarousel(doctors){
+  const container = document.getElementById('azizaDoctorsCarousel');
+  if(!container) return;
+  const docs = doctors || window.clinicDoctorsList || [];
+  if(!docs || docs.length === 0){
+    container.innerHTML = '<div style="padding:12px;color:#64748b;font-size:12px">Shifokorlar ro\'yxati mavjud emas</div>';
+    return;
+  }
+
+  container.innerHTML = docs.map(doc => {
+    const fullName = doc.full_name || `${doc.first_name} ${doc.last_name || ''}`.trim();
+    const spec = doc.specialty || doc.specialization || 'Shifokor';
+    const initials = fullName.split(' ').map(n=>n[0]).filter(Boolean).slice(0,2).join('').toUpperCase() || 'DR';
+    const escapedName = fullName.replace(/'/g, "\\'");
+
+    const photoHtml = doc.photo_url
+      ? `<img src="${doc.photo_url}" alt="${fullName}" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #3b82f6;box-shadow:0 2px 6px rgba(59,130,246,0.2)" onerror="this.onerror=null;this.parentElement.innerHTML='<div style=\\'width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px\\'>${initials}</div>'">`
+      : `<div style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;box-shadow:0 2px 6px rgba(59,130,246,0.2)">${initials}</div>`;
+
+    return `
+      <div style="flex:0 0 160px;background:#ffffff;border-radius:16px;padding:12px 10px;border:1px solid #e2e8f0;box-shadow:0 3px 10px rgba(0,0,0,0.04);display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:space-between">
+        <div style="display:flex;flex-direction:column;align-items:center;width:100%">
+          <div style="width:52px;height:52px;margin-bottom:8px">
+            ${photoHtml}
+          </div>
+          <div class="fs-12 fw-700" style="color:#1e293b;line-height:1.2;max-width:145px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${fullName}">
+            ${fullName}
+          </div>
+          <div class="fs-10 fw-500" style="color:#64748b;margin-top:3px;line-height:1.2;height:24px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">
+            ${spec}
+          </div>
+        </div>
+        <button class="active-tap" onclick="selectDoctorAndBook('${doc.id}', '${escapedName}')" style="margin-top:10px;width:100%;background:#2563eb;color:#fff;border:none;padding:6px 0;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px">
+          <span>Navbat olish</span>
+        </button>
+      </div>
+    `;
+  }).join('');
 }
 /* ── Xizmatlar katalogi va Bo'limlar (Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG) ── */
 function openServicesTab(cat){

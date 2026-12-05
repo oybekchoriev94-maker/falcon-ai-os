@@ -737,12 +737,12 @@ app.get('/api/tts/speak', ttsLimiter, async (req, res) => {
 
     let buf = ttsMemoryCache.get(cacheKey);
     if (!buf) {
-      const ttsUrl = (process.env.TTS_URL || 'http://172.17.0.1:8082').replace(/\/+$/, '');
-      const upstream = await fetch(`${ttsUrl}/speak?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(voice)}&format=mp3`, {
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!upstream.ok) return res.status(502).json({ error: 'TTS generatsiya xatosi' });
-      buf = Buffer.from(await upstream.arrayBuffer());
+      // Klinikadagi OmniVoice (tts-client). Edge-TTS (bulut) ishlatilmaydi;
+      // so'rovdagi `voice` (eski uz-UZ-MadinaNeural) e'tiborsiz, ovoz TTS_VOICE'dan.
+      const { isTtsEnabled, synthesize } = await import('./backend/services/tts-client.js');
+      if (!isTtsEnabled()) return res.status(503).json({ error: 'TTS xizmati ulanmagan' });
+      buf = await synthesize(text, { voice: process.env.TTS_VOICE || null });
+      if (!buf) return res.status(502).json({ error: 'TTS generatsiya xatosi' });
       if (ttsMemoryCache.size > 200) {
         const firstKey = ttsMemoryCache.keys().next().value;
         ttsMemoryCache.delete(firstKey);
@@ -752,7 +752,7 @@ app.get('/api/tts/speak', ttsLimiter, async (req, res) => {
 
     const total = buf.length;
     res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Type', 'audio/wav');
     res.setHeader('Cache-Control', 'public, max-age=86400');
 
     const range = req.headers.range;
