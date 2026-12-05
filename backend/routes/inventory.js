@@ -8,7 +8,6 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { safeError } from '../services/safe-error.js';
 import { correlateWarehouseEvents, summarizeWarehouse } from '../services/warehouse-service.js';
-import { barcodeMemoryIndex } from '../services/barcode-index.js';
 
 // ─── Local rate limiters ───────────────────────────────────
 const inventoryLimiter = rateLimit({
@@ -47,8 +46,6 @@ export default function inventoryRoutes(
   upload
 ) {
   const router = Router();
-  // Xotiradagi (RAM) tezkor indeksni ishga tushirish (0.01 - 0.05 ms lookup)
-  barcodeMemoryIndex.init(pool).catch((e) => console.error('[BarcodeIndexInitError]', e));
 
   // ─── DB helpers ─────────────────────────────────────────
   const q = async (sql, params = []) => { const r = await pool.query(sql, params); return r.rows; };
@@ -454,30 +451,18 @@ export default function inventoryRoutes(
       if (code.length < 4 || code.length > 64) {
         throw routeError(400, "Shtrix-kod 4-64 belgidan iborat bo'lishi kerak");
       }
-      const start = process.hrtime.bigint();
-      let item = barcodeMemoryIndex.lookup(tenantId, code);
-      let memoryHit = true;
-
-      if (!item) {
-        memoryHit = false;
-        item = await qGet(
-          `SELECT * FROM inventory_items 
-           WHERE tenant_id = $1 
-             AND (barcode = $2 OR sku = $2 OR (barcodes IS NOT NULL AND barcodes @> $3::jsonb))`,
-          [tenantId, code, JSON.stringify([{ barcode: code }])]
-        );
-        if (item) {
-          barcodeMemoryIndex.indexItem(tenantId, item);
-        }
-      }
-      const lookupMs = Number(process.hrtime.bigint() - start) / 1e6;
+      // Shtrix-kod yoki SKU bo'yicha (inventory_items(tenant_id, barcode) indekslangan)
+      const item = await qGet(
+        'SELECT * FROM inventory_items WHERE tenant_id = $1 AND (barcode = $2 OR sku = $2) LIMIT 1',
+        [tenantId, code]
+      );
       if (!item) {
         return res.status(404).json({
           success: false, code: 'NOT_FOUND', barcode: code,
           error: "Bu shtrix-kod hech qaysi tovarga biriktirilmagan",
         });
       }
-      res.json({ success: true, item, memory_hit: memoryHit, lookup_time_ms: lookupMs });
+      res.json({ success: true, item });
     } catch (e) { safeError(res, e, e.status || 500); }
   });
 
