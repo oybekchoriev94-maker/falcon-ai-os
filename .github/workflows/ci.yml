@@ -194,7 +194,14 @@ jobs:
             esac
             test -f "$STAGE_DIR/docker-compose.yml"
             test -f .env
-            test "$(df --output=avail -B1 / | tail -1)" -gt 2147483648
+            # Yangi image'lar ~3 GB: kam joy bilan tortilsa disk to'lib, db ishlamay qoladi.
+            # Bu tekshiruv HECH NARSA o'zgartirilmasdan oldin to'xtatadi.
+            avail="$(df --output=avail -B1 / | tail -1)"
+            if [ "$avail" -lt 5368709120 ]; then
+              echo "Diskda joy kam: $((avail / 1048576)) MB bo'sh (kamida 5 GB kerak). Deploy to'xtatildi, production o'zgarmadi."
+              echo "Tozalash: docker image prune -af --filter until=168h && docker builder prune -af"
+              exit 1
+            fi
 
             export BACKEND_IMAGE="${IMAGE_NAMESPACE}/falcon-ai-os:${IMAGE_TAG}"
             export FRONTEND_IMAGE="${IMAGE_NAMESPACE}/falcon-ai-os-frontend:${IMAGE_TAG}"
@@ -258,3 +265,11 @@ jobs:
             test "$(docker inspect -f '{{.State.Health.Status}}' falcon-ai-os-stt-1)" = "healthy"
             echo "Deploy complete: ${IMAGE_TAG} $(date)"
             echo "Backup: $backup_dir"
+
+            # Disk to'lmasligi uchun: har deploy ~3 GB yangi image tortadi, eskilari
+            # qolib ketardi (2026-12-05 da disk 100% to'lib, db ishga tushmadi).
+            # Oxirgi 7 kunlik image'lar orqaga qaytish uchun saqlanadi; serverda
+            # build qilinmaydi, shuning uchun build cache to'liq tozalanadi.
+            docker image prune -af --filter "until=168h" >/dev/null || true
+            docker builder prune -af >/dev/null || true
+            df -h / | tail -1
