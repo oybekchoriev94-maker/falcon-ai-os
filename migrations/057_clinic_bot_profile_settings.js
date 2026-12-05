@@ -1,5 +1,5 @@
 /**
- * Migratsiya 055: Telegram bot matnlaridagi klinika ma'lumotlarini kodlardan
+ * Migratsiya 057: Telegram bot matnlaridagi klinika ma'lumotlarini kodlardan
  * bazaga ko'chirish (SaaS: har bir klinika o'z profilini o'zi boshqaradi).
  *
  * Bot endi quyidagilarni `clinic_settings` dan o'qiydi:

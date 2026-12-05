@@ -30,7 +30,7 @@ Bu hujjat — topshirishning **qat'iy tartibdagi** bosqichlari: har bir bosqich 
 2. Migratsiya 054 natijasini tekshirish: **601 xizmat, 44 palata, 113 koyka, 35 jarrohlik amaliyoti**.
 3. Narxlarni klinika bilan solishtirish: mahalliy/xorijiy narx (`foreign_price`), shifokor ulushi (`doctor_share`), koyka kunlik narxi (230 000 so'm).
 4. Shifokorlar ro'yxati, xonalari, ish jadvali — klinika tasdiqlaydi.
-5. Migratsiya 055 ishlaganini tekshirish va **Sozlamalar → Klinika profili** sahifasida
+5. Migratsiya 057 ishlaganini tekshirish va **Sozlamalar → Klinika profili** sahifasida
    nom, yuridik nom, manzil, telefon, call-center, ish tartibi va to'lov QR rasmini
    tasdiqlash — Telegram bot va navbat TV endi shu ma'lumotlarni ko'rsatadi.
 
@@ -112,7 +112,7 @@ Topshiriladigan hujjatlar: akt (2 nusxa), parollar konverti, har xona uchun 1 va
 
 Quyidagilar productionga kirish talab qiladi — VPS'da `/opt/falcon-ai-os` ichida bajariladi.
 
-### A. Migratsiyalar (054, 055) va tekshiruv
+### A. Migratsiyalar (054, 057, 058) va tekshiruv
 
 ```bash
 docker compose run --rm app node scripts/migrate.js
