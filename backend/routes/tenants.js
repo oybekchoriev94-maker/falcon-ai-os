@@ -106,7 +106,7 @@ export default function tenantRoutes(upload) {
 
       // Haqiqiy sozlash bosqichlari — bularsiz bron ishlamaydi
       const settings = await q(
-        "SELECT key, value FROM clinic_settings WHERE tenant_id = $1 AND key IN ('logo_url','payment_qr_url')",
+        "SELECT key, value FROM clinic_settings WHERE tenant_id = $1 AND key IN ('logo_url','payment_qr_url','legal_name','call_center','working_hours','queue_tv_ticker')",
         [tenantId]
       );
       const setting = (k) => settings.find((s) => s.key === k)?.value || null;
@@ -142,6 +142,10 @@ export default function tenantRoutes(upload) {
           address: t.address, city: t.city,
           logo_url: setting('logo_url'),
           payment_qr_url: setting('payment_qr_url'),
+          legal_name: setting('legal_name'),
+          call_center: setting('call_center'),
+          working_hours: setting('working_hours'),
+          queue_tv_ticker: setting('queue_tv_ticker'),
         },
         subscription: {
           plan_code: t.plan_code, plan_name: t.plan_name,
@@ -305,11 +309,34 @@ export default function tenantRoutes(upload) {
     }
   });
 
-  router.put('/settings', authMiddleware, async (req, res) => {
+  // Klinika profili va sozlamalari — faqat rahbar/admin o'zgartiradi
+  router.put('/settings', authMiddleware, checkRole('ceo', 'admin', 'superadmin'), async (req, res) => {
     try {
       const tenantId = req.user.tenant_id;
-      const allowed = ['patient_referral_percent', 'patient_campaign_mode', 'timezone', 'language', 'currency'];
-      for (const [key, value] of Object.entries(req.body)) {
+      const body = req.body || {};
+
+      // Asosiy profil (tenants jadvali): nom, manzil, telefon — bot, TV, chek shu yerdan oladi
+      const profileCols = ['name', 'short_name', 'address', 'phone', 'city', 'region'];
+      const patch = {};
+      for (const col of profileCols) {
+        if (body[col] === undefined) continue;
+        const v = String(body[col] ?? '').trim();
+        if (col === 'name' && !v) return res.status(400).json({ error: "Klinika nomi bo'sh bo'lishi mumkin emas" });
+        if (v.length > 255) return res.status(400).json({ error: `${col} juda uzun` });
+        patch[col] = v || null;
+      }
+      const cols = Object.keys(patch);
+      if (cols.length) {
+        const sets = cols.map((c, i) => `${c} = $${i + 2}`).join(', ');
+        await q(`UPDATE tenants SET ${sets} WHERE id = $1`, [tenantId, ...cols.map((c) => patch[c])]);
+      }
+
+      const allowed = [
+        'patient_referral_percent', 'patient_campaign_mode', 'timezone', 'language', 'currency',
+        // Bot / TV / chekda ko'rinadigan klinika ma'lumotlari
+        'legal_name', 'call_center', 'working_hours', 'queue_tv_ticker',
+      ];
+      for (const [key, value] of Object.entries(body)) {
         if (allowed.includes(key)) {
           await q(
             `INSERT INTO clinic_settings (tenant_id, key, value, updated_at) VALUES ($1, $2, $3, NOW())
@@ -337,7 +364,7 @@ export default function tenantRoutes(upload) {
     }
   });
 
-  const INVITABLE_ROLES = ['admin', 'receptionist', 'doctor'];
+  const INVITABLE_ROLES = ['admin', 'receptionist', 'doctor', 'nurse', 'cashier'];
   router.post('/users/invite', authMiddleware, checkRole('ceo', 'admin', 'superadmin'), async (req, res) => {
     try {
       const tenantId = req.user.tenant_id;

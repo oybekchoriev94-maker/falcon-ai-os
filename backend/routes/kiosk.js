@@ -109,7 +109,7 @@ export default function kioskRoutes(pool, authMiddleware, checkRole, platformPoo
       // (tenants jadvalida bu ustunlar yo'q).
       const settings = await q(
         `SELECT key, value FROM clinic_settings
-          WHERE tenant_id = $1 AND key IN ('logo_url', 'payment_qr_url')`,
+          WHERE tenant_id = $1 AND key IN ('logo_url', 'payment_qr_url', 'legal_name', 'call_center', 'working_hours', 'queue_tv_ticker')`,
         [req.kioskTenantId]
       );
       const get = (k) => settings.find((s) => s.key === k)?.value || null;
@@ -122,6 +122,10 @@ export default function kioskRoutes(pool, authMiddleware, checkRole, platformPoo
           payment_qr_url: get('payment_qr_url'),
           address: t?.address || null,
           phone: t?.phone || null,
+          legal_name: get('legal_name'),
+          call_center: get('call_center'),
+          working_hours: get('working_hours'),
+          queue_tv_ticker: get('queue_tv_ticker'),
         },
         device: { name: req.kioskDevice.name, kind: req.kioskDevice.kind },
       });
@@ -889,6 +893,8 @@ export default function kioskRoutes(pool, authMiddleware, checkRole, platformPoo
           return {
             // Walk-in bemorda access_code yo'q — navbat raqami ko'rsatiladi
             code: r.access_code || `N${r.queue_number}`,
+            queue_number: r.queue_number || null,
+            patient_name: r.patient_name || '',
             display_name: parts.length > 1
               ? `${parts[0]} ${parts[1][0]}.`
               : (parts[0] || '—'),

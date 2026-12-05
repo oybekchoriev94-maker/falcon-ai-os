@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import dns from 'dns';
+dns.setDefaultResultOrder('ipv4first');
 import express from 'express';
 import cors from 'cors';
 import { fileURLToPath } from 'url';
@@ -47,6 +49,8 @@ import inventoryRoutes from './backend/routes/inventory.js';
 import aiRoutes from './backend/routes/ai.js';
 import doctorRoutes from './backend/routes/doctors.js';
 import inpatientRoutes from './backend/routes/inpatient.js';
+import roddomRoutes from './backend/routes/roddom.js';
+import uziRoutes from './backend/routes/uzi.js';
 import labsRoutes from './backend/routes/labs.js';
 import legalRoutes from './backend/routes/legal.js';
 import referralAgentRoutes from './backend/routes/referral.js';
@@ -71,6 +75,7 @@ import scribeRoutes from './backend/routes/scribe.js';
 import doctorViewRoutes from './backend/routes/doctor.js';
 import b2bRoutes from './backend/routes/b2b.js';
 import servicesRoutes from './backend/routes/services.js';
+import surgeriesRoutes from './backend/routes/surgeries.js';
 import bookingRoutes, { createBookingCore } from './backend/routes/booking.js';
 import cashierRoutes from './backend/routes/cashier.js';
 import alertsRoutes from './backend/routes/alerts.js';
@@ -117,24 +122,29 @@ app.set('trust proxy', true);
 app.use(compression());
 app.use(pinoHttpMiddleware());
 app.use(helmet({
+  xFrameOptions: false,
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://telegram.org", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
-      // HTML sahifalar inline onclick/onsubmit ishlatadi; script-src-attr default 'none' ularni bloklaydi.
-      // script-src allaqachon 'unsafe-inline' bo'lgani uchun buni ochiq qoldirish izchil.
       scriptSrcAttr: ["'unsafe-inline'"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.jsdelivr.net"],
-      imgSrc: ["'self'", "data:", "blob:"],
-      connectSrc: ["'self'", "https://api.telegram.org", "https://cdn.jsdelivr.net"],
-      frameAncestors: ["https://telegram.org", "https://*.telegram.org"],
+      imgSrc: ["'self'", "data:", "blob:", "https://*.cdninstagram.com", "https://*.instagram.com"],
+      connectSrc: ["'self'", "https://api.telegram.org", "https://cdn.jsdelivr.net", "https://*.instagram.com"],
+      frameAncestors: ["'self'", "https://telegram.org", "https://*.telegram.org", "https://web.telegram.org"],
       formAction: ["'self'"],
-      fontSrc: ["'self'", "https:", "data:"]
+      fontSrc: ["'self'", "https:", "data:"],
+      mediaSrc: ["'self'", "data:", "blob:", "https:"],
+      frameSrc: ["'self'", "https://www.youtube.com", "https://*.youtube.com", "https://www.instagram.com", "https://*.instagram.com"]
     }
   }
 }));
+app.use((req, res, next) => {
+  res.removeHeader('X-Frame-Options');
+  next();
+});
 app.use(cors({
   origin: IS_PROD
     ? ['https://t.me', 'https://web.telegram.org', process.env.PUBLIC_URL, process.env.API_URL].filter(Boolean)
@@ -265,17 +275,68 @@ let patientBot = null, referralBot = null;
 // Klinika nomini bazadan olamiz — kodga yozib qo'yilsa, har bir klinika
 // uchun alohida o'zgartirish kerak bo'lardi (bu SaaS, bitta klinika emas).
 // Bir marta o'qib keshlaymiz: /start har safar bazaga bormasin.
-let _clinicNameCache = null;
-async function getClinicName() {
-  if (_clinicNameCache) return _clinicNameCache;
+// ---- Bot uchun klinika profili (tenant bo'yicha, kodga qattiq yozilmagan) ----
+// Klinika tanlash tartibi: /start payload (clinic_<code>) → TMA_TENANT_ID → DEFAULT_TENANT_CODE.
+// Nom/manzil/telefon `tenants` jadvalidan; yuridik nom, call-center, ish tartibi va
+// to'lov QR rasmi `clinic_settings` dan (legal_name, call_center, working_hours, payment_qr_url).
+const _botClinicCache = new Map();
+const _chatClinicCode = new Map();
+const BOT_CLINIC_TTL_MS = 5 * 60 * 1000;
+const BOT_CLINIC_SETTING_KEYS = ['legal_name', 'call_center', 'working_hours', 'payment_qr_url'];
+
+async function getBotClinic(code) {
+  const key = code || '__default';
+  const hit = _botClinicCache.get(key);
+  if (hit && Date.now() - hit.at < BOT_CLINIC_TTL_MS) return hit.data;
+
+  const cols = 'id, code, name, address, phone, city, region';
+  let tenant = null;
   try {
-    const tenantId = process.env.TMA_TENANT_ID || 'default';
-    const row = await qGet('SELECT name FROM tenants WHERE id = $1', [tenantId]);
-    _clinicNameCache = row?.name || 'Klinika';
-  } catch {
-    _clinicNameCache = 'Klinika';
+    if (code) tenant = await unsafeQuery.qGet(`SELECT ${cols} FROM tenants WHERE code = $1`, [code]);
+    if (!tenant && process.env.TMA_TENANT_ID) {
+      tenant = await unsafeQuery.qGet(`SELECT ${cols} FROM tenants WHERE id = $1`, [process.env.TMA_TENANT_ID]);
+    }
+    if (!tenant && process.env.DEFAULT_TENANT_CODE) {
+      tenant = await unsafeQuery.qGet(`SELECT ${cols} FROM tenants WHERE code = $1`, [process.env.DEFAULT_TENANT_CODE]);
+    }
+    if (tenant) {
+      const rows = await unsafeQuery.q(
+        'SELECT key, value FROM clinic_settings WHERE tenant_id = $1 AND key = ANY($2)',
+        [tenant.id, BOT_CLINIC_SETTING_KEYS]
+      );
+      for (const r of rows || []) tenant[r.key] = r.value;
+    }
+  } catch (e) {
+    logger.warn({ err: e }, '[BOT] Klinika profilini yuklashda xato');
   }
-  return _clinicNameCache;
+  _botClinicCache.set(key, { data: tenant, at: Date.now() });
+  return tenant;
+}
+
+// Telegram Markdown (v1) uchun maxsus belgilarni qochirish
+function mdEscape(v) {
+  return String(v ?? '').replace(/([_*`\[])/g, '\\$1');
+}
+
+function formatSum(n) {
+  return Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function clinicTitle(clinic) {
+  if (!clinic) return 'Klinika';
+  const name = mdEscape(clinic.name || 'Klinika');
+  return clinic.legal_name ? `${name} (${mdEscape(clinic.legal_name)})` : name;
+}
+
+function clinicContactLines(clinic) {
+  if (!clinic) return '';
+  const lines = [];
+  const addr = [clinic.region, clinic.city, clinic.address].filter(Boolean).join(', ');
+  if (addr) lines.push(`📍 *Manzil:* ${mdEscape(addr)}`);
+  if (clinic.call_center) lines.push(`📞 *Call-center:* ${mdEscape(clinic.call_center)}`);
+  if (clinic.phone) lines.push(`📱 *Telefon:* ${mdEscape(clinic.phone)}`);
+  if (clinic.working_hours) lines.push(`⏰ *Ish tartibi:* ${mdEscape(clinic.working_hours)}`);
+  return lines.join('\n');
 }
 
 function initBots() {
@@ -289,38 +350,344 @@ function initBots() {
       // booking.js va boshqa routelar req.app.locals.patientBot orqali
       // xabar yuboradi — shu yerda o'rnatilmasa, ular jim ishlamay qoladi.
       app.locals.patientBot = patientBot;
-      patientBot.start(async (ctx) => {
-        const userId = ctx.from?.id;
-        const staff = userId ? await unsafeQuery.qGet(
-          `SELECT sm.id, sm.tenant_id, sm.full_name, sm.role, t.code AS tenant_code
+
+      const getStaffUser = async (userId) => {
+        if (!userId) return null;
+        return unsafeQuery.qGet(
+          `SELECT sm.id, sm.tenant_id, sm.full_name, sm.role, sm.phone, t.code AS tenant_code, t.name AS tenant_name
            FROM staff_members sm
            JOIN tenants t ON t.id = sm.tenant_id
            WHERE sm.telegram_id = $1 AND sm.is_active = true`,
           [userId]
-        ) : null;
-        const clinicCode = String(ctx.startPayload || staff?.tenant_code || process.env.DEFAULT_TENANT_CODE || 'DEFAULT')
-          .replace(/^clinic[_:-]/i, '');
+        );
+      };
+
+      const sendStaffDashboard = async (ctx, staff) => {
+        const staffAttendanceUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/staff-attendance.html' : null;
         const adminUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/admin-tma.html' : null;
+        const clinicCode = staff.tenant_code || 'DEFAULT';
+        const patientUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/tma.html?clinic=' + encodeURIComponent(clinicCode) : null;
+
+        const roleLabels = {
+          CEO: 'Bosh direktor (CEO)',
+          ADMIN: 'Administrator',
+          DOCTOR: 'Shifokor',
+          NURSE: 'Hamshira',
+          WAREHOUSEMAN: 'Omborchi',
+          RECEPTIONIST: 'Registrator',
+          CASHIER: 'Kassir',
+        };
+        const roleText = roleLabels[String(staff.role || '').toUpperCase()] || staff.role || 'Xodim';
+
+        const buttons = [];
+        if (staffAttendanceUrl) {
+          buttons.push([Markup.button.webApp('📍 Davomat va Kunlik vazifalar', staffAttendanceUrl)]);
+        }
+        if (adminUrl && ['CEO', 'ADMIN', 'DOCTOR', 'WAREHOUSEMAN'].includes(String(staff.role || '').toUpperCase())) {
+          buttons.push([Markup.button.webApp('🖥️ Boshqaruv paneli', adminUrl)]);
+        }
+        if (patientUrl) {
+          buttons.push([Markup.button.webApp('🏥 Bemor kabineti ko‘rinishi', patientUrl)]);
+        }
+
+        return ctx.reply(
+          `Assalomu alaykum, *${staff.full_name}*!\n` +
+          `Lavozimingiz: *${roleText}*\n` +
+          `Klinika: *${staff.tenant_name || 'Falcon Med'}*\n\n` +
+          `📍 *GPS Davomat* qilish yoki bugungi *vazifalarni* boshqarish uchun pastdagi tugmani bosing:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard(buttons).reply_markup,
+          }
+        );
+      };
+
+      patientBot.start(async (ctx) => {
+        const userId = ctx.from?.id;
+        const staff = await getStaffUser(userId);
+        if (staff) {
+          return sendStaffDashboard(ctx, staff);
+        }
+
+        const payloadCode = String(ctx.startPayload || '').replace(/^clinic[_:-]/i, '').trim();
+        const clinic = await getBotClinic(payloadCode || null);
+        if (!clinic) {
+          return ctx.reply('Klinika topilmadi. Iltimos, klinikangiz bergan havola orqali botni qayta oching.');
+        }
+        if (ctx.chat?.id) _chatClinicCode.set(ctx.chat.id, clinic.code);
         const patientUrl = baseUrl
-          ? baseUrl.replace(/\/+$/, '') + '/tma.html?clinic=' + encodeURIComponent(clinicCode)
+          ? baseUrl.replace(/\/+$/, '') + '/tma.html?clinic=' + encodeURIComponent(clinic.code) + '&v=2'
           : null;
-        if (staff && adminUrl) {
-          const roleLabels = { CEO: 'CEO', DOCTOR: 'Shifokor', WAREHOUSEMAN: 'Omborchi' };
-          ctx.reply(`Assalomu alaykum, ${roleLabels[staff.role] || 'Xodim'} ${staff.full_name}!`,
-            Markup.inlineKeyboard([
-              [Markup.button.webApp('Admin panel', adminUrl)],
-              [Markup.button.webApp('Bemor kabineti', patientUrl)]
-            ])
-          );
-        } else if (patientUrl) {
-          const clinicName = await getClinicName();
-          ctx.reply(`Assalomu alaykum! ${clinicName} botiga xush kelibsiz.`,
-            Markup.inlineKeyboard([Markup.button.webApp('Bemor kabineti', patientUrl)])
-          );
-        } else {
-          ctx.reply(`Assalomu alaykum! Bot ishga tushdi. WebApp: ${baseUrl || 'sozlanmagan'}`);
+
+        try {
+          if (patientUrl && ctx.chat && ctx.chat.id) {
+            await ctx.telegram.setChatMenuButton({
+              chat_id: ctx.chat.id,
+              menu_button: {
+                type: 'web_app',
+                text: '🏥 Bemor Kabineti',
+                web_app: { url: patientUrl }
+              }
+            });
+          }
+        } catch (e) {
+          logger.warn({ err: e }, '[BOT] setChatMenuButton xato');
+        }
+        const inlineButtons = [];
+        if (patientUrl) {
+          inlineButtons.push([
+            Markup.button.webApp('📋 Barcha xizmatlar va narxlar', patientUrl + '&tab=services#services')
+          ]);
+          inlineButtons.push([
+            Markup.button.webApp('📅 Qabulga yozilish', patientUrl + '#booking'),
+            Markup.button.webApp('💳 Yagona QR To\'lov', patientUrl + '#payment')
+          ]);
+          inlineButtons.push([
+            Markup.button.webApp('📱 Bemor kabineti (Asosiy)', patientUrl)
+          ]);
+        }
+
+        await ctx.reply(
+          `🏥 Assalomu alaykum! *${clinicTitle(clinic)}* rasmiy botiga xush kelibsiz.\n\n` +
+          `Bu yerda siz:\n` +
+          `• 📋 *Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG* xizmatlari va rasmiy narxlarini ko'rishingiz;\n` +
+          `• 📅 Shifokor qabuliga navbatga yozilishingiz;\n` +
+          `• 💳 Yagona QR (UzQr) orqali kassa navbatisiz to\'lashingiz;\n` +
+          `• 📊 Shifokor ko\'rigi va tahlil natijalarini ko\'rishingiz mumkin.\n\n` +
+          `Quyidagi tugmalardan birini tanlang:\n` +
+          `_(Klinika xodimlari uchun: hisobni bog\'lash uchun pastdagi kontakt tugmasini bosing)_`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.keyboard([
+              [Markup.button.contactRequest('📱 Telefon raqamni yuborish (Xodim)')],
+            ]).resize().oneTime().reply_markup,
+          }
+        );
+
+        if (inlineButtons.length > 0) {
+          await ctx.reply('Bemorlar uchun xizmatlar:', Markup.inlineKeyboard(inlineButtons));
         }
       });
+
+      // Xodim kontaktini yuborganda avtomatik staff_members jadvali bilan bog'lash
+      patientBot.on('contact', async (ctx) => {
+        const contact = ctx.message?.contact;
+        if (!contact || !contact.phone_number) return;
+        const userId = ctx.from?.id;
+        const rawPhone = String(contact.phone_number).replace(/\D/g, '');
+        const last9 = rawPhone.slice(-9);
+
+        try {
+          const matchedStaff = await unsafeQuery.qGet(
+            `SELECT sm.id, sm.tenant_id, sm.full_name, sm.role, sm.phone, t.name AS tenant_name, t.code AS tenant_code
+             FROM staff_members sm
+             JOIN tenants t ON t.id = sm.tenant_id
+             WHERE (REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(sm.phone, ''), '+', ''), ' ', ''), '-', ''), '(', '') LIKE '%' || $1)
+               AND sm.is_active = true
+             LIMIT 1`,
+            [last9]
+          );
+
+          if (!matchedStaff) {
+            return ctx.reply(
+              `Kechirasiz, siz yuborgan telefon raqam (+${rawPhone}) klinika xodimlari reestrida topilmadi.\n` +
+              `Iltimos, administratorga murojaat qiling yoki reestrda raqamingiz to‘g‘riligini tekshiring.`,
+              Markup.removeKeyboard()
+            );
+          }
+
+          // staff_members ga telegram_id ni yozish
+          await unsafeQuery.q(
+            `UPDATE staff_members SET telegram_id = $1 WHERE id = $2`,
+            [userId, matchedStaff.id]
+          );
+
+          await ctx.reply(
+            `✅ *Hisob muvaffaqiyatli bog‘landi!*\n\nHurmatli ${matchedStaff.full_name}, endi siz xodim sifatida davomat va vazifalarni boshqarishingiz mumkin.`,
+            { parse_mode: 'Markdown', reply_markup: Markup.removeKeyboard().reply_markup }
+          );
+
+          return sendStaffDashboard(ctx, matchedStaff);
+        } catch (e) {
+          logger.warn({ err: e }, '[BOT] Contact link error');
+          ctx.reply('Hisobni bog‘lashda xatolik yuz berdi. Iltimos keyinroq qayta urinib ko‘ring.', Markup.removeKeyboard());
+        }
+      });
+
+      // /davomat buyrug'i
+      patientBot.command('davomat', async (ctx) => {
+        const userId = ctx.from?.id;
+        const staff = await getStaffUser(userId);
+        if (!staff) {
+          return ctx.reply('Bu buyruq faqat klinika xodimlari uchun. /start orqali xodim sifatida ro‘yxatdan o‘ting.');
+        }
+        const staffAttendanceUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/staff-attendance.html' : null;
+        if (!staffAttendanceUrl) return ctx.reply('Davomat havolasi sozlanmagan.');
+        return ctx.reply(
+          `📍 *GPS Davomat:*\nIshga kelish yoki ketishni qayd etish uchun Mini App'ni oching:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard([
+              [Markup.button.webApp('📍 Davomatni ochish', staffAttendanceUrl)]
+            ]).reply_markup
+          }
+        );
+      });
+
+      // /vazifalar buyrug'i
+      patientBot.command('vazifalar', async (ctx) => {
+        const userId = ctx.from?.id;
+        const staff = await getStaffUser(userId);
+        if (!staff) {
+          return ctx.reply('Bu buyruq faqat klinika xodimlari uchun. /start orqali xodim sifatida ro‘yxatdan o‘ting.');
+        }
+        const staffAttendanceUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/staff-attendance.html' : null;
+        if (!staffAttendanceUrl) return ctx.reply('Vazifalar havolasi sozlanmagan.');
+        return ctx.reply(
+          `📋 *Bugungi kunlik vazifalar:*\nVazifalarni ko‘rish va statusini yangilash uchun Mini App'ni oching:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard([
+              [Markup.button.webApp('📋 Vazifalar ro‘yxati', staffAttendanceUrl)]
+            ]).reply_markup
+          }
+        );
+      });
+
+      // Joriy chat qaysi klinikaga tegishli (/start payload orqali tanlangan yoki standart)
+      const clinicForCtx = (ctx) => getBotClinic(_chatClinicCode.get(ctx.chat?.id) || null);
+      const tmaUrl = (clinic, hash) => {
+        const publicUrl = String(baseUrl || 'https://falconmedai.uz').replace(/\/+$/, '');
+        return `${publicUrl}/tma.html?clinic=${encodeURIComponent(clinic.code)}&v=2#${hash}`;
+      };
+      const NO_CLINIC_MSG = 'Klinika sozlanmagan. Iltimos, klinikangiz bergan havola orqali /start bosing.';
+
+      // /tolov va /qr buyruqlari — klinikaning UzQr rasmini yuborish
+      patientBot.command(['tolov', 'qr'], async (ctx) => {
+        const clinic = await clinicForCtx(ctx);
+        if (!clinic) return ctx.reply(NO_CLINIC_MSG);
+        const publicUrl = String(baseUrl || 'https://falconmedai.uz').replace(/\/+$/, '');
+        const paymentUrl = tmaUrl(clinic, 'payment');
+        const contacts = [clinic.call_center, clinic.phone].filter(Boolean).map(mdEscape).join(' yoki ');
+        const caption =
+          `💳 *Yagona QR-kod orqali to'lov (UzQr)*\n` +
+          `Muassasa: *${clinicTitle(clinic)}*\n\n` +
+          `📱 *To'lash tartibi:*\n` +
+          `1. Click, Payme, Uzum Bank yoki bank ilovasini oching;\n` +
+          `2. "QR orqali to'lash" bo'limiga kiring va ushbu QR-kodni skanerlang;\n` +
+          `3. Summani kiritib, to'lovni tasdiqlang.` +
+          (contacts ? `\n\n📞 Aloqa: *${contacts}*` : '');
+        const markup = Markup.inlineKeyboard([
+          [Markup.button.webApp("📱 Mini App da to'lash", paymentUrl)]
+        ]).reply_markup;
+
+        if (clinic.payment_qr_url) {
+          const flyerUrl = /^https?:\/\//i.test(clinic.payment_qr_url)
+            ? clinic.payment_qr_url
+            : publicUrl + clinic.payment_qr_url;
+          try {
+            return await ctx.replyWithPhoto(flyerUrl, { caption, parse_mode: 'Markdown', reply_markup: markup });
+          } catch (e) {
+            logger.warn({ err: e }, '[BOT] To\'lov QR rasmini yuborib bo\'lmadi');
+          }
+        }
+        return ctx.reply(caption, { parse_mode: 'Markdown', reply_markup: markup });
+      });
+
+      // /qabul buyrug'i — Shifokor qabuliga navbatga yozilish
+      patientBot.command('qabul', async (ctx) => {
+        const clinic = await clinicForCtx(ctx);
+        if (!clinic) return ctx.reply(NO_CLINIC_MSG);
+        await ctx.reply(
+          `📅 *Shifokor qabuliga onlayn yozilish:*\n` +
+          `*${mdEscape(clinic.name)}* shifokorlari va xizmatlari bilan tanishish hamda bo'sh vaqtni tanlash uchun pastdagi tugmani bosing:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard([
+              [Markup.button.webApp("📅 Qabulga yozilish", tmaUrl(clinic, 'booking'))]
+            ]).reply_markup
+          }
+        );
+      });
+
+      // /aloqa buyrug'i — Klinika manzili va telefonlari
+      patientBot.command(['aloqa', 'manzil'], async (ctx) => {
+        const clinic = await clinicForCtx(ctx);
+        if (!clinic) return ctx.reply(NO_CLINIC_MSG);
+        const contacts = clinicContactLines(clinic);
+        await ctx.reply(
+          `🏥 *${clinicTitle(clinic)}*\n\n` +
+          (contacts ? contacts + '\n\n' : '') +
+          `Qabulga navbatga yozilish:`,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: Markup.inlineKeyboard([
+              [Markup.button.webApp("📅 Qabulga yozilish", tmaUrl(clinic, 'booking'))]
+            ]).reply_markup
+          }
+        );
+      });
+
+      // Xizmatlar va narxlar katalogi (Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG)
+      const sendServicesCatalog = async (ctx) => {
+        const clinic = await clinicForCtx(ctx);
+        if (!clinic) return ctx.reply(NO_CLINIC_MSG);
+
+        let cats = [];
+        try {
+          cats = await unsafeQuery.q(
+            `SELECT COALESCE(category, 'Boshqa') AS category, COUNT(*)::int AS count,
+                    MIN(price)::float8 AS min_price, MAX(price)::float8 AS max_price
+               FROM services_catalog
+              WHERE tenant_id = $1 AND active = TRUE
+              GROUP BY 1
+              ORDER BY count DESC`,
+            [clinic.id]
+          ) || [];
+        } catch (e) {
+          logger.warn({ err: e }, '[BOT] Xizmatlar katalogini yuklashda xato');
+        }
+        const total = cats.reduce((sum, c) => sum + c.count, 0);
+
+        let msg = `🏥 *${mdEscape(clinic.name)} — tibbiy xizmatlar va narxlar*\n\n`;
+        if (!total) {
+          msg += `Xizmatlar ro'yxati hozircha kiritilmagan.`;
+        } else {
+          const shown = cats.slice(0, 15);
+          msg += shown.map((c) => {
+            const price = c.min_price === c.max_price
+              ? `${formatSum(c.min_price)} so'm`
+              : `${formatSum(c.min_price)} – ${formatSum(c.max_price)} so'm`;
+            return `• *${mdEscape(c.category)}* (${c.count} tur) — ${price}`;
+          }).join('\n');
+          if (cats.length > shown.length) msg += `\n• … yana ${cats.length - shown.length} ta bo'lim`;
+          msg += `\n\n🔍 *Barcha ${total} ta xizmat ro'yxati, qidiruv va navbat olish uchun Mini App'ni oching:*`;
+        }
+
+        await ctx.reply(msg, {
+          parse_mode: 'Markdown',
+          reply_markup: Markup.inlineKeyboard([
+            [Markup.button.webApp("📋 Barcha xizmatlar va narxlar (Mini App)", tmaUrl(clinic, 'services'))],
+            [
+              Markup.button.webApp("📅 Qabulga yozilish", tmaUrl(clinic, 'booking')),
+              Markup.button.webApp("💳 Yagona UzQr to'lov", tmaUrl(clinic, 'payment'))
+            ]
+          ]).reply_markup
+        });
+      };
+
+      patientBot.command(['xizmatlar', 'narxlar', 'narx', 'price', 'services'], sendServicesCatalog);
+      patientBot.hears(/^(xizmat|narx|narxlari|prays|preyskurant|narxi|laboratoriya|uzi|rentgen|fizio|ekg|qancha)/i, sendServicesCatalog);
+
+      // Telegram menyu buyruqlarini ro'yxatdan o'tkazish
+      patientBot.telegram.setMyCommands([
+        { command: 'xizmatlar', description: 'Laboratoriya, UZI, Rentgen, Fizioterapiya, EKG narxlari' },
+        { command: 'narxlar', description: 'Barcha xizmatlar va preyskurant' },
+        { command: 'qabul', description: 'Shifokor qabuliga onlayn yozilish' },
+        { command: 'tolov', description: 'UzQr orqali to\'lov' },
+        { command: 'aloqa', description: 'Klinika manzili va telefonlari' }
+      ]).catch(e => logger.warn({ err: e }, '[BOT] setMyCommands error'));
+
       patientBot.launch().then(() => logger.info('[BOT] Patient bot ✅')).catch(e => logger.warn({ err: e }, '[BOT] Patient bot xato'));
     } catch (e) { logger.warn({ err: e }, '[BOT] Patient bot init xato'); }
   } else logger.warn('[BOT] TELEGRAM_TOKEN_PATIENT not set');
@@ -349,6 +716,65 @@ async function sendTelegram(chatId, text) {
 // ============================================================
 // HEALTH ENDPOINTS
 // ============================================================
+
+// ============================================================
+// OVOZLI CHAQIRUV (TTS — O'zbekcha qiz bola ovozi: Madina)
+// ============================================================
+const ttsMemoryCache = new Map();
+// Ochiq endpoint (TV <audio src> orqali chaqiradi, sarlavha yuborib bo'lmaydi) —
+// shuning uchun matn uzunligi, ovoz nomi va IP bo'yicha so'rovlar soni cheklanadi.
+const TTS_MAX_TEXT = 300;
+const TTS_VOICE_RE = /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/;
+const ttsLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, message: { error: "TTS so'rovlar limiti, 1 daqiqa kuting." }, standardHeaders: true, legacyHeaders: false, skip: () => IS_TEST, validate: { trustProxy: false } });
+
+app.get('/api/tts/speak', ttsLimiter, async (req, res) => {
+  try {
+    const text = String(req.query.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'text parametri kerak' });
+    if (text.length > TTS_MAX_TEXT) return res.status(400).json({ error: `Matn ${TTS_MAX_TEXT} belgidan oshmasligi kerak` });
+    const voice = String(req.query.voice || 'uz-UZ-MadinaNeural').trim();
+    if (!TTS_VOICE_RE.test(voice)) return res.status(400).json({ error: "Noto'g'ri ovoz nomi" });
+    const cacheKey = `${voice}:::${text}`;
+
+    let buf = ttsMemoryCache.get(cacheKey);
+    if (!buf) {
+      const ttsUrl = (process.env.TTS_URL || 'http://172.17.0.1:8082').replace(/\/+$/, '');
+      const upstream = await fetch(`${ttsUrl}/speak?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(voice)}&format=mp3`, {
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!upstream.ok) return res.status(502).json({ error: 'TTS generatsiya xatosi' });
+      buf = Buffer.from(await upstream.arrayBuffer());
+      if (ttsMemoryCache.size > 200) {
+        const firstKey = ttsMemoryCache.keys().next().value;
+        ttsMemoryCache.delete(firstKey);
+      }
+      ttsMemoryCache.set(cacheKey, buf);
+    }
+
+    const total = buf.length;
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+
+    const range = req.headers.range;
+    if (range) {
+      const parts = range.replace(/bytes=/, '').split('-');
+      const start = parseInt(parts[0], 10) || 0;
+      const end = parts[1] ? parseInt(parts[1], 10) : total - 1;
+      const chunksize = (end - start) + 1;
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      res.setHeader('Content-Length', chunksize);
+      res.end(buf.subarray(start, end + 1));
+    } else {
+      res.setHeader('Content-Length', total);
+      res.end(buf);
+    }
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/health', async (req, res) => {
   try {
     await qGet('SELECT 1');
@@ -476,7 +902,7 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
   targetApp.use(`${API_PREFIX}/ocr`, tenantRateLimit('ai'), ocrRoutes(upload));
   targetApp.use(`${API_PREFIX}/admin`, authMiddleware, checkRole('superadmin'), adminRoutes());
 
-  // Scribe eng qimmat oqim (STT + LLM) — obuna va kunlik AI limiti majburiy.
+  // Scribe ish stansiyasi (STT + LLM) — faqat autentifikatsiyalangan foydalanuvchi
   targetApp.use('/api/scribe', authMiddleware, checkSubscription, tenantRateLimit('ai'), checkAiLimit,
     scribeRoutes(pool, authMiddleware, checkRole, upload, serverError, logger));
   targetApp.use('/api/doctor', doctorViewRoutes(pool, authMiddleware, checkRole, upload));
@@ -490,15 +916,18 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
     targetApp.use(`${p}`, paymentRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
     targetApp.use(`${p}/referral`, referralAgentRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
     targetApp.use(`${p}/referrals`, referralPassRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
-    targetApp.use(`${p}`, tenantRateLimit('api'), inventoryRoutes(pool, authMiddleware, checkRole, validate, schemas, telegramOrJwtAuth, agentBypassOrAuth, upload));
+    targetApp.use(`${p}`, inventoryRoutes(pool, authMiddleware, checkRole, validate, schemas, telegramOrJwtAuth, agentBypassOrAuth, upload));
     targetApp.use(`${p}/ai`, aiLimiter, tenantRateLimit('ai'), aiRoutes(pool, authMiddleware, checkRole, validate, schemas, orchestrator));
     targetApp.use(`${p}`, doctorRoutes(pool, authMiddleware, checkRole, validate, schemas, telegramOrJwtAuth, upload));
     targetApp.use(`${p}`, inpatientRoutes(pool, authMiddleware, checkRole, upload));
+    targetApp.use(`${p}`, roddomRoutes(pool, authMiddleware, checkRole));
+    targetApp.use(`${p}/uzi`, authMiddleware, uziRoutes(pool, authMiddleware, checkRole, upload));
     targetApp.use(`${p}/appointments`, appointmentRoutes(pool, authMiddleware));
     targetApp.use(`${p}/billing`, authMiddleware, billingRoutes(pool, authMiddleware, validate, schemas));
     targetApp.use(`${p}/labs`, labsRoutes(pool, authMiddleware, checkRole));
     targetApp.use(`${p}/legal`, legalRoutes(pool, authMiddleware, checkRole));
     targetApp.use(`${p}/services`, tenantRateLimit('api'), servicesRoutes(pool, authMiddleware, checkRole, serverError));
+    targetApp.use(`${p}/surgeries`, tenantRateLimit('api'), surgeriesRoutes(pool, authMiddleware, checkRole, serverError));
     targetApp.use(`${p}/booking`, tenantRateLimit('api'), bookingRoutes(pool, authMiddleware, telegramOrJwtAuth, serverError));
     targetApp.use(`${p}/cashier`, tenantRateLimit('api'), cashierRoutes(pool, authMiddleware, checkRole, serverError));
     targetApp.use(`${p}/alerts`, tenantRateLimit('api'), alertsRoutes(pool, authMiddleware));
@@ -545,7 +974,8 @@ export function finalizeApp(targetApp) {
 const VALID_PAGES = new Set([
   'login','dashboard','admin-tma','mini-app','tma',
   'reception','inventory','referral_portal','scribe','index',
-  'qr-pay','qr-pay-kiosk'
+  'qr-pay','qr-pay-kiosk','tv-queue','queue-tv','oqtosh-motion',
+  'cameras','staff-attendance'
 ]);
 app.get('/:page', (req, res, next) => {
   const page = req.params.page;

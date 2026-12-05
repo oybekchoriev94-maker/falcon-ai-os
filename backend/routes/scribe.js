@@ -56,9 +56,22 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
     return r.rows[0] || null;
   }
 
+  // 0. GET /api/scribe/doctors — joriy klinikaning faol shifokorlari ro'yxati
+  router.get('/doctors', authMiddleware, async (req, res) => {
+    try {
+      const docs = await q(
+        "SELECT id, first_name, last_name, specialty, specialization FROM doctors WHERE tenant_id = $1 AND (status IS NULL OR status = 'Faol') ORDER BY first_name",
+        [req.user.tenant_id]
+      );
+      res.json({ success: true, doctors: docs });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
   router.post('/transcribe', authMiddleware, checkRole('doctor', 'admin'), upload.single('audio'), async (req, res) => {
     try {
-      const tenantId = req.user?.tenant_id || req.tenant_id;
+      const tenantId = req.user.tenant_id;
       let text;
       let sttLanguage = null;
       let rec = null;
@@ -240,8 +253,8 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
           const specLabel = MEDICAL_SKILLS[specialization]?.label || specialization;
           const reportId = uuidv4();
           const telegramId = req.body?.telegram_id || null;
-          await q("INSERT INTO medical_reports (id, tenant_id, patient_name, doctor_name, specialization, specialization_label, data_json, telegram_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-            [reportId, tenantId, result.patient_name || "Noma'lum", req.user?.name || req.user?.username || 'Noma\'lum', specialization, specLabel, JSON.stringify(result), telegramId]);
+          await q("INSERT INTO medical_reports (id, tenant_id, patient_id, patient_name, doctor_name, specialization, specialization_label, data_json, telegram_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            [reportId, tenantId, req.body?.patient_id || null, result.patient_name || "Noma'lum", req.user?.name || req.user?.username || 'Noma\'lum', specialization, specLabel, JSON.stringify(result), telegramId]);
 
           let pdfUrl = null;
           try {
@@ -280,7 +293,7 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
   });
 
   // GET /specialties — mavjud yo'nalish shablonlari va tillar (UI uchun yagona manba)
-  router.get('/specialties', authMiddleware, (req, res) => {
+  router.get('/specialties', (req, res) => {
     res.json({
       success: true,
       languages: SUPPORTED_LANGUAGES.map((code) => ({

@@ -26,13 +26,14 @@ export const ROLES = Object.freeze([
   'doctor',       // shifokor
   'receptionist', // registrator
   'cashier',      // kassir
+  'nurse',        // hamshira
 ]);
 
 // Har bir ruxsat — o'ziga xos amal (domain.action). Ro'yxatda yo'q rol
 // bu amalga kira olmaydi.
 export const PERMISSIONS = Object.freeze({
   // Bemorlar
-  'patients.read':   ['ceo', 'admin', 'doctor', 'receptionist'],
+  'patients.read':   ['ceo', 'admin', 'doctor', 'receptionist', 'nurse'],
   'patients.write':  ['ceo', 'admin', 'receptionist'],
 
   // Qabul va navbat
@@ -40,8 +41,11 @@ export const PERMISSIONS = Object.freeze({
   'appointments.write': ['ceo', 'admin', 'doctor', 'receptionist'],
 
   // Tibbiy ma'lumot (konsultatsiya, epikriz, retsept)
-  'medical.read':  ['ceo', 'admin', 'doctor'],
+  'medical.read':  ['ceo', 'admin', 'doctor', 'nurse'],
   'medical.write': ['doctor', 'admin'],
+
+  // Hamshira bajaradigan xavfsiz statsionar amallar: vital belgilar va dori ijrosi.
+  'nursing.write': ['ceo', 'admin', 'doctor', 'nurse'],
 
   // Moliya: to'lov, qaytarish, hisobot
   'finance.read':  ['ceo', 'admin', 'cashier'],
@@ -52,12 +56,12 @@ export const PERMISSIONS = Object.freeze({
   'inventory.write': ['ceo', 'admin'],
 
   // Xodimlar: ko'rish vs yaratish/parol berish
-  'staff.read':   ['ceo', 'admin', 'doctor', 'receptionist'],
+  'staff.read':   ['ceo', 'admin', 'doctor', 'receptionist', 'nurse'],
   'staff.manage': ['ceo', 'admin'],
 
   // Xodim vazifalari: belgilash rahbarda, bajarib belgilash hamma xodimda
-  'tasks.read':  ['ceo', 'admin', 'doctor', 'receptionist'],
-  'tasks.write': ['ceo', 'admin', 'doctor', 'receptionist'],
+  'tasks.read':  ['ceo', 'admin', 'doctor', 'receptionist', 'nurse'],
+  'tasks.write': ['ceo', 'admin', 'doctor', 'receptionist', 'nurse'],
 
   // Hujjat elektronlashtirish (PR #8): o'qish hamma klinik xodimda,
   // yuklash/tuzatish/tasdiqlash — shifokor, admin, rahbar, registratura
