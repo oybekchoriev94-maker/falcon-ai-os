@@ -1,0 +1,75 @@
+# Lokal (klinikaning o'z serveri / kompyuteri) rejimi.
+#
+# docker-compose.yml ustiga qo'yiladigan OVERRIDE — alohida ishlatilmaydi.
+# VPS yo'q yoki ishlamay qolganda platformani klinika ichida ko'tarish uchun.
+# To'liq qo'llanma: docs/lokal-ornatish-qollanmasi.md
+#
+# Ishlatish (.env da COMPOSE_FILE o'rnatilgan bo'lsa oddiy `docker compose up -d --build`):
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+#
+# Production'dan farqlari:
+#   1. Caddy: domen/Let's Encrypt o'rniga ichki sertifikat (Caddyfile.local)
+#   2. STT: majburiy emas. Model ./stt-models da bo'lsa `--profile stt-local`
+#      bilan shu kompyuterda yoqiladi, aks holda WHISPER_URL klinika GPU
+#      kompyuteriga qaratiladi. Ilgari ilova STT sog'lom bo'lmaguncha
+#      umuman ishga tushmasdi (model repo'da yo'q).
+#   3. backup: har kuni pg_dump + tashqi papkaga nusxa (BACKUP_COPY_DIR)
+#
+# DIQQAT: BACKEND_IMAGE / FRONTEND_IMAGE / STT_IMAGE ni .env da BERMANG.
+# Frontend image'ida API manzili build vaqtida yoziladi (PUBLIC_URL); GHCR'dagi
+# tayyor image production manziliga (falconmedai.uz) qarab qolgan bo'ladi.
+# Lokalda har doim `--build` bilan o'zimiz yig'amiz.
+
+services:
+  stt:
+    profiles: ["stt-local"]
+
+  app:
+    # Production'da `stt: service_healthy` shart edi — lokalda olib tashlaymiz.
+    depends_on: !override
+      db-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      # Production'da bo'sh qiymat `http://stt:8081` ga aylanardi. Lokalda STT
+      # klinika GPU kompyuterida bo'lsa, u yo'q konteynerga murojaat qilmasin:
+      # `-` (`:-` emas) — faqat o'zgaruvchi umuman yo'q bo'lsagina standart ishlaydi.
+      WHISPER_FALLBACK_URL: ${WHISPER_FALLBACK_URL-}
+      # Asosiy compose bu o'zgaruvchini app'ga uzatmaydi — usiz bot webhook'i 503 qaytaradi.
+      TELEGRAM_PATIENT_WEBHOOK_SECRET: ${TELEGRAM_PATIENT_WEBHOOK_SECRET:-}
+
+  caddy:
+    ports: !override
+      - "${LOCAL_HTTP_PORT:-80}:80"
+      - "${LOCAL_HTTPS_PORT:-443}:443"
+    volumes: !override
+      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    environment:
+      LOCAL_HOST: ${LOCAL_HOST:-localhost}
+
+  # Har kuni avtomatik zaxira + tashqi papkaga nusxa.
+  # Sabab: baza bitta diskda turgani uchun VPS yo'qolganda hamma narsa yo'qolishi mumkin edi.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    networks: [falcon]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+    volumes:
+      - ./backups:/backups
+      # Tashqi disk yoki boshqa kompyuter papkasi (masalan E:/falcon-zaxira yoki /mnt/zaxira)
+      - ${BACKUP_COPY_DIR:-./backups/copy}:/copy
+      - ./scripts/local-backup-loop.sh:/local-backup-loop.sh:ro
+    # tr -d '\r': Windows'da fayl CRLF bilan yuklangan bo'lsa ham ishlaydi
+    command: ["sh", "-c", "tr -d '\\r' < /local-backup-loop.sh > /tmp/loop.sh && exec sh /tmp/loop.sh"]
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
