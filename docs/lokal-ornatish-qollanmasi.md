@@ -138,7 +138,76 @@ docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.
   *Local Machine* → *Trusted Root Certification Authorities*. Brauzerni qayta oching.
 - **Android/iOS:** sertifikatni o'rnating va ishonchli qiling (kerak bo'lsa).
 
-TV va kiosk sahifalari `http://192.168.1.10` orqali ham ishlaydi (sertifikatsiz).
+**Diqqat:** ilova HTTP so'rovni HTTPS'ga yo'naltiradi, shuning uchun TV va kiosk
+ham `https://...` manzilidan ochilishi kerak. `http://<IP>` faqat tekshirish uchun
+(ilova `302` qaytaradi). Cloudflare domeni orqali kirilsa (3.1), haqiqiy sertifikat
+bo'ladi va hech narsa o'rnatish shart emas.
+
+### 3.1. Domen va Cloudflare Tunnel (Telegram bot, Mini App, onlayn to'lov uchun)
+
+Bot webhook rejimida ishlaydi, ya'ni Telegram ochiq HTTPS manzilga murojaat qiladi.
+
+1. Domenni Cloudflare'ga o'tkazing (registratorda nameserver'larni Cloudflare bergan 2 taga
+   almashtiring). Zona "Active" bo'lguncha 1–24 soat ketishi mumkin.
+2. Domenning eski `A` yozuvini (eski VPS) o'chiring.
+3. Tunnel yarating va `/etc/cloudflared/config.yml` da **HTTPS portiga** yo'naltiring:
+
+```yaml
+tunnel: <TUNNEL-ID>
+credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
+
+ingress:
+  - hostname: <domen>
+    service: https://127.0.0.1:443
+    originRequest:
+      noTLSVerify: true
+      originServerName: <domen>
+  - service: http_status:404
+```
+
+   `.env` da `LOCAL_HOST=<domen>` bo'lishi shart (Caddy shu nomga sertifikat beradi).
+   `http://127.0.0.1:80` ishlatmang: cheksiz yo'naltirish sikli bo'ladi.
+4. Cloudflare DNS'da `CNAME @` → `<TUNNEL-ID>.cfargotunnel.com` (Proxied).
+5. Telegram webhook (token va maxfiy so'z `.env` dan olinadi, ekranga chiqmaydi):
+
+```bash
+set -a; . ./.env; set +a
+curl -s "https://api.telegram.org/bot${TELEGRAM_TOKEN_PATIENT}/setWebhook" \
+  -d "url=${PUBLIC_URL}/api/patient-bot/webhook" \
+  -d "secret_token=${TELEGRAM_PATIENT_WEBHOOK_SECRET}"
+```
+
+   Javobda `"ok":true` bo'lishi kerak.
+
+### 3.2. Mavjud o'rnatishni yangilash (eski stek allaqachon ishlayotgan bo'lsa)
+
+Serverda eski `docker compose` loyihasi bo'lsa (masalan `/opt/falcon-app`), ma'lumot
+va STT ko'prigini saqlash uchun **shu loyiha nomi** bilan yangilang:
+
+```bash
+# 1. Zaxira
+cp /opt/falcon-app/.env ~/env-backup-$(date +%F)
+docker exec <loyiha>-db-1 sh -c 'pg_dump -U ${POSTGRES_USER:-falcon} -Fc ${POSTGRES_DB:-falcon_ai_os}' > ~/db-oldin.dump
+
+# 2. Yangi koddan, eski .env bilan (to'lov kalitlari, tokenlar saqlanadi)
+cd ~/falcon-ai-os && cp /opt/falcon-app/.env .env
+cat >> .env <<EOF
+COMPOSE_PROJECT_NAME=<loyiha>
+COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml
+COMPOSE_PATH_SEPARATOR=:
+LOCAL_HOST=<domen>
+WHISPER_FALLBACK_URL=
+TELEGRAM_PATIENT_WEBHOOK_SECRET=$(openssl rand -hex 16)
+EOF
+
+# 3. Tekshirish va almashtirish
+docker compose config --quiet && echo KONFIG-OK
+mkdir -p backups/copy
+docker compose up -d --build
+docker compose run --rm db-bootstrap node scripts/local-seed-clinic.js --name "Oqtosh Klinikasi"
+```
+
+Baza hajmi va Docker tarmog'i o'zgarmaydi. Orqaga qaytish: eski papkada `docker compose up -d`.
 
 ## 4. Eski bazani tiklash (dump bor bo'lsa)
 
