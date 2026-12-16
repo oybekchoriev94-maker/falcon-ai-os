@@ -1,17 +1,22 @@
 # Lokal (klinika ichki tarmog'i) rejimi uchun Caddy sozlamasi.
 # docker-compose.local.yml shu faylni ishlatadi. Production Caddyfile'ga TEGILMAYDI.
 #
-# Farqi: domen va Let's Encrypt kerak emas.
-#   - http://<kompyuter IP>          — oddiy HTTP (TV ekran, kiosk uchun)
-#   - https://<LOCAL_HOST>           — ichki sertifikat bilan HTTPS.
+# Farqi: Let's Encrypt kerak emas, ichki sertifikat (tls internal) ishlatiladi.
+#   - https://<LOCAL_HOST>           — asosiy kirish nuqtasi.
 #     Brauzer MIKROFON (AI Scribe) va KAMERA (Face ID) ni faqat HTTPS yoki
-#     localhost'da beradi, shuning uchun shifokor kompyuterlari HTTPS'dan
-#     foydalanishi shart. Sertifikatga ishonish: docs/lokal-ornatish-qollanmasi.md
+#     localhost'da beradi.
+#   - http://<kompyuter IP>          — FAQAT sinash uchun. Ilova HTTP so'rovni
+#     HTTPS'ga yo'naltiradi, shuning uchun TV/kiosk ham HTTPS manzilidan ochilsin.
+#
+# Cloudflare Tunnel (cloudflared) bu Caddy'ga https://127.0.0.1:443 orqali
+# ulanishi KERAK (originRequest: noTLSVerify + originServerName: <LOCAL_HOST>).
+# http://127.0.0.1:80 ga ulansa, Caddy X-Forwarded-Proto'ni "http" qilib qo'yadi
+# va ilova cheksiz HTTPS yo'naltirish siklini beradi.
+# Qarang: docs/lokal-ornatish-qollanmasi.md
 {
     local_certs
     # Brauzer IP manzil bilan kirganda SNI yuborilmaydi — shu sertifikat beriladi
     default_sni {$LOCAL_HOST:localhost}
-    # HTTP HTTPS'ga yo'naltirilmasin — TV/kiosk oddiy HTTP'da ham ochilsin
     auto_https disable_redirects
 }
 

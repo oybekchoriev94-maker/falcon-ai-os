@@ -31,9 +31,15 @@ Eski ma'lumot kerak bo'lsa — qog'oz/Excel arxividan qo'lda kiritiladi.
 5. Mikrofon (AI Scribe) va kamera (Face ID) faqat HTTPS'da ishlaydi → ichki Caddy
    sertifikati har bir ish kompyuteriga o'rnatiladi (yoki Cloudflare domeni orqali kirilsa,
    haqiqiy sertifikat bo'ladi va hech narsa o'rnatish shart emas).
-6. `Caddyfile.local` izolyatsiyalangan Caddy'da sinab ko'rildi: HTTP va HTTPS (IP
-   bo'yicha) ishlaydi. Poydevor sinovida db, migratsiyalar, app, frontend, zaxira
-   konteyneri va seed skripti ishladi.
+6. `Caddyfile.local` sinab ko'rildi: HTTPS ishlaydi. Poydevor sinovida db, migratsiyalar,
+   app, frontend, zaxira konteyneri va seed skripti ishladi.
+7. **Ilova HTTP'ni HTTPS'ga yo'naltiradi.** Cloudflare Tunnel `http://127.0.0.1:80` ga ulansa,
+   Caddy `X-Forwarded-Proto`ni `http` qiladi va cheksiz yo'naltirish sikli chiqadi. Tunnel
+   `https://127.0.0.1:443` (`noTLSVerify`) ga ulanishi shart. TV/kiosk ham HTTPS manzil.
+8. **Haqiqiy o'rnatish tajribasi (klinika serveri):** serverda eski `/opt/falcon-app` stegi
+   bo'sh bazada ishlab turgan edi. `COMPOSE_PROJECT_NAME=falcon-app` bilan yangilanganda
+   baza hajmi, tarmoq va STT ko'prigi (`172.23.0.1:8081`) saqlandi, eski `.env` dagi to'lov
+   kalitlari va tokenlar o'tdi. Qarang: lokal-ornatish-qollanmasi.md, 3.2.
 
 ## Bosqichlar
 
