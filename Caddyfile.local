@@ -1,0 +1,49 @@
+# Lokal (klinika ichki tarmog'i) rejimi uchun Caddy sozlamasi.
+# docker-compose.local.yml shu faylni ishlatadi. Production Caddyfile'ga TEGILMAYDI.
+#
+# Farqi: domen va Let's Encrypt kerak emas.
+#   - http://<kompyuter IP>          — oddiy HTTP (TV ekran, kiosk uchun)
+#   - https://<LOCAL_HOST>           — ichki sertifikat bilan HTTPS.
+#     Brauzer MIKROFON (AI Scribe) va KAMERA (Face ID) ni faqat HTTPS yoki
+#     localhost'da beradi, shuning uchun shifokor kompyuterlari HTTPS'dan
+#     foydalanishi shart. Sertifikatga ishonish: docs/lokal-ornatish-qollanmasi.md
+{
+    local_certs
+    # Brauzer IP manzil bilan kirganda SNI yuborilmaydi — shu sertifikat beriladi
+    default_sni {$LOCAL_HOST:localhost}
+    # HTTP HTTPS'ga yo'naltirilmasin — TV/kiosk oddiy HTTP'da ham ochilsin
+    auto_https disable_redirects
+}
+
+(falcon_routes) {
+    # DIQQAT: bu ro'yxat production Caddyfile bilan BIR XIL bo'lishi shart.
+    # Express (app) beradigan yangi statik fayl qo'shsangiz — ikkalasiga ham yozing.
+    @api path /api/* /metrics /healthz /readyz /livez /api-docs
+    @tma path /presentation.html /staff-attendance.html /tma.html /scribe.html /dashboard.html /admin-tma.html /reception-booking.html /qr-pay.html /qr-pay-kiosk.html /face_id.html /face-kiosk.html /mini-app.html /referral_portal.html /face-capture.js /face-capture.css /telegram-webapp.js /models/*
+    handle @api {
+        reverse_proxy http://app:3000
+    }
+    handle @tma {
+        reverse_proxy http://app:3000
+    }
+    handle {
+        reverse_proxy http://frontend:3001
+    }
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=*, microphone=*"
+        -Server
+    }
+}
+
+http://:80 {
+    import falcon_routes
+}
+
+# LOCAL_HOST — kompyuterning ichki IP'si (masalan 192.168.1.10) yoki
+# ichki domen nomi. Bir kompyuterning o'zida sinash uchun `localhost`.
+{$LOCAL_HOST:localhost} {
+    tls internal
+    import falcon_routes
+}
