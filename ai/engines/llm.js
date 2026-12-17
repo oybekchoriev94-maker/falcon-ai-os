@@ -14,6 +14,8 @@ const GROQ_MODEL = 'llama-3.3-70b-versatile';
 
 function groqKey() { return (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== '***') ? process.env.GROQ_API_KEY : ''; }
 function isLocal() { return process.env.LOCAL_ONLY !== 'false'; }
+// Lokal model sekinroq: kutish muddati .env dan sozlanadi (standart 90 s).
+const LOCAL_TIMEOUT_MS = Math.max(5000, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 90000);
 
 // ─── Asosiy LLM chaqiruvi ─────────────────────────────────
 export async function llm(systemPrompt, userText, options = {}) {
@@ -35,7 +37,7 @@ export async function llm(systemPrompt, userText, options = {}) {
           },
           stream: false
         }),
-        signal: AbortSignal.timeout(30000)
+        signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS)
       });
       if (!res.ok) throw new Error(`Ollama HTTP ${res.status}`);
       const data = await res.json();
@@ -116,7 +118,7 @@ export async function llmStream(systemPrompt, userText, onToken) {
           options: { temperature: 0.1, num_predict: 2000 },
           stream: true
         }),
-        signal: AbortSignal.timeout(30000)
+        signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS)
       });
 
       const reader = res.body.getReader();
