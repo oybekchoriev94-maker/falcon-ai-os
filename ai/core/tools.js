@@ -18,22 +18,35 @@ function groqKey() {
 function useLocalLLM() {
   return process.env.LLM_LOCAL === 'true' || (process.env.LLM_LOCAL === undefined && process.env.LOCAL_ONLY === 'true');
 }
+// LOCAL_ONLY=true: bemor matni HECH QACHON klinika tashqarisiga (bulutga) chiqmaydi.
+function isStrictLocal() {
+  return process.env.LOCAL_ONLY === 'true';
+}
+// Agent vaqt cheklovlari (4–12 s) bulut modeli uchun yozilgan. Lokal 7B model
+// (qisman protsessorda) sekinroq, shuning uchun lokal chaqiruvda ko'paytiriladi.
+const LOCAL_TIMEOUT_FACTOR = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_FACTOR) || 3);
 
 async function chat(messages, tools, { temperature = 0.1, maxTokens = 1500, timeoutMs = 30000 } = {}) {
   if (useLocalLLM()) {
     try {
-      const body = { model: OLLAMA_MODEL, messages, options: { temperature, num_predict: maxTokens }, stream: false };
+      // Ollama'ning OpenAI-mos /v1 manzili `options` ni e'tiborsiz qoldiradi:
+      // temperature va max_tokens yuqori darajada berilishi shart.
+      const body = { model: OLLAMA_MODEL, messages, temperature, max_tokens: maxTokens, stream: false };
       if (tools) body.tools = tools;
       const res = await fetch(`${OLLAMA_URL}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs * LOCAL_TIMEOUT_FACTOR),
       });
       if (!res.ok) throw new Error(`Ollama HTTP ${res.status}`);
       const data = await res.json();
       return data.choices?.[0]?.message || null;
     } catch (e) {
+      if (isStrictLocal()) {
+        // Maxfiylik: lokal model yiqilsa bulutga o'tmaymiz — aniq xato qaytaramiz.
+        throw new Error(`Lokal LLM xatosi: ${e.message} (LOCAL_ONLY — bulutga yuborilmaydi)`);
+      }
       console.warn(`[TOOLS] Lokal LLM mavjud emas (${e.message}), cloud ga o'tilmoqda...`);
     }
   }

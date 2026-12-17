@@ -42,7 +42,8 @@ export const description =
   "Shifokor qabulidagi ovozli diktantni ko'rik kartasi maydonlariga ajratadi (taklif sifatida).";
 export const version = '1.0.0';
 export const category = 'clinical';
-export const timeoutMs = 30000;
+// Lokal modelda karta to'ldirish 30 s dan oshishi mumkin (tools.js ichki muddatni ham ko'paytiradi).
+export const timeoutMs = Number(process.env.SCRIBE_TIMEOUT_MS) || 120000;
 
 export const schema = z.object({
   text: z.string().min(3, "Diktant matni juda qisqa").max(20000),
