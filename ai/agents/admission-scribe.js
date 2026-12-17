@@ -19,6 +19,7 @@
 
 import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
+import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
 import {
   sanitizeTemperature, sanitizeHeight, sanitizeWeight, sanitizePhone,
 } from '../utils/medical-values.js';
@@ -164,9 +165,12 @@ export const schema = z.object({
 });
 
 export async function handler(input) {
+  // Sonlarni modelga yetmasdan raqamga aylantiramiz (lokal model "yigirma oktyabr" ni adashtiradi).
+  const modelText = normalizeUzbekNumbers(input.text);
+
   const result = await llmJson(
     PROMPT,
-    input.patient_name ? `Bemor: ${input.patient_name}\n\nDiktant:\n${input.text}` : input.text,
+    input.patient_name ? `Bemor: ${input.patient_name}\n\nDiktant:\n${modelText}` : modelText,
     { timeoutMs: 25000 }
   );
 

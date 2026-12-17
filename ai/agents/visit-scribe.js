@@ -17,6 +17,7 @@
 
 import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
+import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
 import { MEDICAL_SKILLS, resolveSpecialization } from '../protocols/medical-skills.js';
 
 // Whisper sonlarni so'z bilan chiqaradi ("qirq besh") — bosim, harorat,
@@ -81,9 +82,12 @@ export async function handler(input) {
       "qoldiring. Bu tibbiy hujjat."
     : BASE_PROMPT;
 
+  // Sonlarni modelga yetmasdan raqamga aylantiramiz (lokal model "yigirma oktyabr" ni adashtiradi).
+  const modelText = normalizeUzbekNumbers(input.text);
+
   const result = await llmJson(
     prompt + NUMBER_RULE,
-    input.patient_name ? `Bemor: ${input.patient_name}\n\nDiktant:\n${input.text}` : input.text,
+    input.patient_name ? `Bemor: ${input.patient_name}\n\nDiktant:\n${modelText}` : modelText,
     { timeoutMs: 25000 }
   );
 
