@@ -12,6 +12,9 @@ import { unsafeQuery } from '../db.js';
 import { isLoginTaken } from '../services/credentials.js';
 import { optionalAuth } from '../shared.js';
 import { SURXONDARYO_DISTRICTS } from '../constants/regions.js';
+import {
+  cleanText, checkPhone, districtSpoken, dedupeDoctors, pickDoctor, rowForSpecialty,
+} from '../services/voice-register-rules.js';
 import { llm, transcribe } from '../../ai/orchestrator.js';
 // PR #15: shifokorlar soni tarif rejasi bilan cheklanadi
 import { checkSubscription, checkDoctorLimit } from '../subscription-middleware.js';
@@ -453,8 +456,10 @@ export default function doctorRoutes(pool, authMiddleware, checkRole, validate, 
         q("SELECT id, first_name, last_name, specialty, specialization FROM doctors WHERE tenant_id = $1 AND (status IS NULL OR status = 'Faol') ORDER BY first_name", [tenantId]),
         q("SELECT id, name, category FROM services_catalog WHERE tenant_id = $1 AND active = TRUE ORDER BY category NULLS LAST, name", [tenantId]),
       ]);
-      const docLines = docs.map((d, i) =>
-        `${i + 1}. ${d.first_name} ${d.last_name || ''}${d.specialty ? ' — ' + d.specialty : ''}`.trim()).join('\n');
+      // Bir shifokor bir necha yo'nalishda takror chiqadi — modelga bitta shaxs sifatida beramiz.
+      const people = dedupeDoctors(docs);
+      const docLines = people.map((d, i) =>
+        `${i + 1}. ${d.first_name} ${d.last_name || ''}${d.specialties.length ? ' — ' + d.specialties.join(', ') : ''}`.trim()).join('\n');
       const svcLines = svcs.map((s, i) => `${i + 1}. ${s.name}`).join('\n');
 
       const raw = await llm(
@@ -497,35 +502,8 @@ QOIDALAR:
       const aiFailed = !(typeof raw === 'object' && raw !== null && !raw.error);
 
       // Indekslarni haqiqiy yozuvlarga aylantiramiz
-      const di = Number(r.doctor_index);
-      let doctor = Number.isInteger(di) && di >= 1 && di <= docs.length ? docs[di - 1] : null;
-
-      // ── DETERMINISTIK POST-PROCESSING (ZAXIRA HIMOYASI) ──
-      // 1) Shifokor topilmagan bo'lsa nutqdan bevosita moslashtirish:
-      if (!doctor) {
-        const lowerText = cleaned.toLowerCase().replace(/[’‘`ʻʼ´]/g, "'");
-        for (const d of docs) {
-          const fn = (d.first_name || '').toLowerCase().replace(/[’‘`ʻʼ´]/g, "'");
-          const ln = (d.last_name || '').toLowerCase().replace(/[’‘`ʻʼ´]/g, "'");
-          if ((fn && fn.length >= 3 && lowerText.includes(fn)) || (ln && ln.length >= 3 && lowerText.includes(ln))) {
-            doctor = d;
-            break;
-          }
-        }
-        if (!doctor) {
-          if (lowerText.includes('uzi') || lowerText.includes('ultratovush')) {
-            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'uzi' || (d.specialty || '').toLowerCase().includes('uzi'));
-          } else if (lowerText.includes('ginekolog') || lowerText.includes('reproduktolog')) {
-            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'reproduktolog' || (d.specialty || '').toLowerCase().includes('ginekolog'));
-          } else if (lowerText.includes('urolog')) {
-            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'urolog' || (d.specialty || '').toLowerCase().includes('urolog'));
-          } else if (lowerText.includes('xirurg') || lowerText.includes('jarroh')) {
-            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'xirurg' || (d.specialty || '').toLowerCase().includes('xirurg'));
-          } else if (lowerText.includes('tahlil') || lowerText.includes('laboratoriya')) {
-            doctor = docs.find(d => (d.specialization || '').toLowerCase() === 'laborant' || (d.specialty || '').toLowerCase().includes('laborant'));
-          }
-        }
-      }
+      // Shifokor: ism/yo'nalish bo'yicha QOIDA bilan, bemor ismi aniqlangandan keyin (pastda).
+      // Model tanlovi (doctor_index) faqat nutqdagi ism bilan tasdiqlansa hisobga olinadi.
 
       // 2) Telefon raqamini deterministik tekshirish (agar AI 9 xonali bermagan bo'lsa)
       let phoneResult = String(r.phone || '').replace(/\D/g, '').slice(-9);
@@ -600,21 +578,44 @@ QOIDALAR:
       const pickedSvcs = [...new Set(svcIdx.map(Number))]
         .filter((i) => Number.isInteger(i) && i >= 1 && i <= svcs.length)
         .map((i) => svcs[i - 1]);
-      const district = SURXONDARYO_DISTRICTS.includes(String(r.district || '').trim())
+
+      const warnings = [];
+      // Telefon: faqat to'liq 9 raqamli, operator kodli raqam o'tadi (STT nollarni tashlab yuborishi mumkin)
+      const ph = checkPhone(phoneResult);
+      if (ph.warning) warnings.push(ph.warning);
+
+      // Tuman/mahalla: faqat nutqda HAQIQATAN aytilgan bo'lsa (model aytilmaganini to'qiydi)
+      const districtRaw = SURXONDARYO_DISTRICTS.includes(String(r.district || '').trim())
         ? String(r.district).trim() : '';
+      const district = districtSpoken(districtRaw, cleaned);
+      const mahalla = districtSpoken(cleanText(r.mahalla), cleaned);
+
+      // Shifokor: avval ism (bemorning o'z ismi chiqarib tashlanadi), keyin yo'nalish.
+      // Noaniq bo'lsa tasodifiy birinchisi tanlanmaydi — nomzodlar qaytadi.
+      const pick = pickDoctor(people, cleaned, patientNameResult);
+      const doctor = pick.doctor ? rowForSpecialty(pick.doctor, cleaned) : null;
+      const doctor_candidates = (pick.ambiguous ? pick.candidates : []).map((p) => ({
+        id: p.id, name: `${p.first_name} ${p.last_name || ''}`.trim(), specialties: p.specialties,
+      }));
+      if (pick.ambiguous) {
+        warnings.push(`Shifokor aniq emas: ${doctor_candidates.map((c) => c.name).join(', ')}. Qaysi biri?`);
+      }
 
       const extraction = {
         patient_name: patientNameResult,
-        phone: phoneResult,
+        phone: ph.phone,
+        phone_raw: ph.warning ? ph.raw : undefined,
         district,
-        mahalla: String(r.mahalla || '').trim(),
+        mahalla,
         doctor_id: doctor?.id || null,
         doctor_name: doctor ? `${doctor.first_name} ${doctor.last_name || ''}`.trim() : '',
+        doctor_candidates,
         service_ids: pickedSvcs.map((s) => s.id),
         service_names: pickedSvcs.map((s) => s.name),
         doctor_specialty: doctor?.specialty || doctor?.specialization || '',
-        preferred_time: r.preferred_time || '',
-        notes: r.notes || '',
+        preferred_time: cleanText(r.preferred_time),
+        notes: cleanText(r.notes),
+        warnings,
       };
       res.json({ success: true, transcript, extraction, ai_failed: aiFailed });
     } catch (e) { safeError(res, e); }
