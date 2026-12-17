@@ -128,6 +128,10 @@ export default function InventoryPage() {
   const [consumeFor, setConsumeFor] = useState<Item | null>(null);
   const [consumeQty, setConsumeQty] = useState("");
   const [consumeReason, setConsumeReason] = useState("");
+  // Xarajatni bo'limlarga taqsimlash: oxirgi tanlangan bo'lim eslab qolinadi
+  const [consumeDept, setConsumeDept] = useState(() =>
+    typeof window !== "undefined" ? window.localStorage.getItem("inv_last_dept") || "" : ""
+  );
 
   const [bindFor, setBindFor] = useState<Item | null>(null);
   const [bindCode, setBindCode] = useState("");
@@ -277,8 +281,10 @@ export default function InventoryPage() {
         item_id: consumeFor.id,
         requested_quantity: qty,
         procedure_name: consumeReason.trim() || undefined,
+        department: consumeDept.trim() || undefined,
       });
       if (!res.success) throw new Error(res.error as string);
+      if (consumeDept.trim()) window.localStorage.setItem("inv_last_dept", consumeDept.trim());
       return res;
     },
     onSuccess: () => {
@@ -744,6 +750,16 @@ export default function InventoryPage() {
               <Label>Sabab / muolaja (ixtiyoriy)</Label>
               <Input value={consumeReason} onChange={(e) => setConsumeReason(e.target.value)}
                 placeholder="Masalan: Ukol qilish" />
+            </div>
+            <div className="grid gap-2">
+              <Label>Bo'lim (xarajat taqsimoti uchun)</Label>
+              <Input value={consumeDept} onChange={(e) => setConsumeDept(e.target.value)}
+                list="inv-depts" placeholder="Masalan: Statsionar" />
+              <datalist id="inv-depts">
+                {["Qabulxona", "Statsionar", "Muolaja xonasi", "Operatsiya xonasi", "Laboratoriya", "UZI", "Ginekologiya", "Urologiya"].map((d) => (
+                  <option key={d} value={d} />
+                ))}
+              </datalist>
             </div>
             <p className="text-xs text-muted-foreground">
               Muddati eng yaqin partiyadan yechiladi (FEFO)
