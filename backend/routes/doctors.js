@@ -12,6 +12,7 @@ import { unsafeQuery } from '../db.js';
 import { isLoginTaken } from '../services/credentials.js';
 import { optionalAuth } from '../shared.js';
 import { SURXONDARYO_DISTRICTS } from '../constants/regions.js';
+import { runWithTenantDbContext } from '../request-tenant-context.js';
 import {
   cleanText, checkPhone, districtSpoken, dedupeDoctors, pickDoctor, rowForSpecialty,
 } from '../services/voice-register-rules.js';
@@ -452,10 +453,12 @@ export default function doctorRoutes(pool, authMiddleware, checkRole, validate, 
       }
       // Klinikaning HAQIQIY ro'yxatlari — faqat joriy tenant
       const tenantId = req.user.tenant_id;
-      const [docs, svcs] = await Promise.all([
+      // STT va LLM fetch()'laridan keyin tenant DB konteksti yo'qolishi mumkin — shunda RLS bo'sh ro'yxat
+      // qaytaradi (shifokor/xizmat "yo'q" bo'lib qoladi, natija har safar boshqacha). Kontekstni qayta tiklaymiz.
+      const [docs, svcs] = await runWithTenantDbContext(tenantId, () => Promise.all([
         q("SELECT id, first_name, last_name, specialty, specialization FROM doctors WHERE tenant_id = $1 AND (status IS NULL OR status = 'Faol') ORDER BY first_name", [tenantId]),
         q("SELECT id, name, category FROM services_catalog WHERE tenant_id = $1 AND active = TRUE ORDER BY category NULLS LAST, name", [tenantId]),
-      ]);
+      ]));
       // Bir shifokor bir necha yo'nalishda takror chiqadi — modelga bitta shaxs sifatida beramiz.
       const people = dedupeDoctors(docs);
       const docLines = people.map((d, i) =>
