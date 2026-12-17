@@ -229,7 +229,7 @@ export default function inventoryRoutes(
 
             let need = requested_quantity;
             const batches = await q(
-              "SELECT * FROM inventory_batches WHERE tenant_id = $1 AND item_id = $2 AND quantity > 0 ORDER BY expiration_date ASC NULLS LAST, id ASC",
+              "SELECT * FROM inventory_batches WHERE tenant_id = $1 AND item_id = $2 AND quantity > 0 AND (expiration_date IS NULL OR expiration_date >= CURRENT_DATE) ORDER BY expiration_date ASC NULLS LAST, id ASC FOR UPDATE",
               [tenantId, item_id]
             );
             if (batches.length === 0) throw routeError(400, `${item.name} uchun yaroqli partiya topilmadi`);
@@ -319,7 +319,7 @@ export default function inventoryRoutes(
             const overuseQty = Math.max(0, n.standard_quantity - standardQty);
 
             const batches = await q(
-              "SELECT * FROM inventory_batches WHERE tenant_id = $1 AND item_id = $2 AND quantity > 0 ORDER BY expiration_date ASC NULLS LAST, id ASC",
+              "SELECT * FROM inventory_batches WHERE tenant_id = $1 AND item_id = $2 AND quantity > 0 AND (expiration_date IS NULL OR expiration_date >= CURRENT_DATE) ORDER BY expiration_date ASC NULLS LAST, id ASC FOR UPDATE",
               [tenantId, n.item_id]
             );
             if (batches.length === 0) throw routeError(400, `${n.item_name} uchun yaroqli partiya topilmadi`);
@@ -804,7 +804,7 @@ export default function inventoryRoutes(
       const result = await withTransaction(async () => {
         let need = quantity;
         const batches = await q(
-          "SELECT * FROM inventory_batches WHERE tenant_id = $1 AND item_id = $2 AND quantity > 0 ORDER BY expiration_date ASC NULLS LAST, id ASC",
+          "SELECT * FROM inventory_batches WHERE tenant_id = $1 AND item_id = $2 AND quantity > 0 AND (expiration_date IS NULL OR expiration_date >= CURRENT_DATE) ORDER BY expiration_date ASC NULLS LAST, id ASC FOR UPDATE",
           [tenantId, item_id]
         );
         if (batches.length === 0) throw routeError(400, `${item.name} uchun yaroqli partiya topilmadi`);

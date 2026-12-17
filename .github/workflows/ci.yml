@@ -150,7 +150,9 @@ jobs:
   deploy:
     needs: docker
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    # Eski Hetzner VPS o'chgan; klinika serveri qo'lda yangilanadi (git pull).
+    # Qayta yoqish: repo Variables'da DEPLOY_ENABLED=true.
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     permissions:
       contents: read
       packages: read
