@@ -18,10 +18,11 @@ Eski ma'lumot kerak bo'lsa — qog'oz/Excel arxividan qo'lda kiritiladi.
 
 ## Muhim topilmalar (kod o'rganilgach)
 
-1. **Telegram bemor boti webhook rejimida** ishlaydi (`TELEGRAM_PATIENT_WEBHOOK_SECRET`
-   shart) — ya'ni Telegram serverga **ochiq HTTPS manzil** orqali murojaat qiladi.
-   LAN'da bot ishlamaydi. Yechim: **Cloudflare Tunnel** (bepul, ochiq port/statik IP
-   shart emas) + domen. Domen yo'q bo'lsa, bot, Mini App, Payme/Click ishlamaydi.
+1. **Telegram bemor boti polling bilan ishlaydi** (`server.js`: `patientBot.launch()`), ya'ni
+   bot buyruqlari ochiq manzilsiz ham ishlaydi. Webhook o'rnatish polling'ni uzib qo'yadi
+   (haqiqiy serverda `409: terminated by setWebhook request` chiqdi). Ochiq HTTPS manzil
+   (**Cloudflare Tunnel** + domen) faqat **Mini App** va **Payme/Click callback'lari** uchun kerak.
+   `/api/patient-bot/webhook` — alohida chatbot yo'li, polling bilan almashmaydi.
 2. VPS'ning tokenlari endi band emas, shuning uchun bot tokenlarini lokal serverga
    qo'yish mumkin (ikki joyda bir token muammosi yo'q — VPS o'chgan).
 3. `backend/routes/kiosk.js` `PUBLIC_URL` bo'lmasa `falconmedai.uz` ga tushadi — lokalda
@@ -64,7 +65,8 @@ Eski ma'lumot kerak bo'lsa — qog'oz/Excel arxividan qo'lda kiritiladi.
 ### 2-kun. Ochiq manzil (Telegram, to'lov uchun)
 - [ ] Domen (masalan `falconmedai.uz` DNS'ini Cloudflare'ga o'tkazish) + Cloudflare Tunnel (`cloudflared`) → `https://<domen>` → serverdagi Caddy.
 - [ ] `.env`: `PUBLIC_URL=https://<domen>`, bot tokenlari, `TELEGRAM_PATIENT_WEBHOOK_SECRET`; frontend qayta build (`up -d --build`).
-- [ ] Telegram `setWebhook` (secret_token bilan).
+- [ ] Bot tokenini `.env` ga yozish, `docker compose up -d app`. **`setWebhook` kerak emas** (bot polling'da).
+- [ ] BotFather → Menu Button → `https://<domen>/tma.html` (Mini App).
 - [ ] Payme/Click kabinetida callback manzilini yangilash.
 - Bu bosqich **ixtiyoriy emas**, agar klinikaga bot/Mini App/onlayn to'lov kerak bo'lsa.
 

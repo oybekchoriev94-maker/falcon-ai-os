@@ -145,7 +145,11 @@ bo'ladi va hech narsa o'rnatish shart emas.
 
 ### 3.1. Domen va Cloudflare Tunnel (Telegram bot, Mini App, onlayn to'lov uchun)
 
-Bot webhook rejimida ishlaydi, ya'ni Telegram ochiq HTTPS manzilga murojaat qiladi.
+Bemor boti **polling** bilan ishlaydi (`patientBot.launch()`): u o'zi Telegram'dan xabar
+oladi, shuning uchun bot buyruqlari (`/start`, `/narxlar`, ...) ochiq manzilsiz ham ishlaydi.
+Ochiq HTTPS manzil **Mini App** (Telegram ichida `tma.html` ochish) va **Payme/Click
+callback'lari** uchun kerak. **Telegram webhook'ni o'rnatmang**: u polling'ni uzib qo'yadi
+(`409: terminated by setWebhook request`) va bot buyruqlari javob bermay qoladi.
 
 1. Domenni Cloudflare'ga o'tkazing (registratorda nameserver'larni Cloudflare bergan 2 taga
    almashtiring). Zona "Active" bo'lguncha 1–24 soat ketishi mumkin.
@@ -168,16 +172,16 @@ ingress:
    `.env` da `LOCAL_HOST=<domen>` bo'lishi shart (Caddy shu nomga sertifikat beradi).
    `http://127.0.0.1:80` ishlatmang: cheksiz yo'naltirish sikli bo'ladi.
 4. Cloudflare DNS'da `CNAME @` → `<TUNNEL-ID>.cfargotunnel.com` (Proxied).
-5. Telegram webhook (token va maxfiy so'z `.env` dan olinadi, ekranga chiqmaydi):
+5. Bot tokenini `.env` ga ekranda ko'rsatmasdan yozing va ilovani qayta yarating:
 
 ```bash
-set -a; . ./.env; set +a
-curl -s "https://api.telegram.org/bot${TELEGRAM_TOKEN_PATIENT}/setWebhook" \
-  -d "url=${PUBLIC_URL}/api/patient-bot/webhook" \
-  -d "secret_token=${TELEGRAM_PATIENT_WEBHOOK_SECRET}"
+read -rsp "Bot token: " T; echo
+sed -i "s|^TELEGRAM_TOKEN_PATIENT=.*|TELEGRAM_TOKEN_PATIENT=$T|" .env; unset T
+docker compose up -d app
 ```
 
-   Javobda `"ok":true` bo'lishi kerak.
+   Tekshirish: botga `/narxlar` yozing. `getWebhookInfo` da `"url":""` (bo'sh) bo'lishi kerak.
+   Mini App: BotFather → Bot Settings → Menu Button → `https://<domen>/tma.html`.
 
 ### 3.2. Mavjud o'rnatishni yangilash (eski stek allaqachon ishlayotgan bo'lsa)
 
