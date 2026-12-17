@@ -204,6 +204,12 @@ export default function inventoryRoutes(
     async (req, res) => {
       try {
         const { procedure_name, doctor_id, performed_by, item_id, requested_quantity, user_id } = req.body;
+        const allocCtx = {
+          department: req.body.department ? String(req.body.department).slice(0, 100) : null,
+          doctor_ref: doctor_id != null && doctor_id !== '' ? String(doctor_id) : null,
+          patient_ref: req.body.patient_id != null ? String(req.body.patient_id) : null,
+          appointment_ref: req.body.appointment_id != null ? String(req.body.appointment_id) : null,
+        };
         const tenantId = getTenantId(req);
         const userId = user_id ?? performed_by ?? req.user?.id ?? req.user?.username ?? 'unknown';
 
@@ -211,7 +217,7 @@ export default function inventoryRoutes(
         if (item_id && requested_quantity) {
           const result = await withTransaction(async () => {
             const item = await qGet(
-              "SELECT id, name, current_stock FROM inventory_items WHERE tenant_id = $1 AND id = $2",
+              "SELECT id, name, current_stock, cost_price FROM inventory_items WHERE tenant_id = $1 AND id = $2",
               [tenantId, item_id]
             );
             if (!item) throw routeError(404, 'Material topilmadi');
@@ -256,11 +262,12 @@ export default function inventoryRoutes(
             );
             for (const bc of batchConsumptions) {
               await q(
-                `INSERT INTO inventory_transactions (tenant_id, item_id, type, quantity, performed_by, balance_before, balance_after, reason, batch_id, batch_number, standard_quantity, overuse_quantity)
-                 VALUES ($1, $2, 'CONSUMPTION', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                `INSERT INTO inventory_transactions (tenant_id, item_id, type, quantity, performed_by, balance_before, balance_after, reason, batch_id, batch_number, standard_quantity, overuse_quantity, department, doctor_ref, patient_ref, appointment_ref, unit_cost)
+                 VALUES ($1, $2, 'CONSUMPTION', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
                 [tenantId, item_id, bc.qty, userId, item.current_stock, totalLeft,
                  `Agent FEFO: ${procedure_name || 'to\'g\'ridan-to\'g\'ri'} (partiya: ${bc.batch_number})`,
-                 bc.batch_id, bc.batch_number, standardQty, overuseQty]
+                 bc.batch_id, bc.batch_number, standardQty, overuseQty,
+                 allocCtx.department, allocCtx.doctor_ref, allocCtx.patient_ref, allocCtx.appointment_ref, item.cost_price ?? null]
               );
             }
             return {
@@ -283,7 +290,7 @@ export default function inventoryRoutes(
           return res.status(400).json({ success: false, error: 'procedure_name yoki item_id+requested_quantity talab qilinadi' });
         }
         const norms = await q(
-          `SELECT pn.*, inv.name as item_name, inv.current_stock, inv.sku
+          `SELECT pn.*, inv.name as item_name, inv.current_stock, inv.sku, inv.cost_price
            FROM procedure_material_norms pn
            JOIN inventory_items inv ON inv.tenant_id = pn.tenant_id AND inv.id = pn.item_id
            WHERE pn.tenant_id = $1 AND pn.procedure_name LIKE $2`,
@@ -366,11 +373,12 @@ export default function inventoryRoutes(
 
             for (const bc of batchConsumptions) {
               await q(
-                `INSERT INTO inventory_transactions (tenant_id, item_id, type, quantity, performed_by, balance_before, balance_after, reason, batch_id, batch_number, standard_quantity, overuse_quantity)
-                 VALUES ($1, $2, 'CONSUMPTION', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                `INSERT INTO inventory_transactions (tenant_id, item_id, type, quantity, performed_by, balance_before, balance_after, reason, batch_id, batch_number, standard_quantity, overuse_quantity, department, doctor_ref, patient_ref, appointment_ref, unit_cost)
+                 VALUES ($1, $2, 'CONSUMPTION', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
                 [tenantId, n.item_id, bc.qty, userId, before, after,
                  `FEFO: ${procedure_name} (partiya: ${bc.batch_number})`,
-                 bc.batch_id, bc.batch_number, standardQty, overuseQty]
+                 bc.batch_id, bc.batch_number, standardQty, overuseQty,
+                 allocCtx.department, allocCtx.doctor_ref, allocCtx.patient_ref, allocCtx.appointment_ref, n.cost_price ?? null]
               );
             }
 
@@ -848,6 +856,54 @@ export default function inventoryRoutes(
   // ============================================================
   // 6. REPORTS
   // ============================================================
+
+  // GET /reports/inventory-cost — sarf xarajatini bo'lim/shifokor/mahsulot/bemor bo'yicha taqsimlash (CEO/admin)
+  //   ?from=YYYY-MM-DD&to=YYYY-MM-DD&group_by=department|doctor|item|patient
+  router.get('/reports/inventory-cost', authMiddleware, checkRole('ceo', 'admin'), async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const groupCols = {
+        department: "COALESCE(t.department, 'Belgilanmagan')",
+        doctor: "COALESCE(t.doctor_ref, 'Belgilanmagan')",
+        patient: "COALESCE(t.patient_ref, 'Belgilanmagan')",
+        item: "i.name",
+      };
+      const groupBy = groupCols[req.query.group_by] ? req.query.group_by : 'department';
+      const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+      const from = isDate(req.query.from) ? req.query.from : new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+      const to = isDate(req.query.to) ? req.query.to : new Date().toISOString().slice(0, 10);
+      // Yozuvda unit_cost bo'lsa o'sha (sarf paytidagi narx), bo'lmasa (eski yozuvlar) hozirgi narx.
+      const rows = await q(
+        `SELECT ${groupCols[groupBy]} AS grp,
+                COUNT(*) AS tx_count,
+                COALESCE(SUM(t.quantity), 0) AS total_qty,
+                COALESCE(SUM(t.quantity * COALESCE(t.unit_cost, i.cost_price, 0)), 0) AS total_cost,
+                COALESCE(SUM(t.overuse_quantity * COALESCE(t.unit_cost, i.cost_price, 0)), 0) AS overuse_cost
+           FROM inventory_transactions t
+           JOIN inventory_items i ON i.tenant_id = t.tenant_id AND i.id = t.item_id
+          WHERE t.tenant_id = $1 AND t.type = 'CONSUMPTION'
+            AND t.created_at >= $2::date AND t.created_at < ($3::date + 1)
+          GROUP BY 1
+          ORDER BY total_cost DESC
+          LIMIT 200`,
+        [tenantId, from, to]
+      );
+      const total = rows.reduce((a, r) => a + Number(r.total_cost || 0), 0);
+      const untagged = rows.find((r) => r.grp === 'Belgilanmagan');
+      res.json({
+        success: true, from, to, group_by: groupBy,
+        total_cost: total,
+        untagged_cost: untagged ? Number(untagged.total_cost) : 0,
+        rows: rows.map((r) => ({
+          group: r.grp,
+          tx_count: Number(r.tx_count),
+          total_qty: Number(r.total_qty),
+          total_cost: Number(r.total_cost),
+          overuse_cost: Number(r.overuse_cost),
+        })),
+      });
+    } catch (e) { safeError(res, e); }
+  });
 
   // GET /reports/inventory-waste — overuse/waste analytics (CEO/admin)
   router.get('/reports/inventory-waste', telegramOrJwtAuth('ceo', 'admin'), async (req, res) => {
