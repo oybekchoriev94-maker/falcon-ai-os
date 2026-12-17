@@ -1333,7 +1333,9 @@
               body: JSON.stringify({
                 procedure_name: procedureName,
                 consultation_id: null,
-                performed_by: null
+                performed_by: null,
+                // Xarajatni bo'lim bo'yicha taqsimlash uchun: shifokor yo'nalishi
+                department: (specialtySelect && specialtySelect.value) || undefined
               })
             });
             const consumeData = await consumeResp.json();
