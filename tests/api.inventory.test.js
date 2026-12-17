@@ -593,3 +593,29 @@ describe('POST /api/inventory/consume (procedure mode with JWT)', () => {
     expect(res.status).toBe(401);
   });
 });
+
+// ─── Xarajat taqsimoti: bo'lim konteksti bilan sarf + hisobot ───
+describe('Ombor xarajat taqsimoti', () => {
+  it('sarf konteksti (department) yoziladi va hisobotda chiqadi', async () => {
+    const consume = await request(app)
+      .post('/api/inventory/consume')
+      .set('x-internal-secret', internalSecret)
+      .set('x-tenant-id', 'default')
+      .send({ item_id: testItemId, requested_quantity: 1, department: 'Test-bolim', patient_id: 'p-test-1' });
+    expect(consume.status).toBe(200);
+
+    const rep = await request(app)
+      .get('/api/reports/inventory-cost?group_by=department')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(rep.status).toBe(200);
+    expect(rep.body.success).toBe(true);
+    const row = rep.body.rows.find((r) => r.group === 'Test-bolim');
+    expect(row).toBeDefined();
+    expect(row.total_qty).toBeGreaterThanOrEqual(1);
+  });
+
+  it('hisobot tokensiz 401', async () => {
+    const rep = await request(app).get('/api/reports/inventory-cost');
+    expect(rep.status).toBe(401);
+  });
+});
