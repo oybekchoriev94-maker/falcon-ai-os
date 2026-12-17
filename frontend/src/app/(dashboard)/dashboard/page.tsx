@@ -13,8 +13,6 @@ import {
   Search,
   Plus,
   Mic,
-  ArrowUpRight,
-  ArrowDownRight,
   Calendar,
   Activity,
   ChevronRight,
@@ -35,60 +33,45 @@ import {
   Tooltip,
 } from "recharts";
 
-const weeklyVisitsData = [
-  { day: "Dush", bemorlar: 64, tushum: 1420 },
-  { day: "Sesh", bemorlar: 82, tushum: 1850 },
-  { day: "Chor", bemorlar: 75, tushum: 1690 },
-  { day: "Pay", bemorlar: 96, tushum: 2340 },
-  { day: "Jum", bemorlar: 88, tushum: 2100 },
-  { day: "Shan", bemorlar: 112, tushum: 2680 },
-  { day: "Yak", bemorlar: 45, tushum: 980 },
-];
+interface BookingRow {
+  id: number | string;
+  appointment_id?: string | null;
+  patient_name?: string | null;
+  doctor_name?: string | null;
+  service_name?: string | null;
+  scheduled_at?: string | null;
+  status?: string | null;
+  access_code?: string | null;
+}
 
-const monthlyVisitsData = [
-  { day: "1-hafta", bemorlar: 480, tushum: 11200 },
-  { day: "2-hafta", bemorlar: 560, tushum: 13400 },
-  { day: "3-hafta", bemorlar: 610, tushum: 14900 },
-  { day: "4-hafta", bemorlar: 590, tushum: 14200 },
-];
+const DAY_NAMES = ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"];
 
-const initialLiveQueue = [
-  {
-    ticket: "A-104",
-    patient: "Rustamov Dilshod",
-    doctor: "Dr. Alimov S. (Kardiolog)",
-    room: "204-xona",
-    status: "Qabulda",
-    statusColor: "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
-  },
-  {
-    ticket: "A-105",
-    patient: "Qodirova Malika",
-    doctor: "Dr. Karimova N. (Nevropatolog)",
-    room: "108-xona",
-    status: "Chaqirildi",
-    statusColor: "bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800 animate-pulse",
-  },
-  {
-    ticket: "L-042",
-    patient: "Tursunov Bekzod",
-    doctor: "Qon tahlili (Laboratoriya)",
-    room: "102-xona",
-    status: "Kutmoqda (4 daq)",
-    statusColor: "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-  },
-  {
-    ticket: "U-019",
-    patient: "Xolmatova Zebo",
-    doctor: "UZD Diagnostika",
-    room: "115-xona",
-    status: "Kutmoqda (9 daq)",
-    statusColor: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700",
-  },
-];
+function localDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+const CLOSED_STATUSES = ["completed", "done", "cancelled", "no_show"];
+
+function statusView(status?: string | null): { label: string; color: string } {
+  switch (status) {
+    case "completed":
+    case "done":
+      return { label: "Yakunlandi", color: "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800" };
+    case "in_progress":
+    case "called":
+      return { label: "Qabulda", color: "bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800" };
+    case "cancelled":
+    case "no_show":
+      return { label: "Bekor qilindi", color: "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700" };
+    default:
+      return { label: "Kutmoqda", color: "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800" };
+  }
+}
 
 export default function ClinicDashboardPage() {
-  const [chartRange, setChartRange] = useState<"7d" | "30d">("7d");
   // Klinika nomi — joriy tenantdan (layout bilan bir xil kesh kaliti)
   const { data: clinicMe } = useQuery({
     queryKey: ["tenant-me"],
@@ -103,68 +86,112 @@ export default function ClinicDashboardPage() {
   const todayLabel = new Date().toLocaleDateString("uz-UZ", { day: "numeric", month: "long", weekday: "long" });
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Live backend stats (if available) with sensible defaults
-  const { data: stats } = useQuery({
-    queryKey: ["dashboard-stats-live"],
+  // Haqiqiy ma'lumotlar: bugungi bronlar, kunlik tushum, palatalar, oxirgi 7 kun
+  const todayStr = localDateStr(new Date());
+
+  const { data: todayRows = [] } = useQuery({
+    queryKey: ["dashboard-today", todayStr],
     queryFn: async () => {
-      try {
-        const res = await api.get<{
-          todayPatients?: number;
-          pendingAppointments?: number;
-          todayRevenue?: number;
-          occupiedBeds?: number;
-          totalBeds?: number;
-        }>("/api/v1/subscription/usage");
-        return res.success ? res : null;
-      } catch (_) {
-        return null;
-      }
+      const res = await api.get<{ appointments?: BookingRow[] }>(`/api/booking/list?date=${todayStr}`);
+      return res.success ? ((res as { appointments?: BookingRow[] }).appointments ?? []) : [];
     },
     refetchInterval: 30_000,
   });
 
+  const { data: revenueToday = 0 } = useQuery({
+    queryKey: ["dashboard-revenue-today"],
+    queryFn: async () => {
+      const res = await api.get<{ usage?: { revenue_today?: number | string } }>("/api/v1/subscription/usage");
+      return res.success ? Number((res as { usage?: { revenue_today?: number | string } }).usage?.revenue_today ?? 0) : 0;
+    },
+    refetchInterval: 30_000,
+  });
+
+  const { data: beds } = useQuery({
+    queryKey: ["dashboard-beds"],
+    queryFn: async () => {
+      const res = await api.get<{ data?: { total_beds: number | string; occupied_beds: number | string }[] }>("/api/inpatient/wards");
+      const wards = res.success ? ((res as { data?: { total_beds: number | string; occupied_beds: number | string }[] }).data ?? []) : [];
+      return {
+        total: wards.reduce((sum, w) => sum + Number(w.total_beds || 0), 0),
+        occupied: wards.reduce((sum, w) => sum + Number(w.occupied_beds || 0), 0),
+      };
+    },
+    refetchInterval: 60_000,
+  });
+
+  const { data: weeklyData = [] } = useQuery({
+    queryKey: ["dashboard-week", todayStr],
+    queryFn: async () => {
+      const days = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date();
+        d.setDate(d.getDate() - (6 - i));
+        return d;
+      });
+      return Promise.all(
+        days.map(async (d) => {
+          const res = await api.get<{ appointments?: BookingRow[] }>(`/api/booking/list?date=${localDateStr(d)}`);
+          const rows = res.success ? ((res as { appointments?: BookingRow[] }).appointments ?? []) : [];
+          return { day: DAY_NAMES[d.getDay()], bemorlar: rows.length };
+        })
+      );
+    },
+    staleTime: 5 * 60_000,
+  });
+
+  const doneCount = todayRows.filter((r) => r.status === "completed" || r.status === "done").length;
+  const waitingCount = todayRows.filter((r) => !CLOSED_STATUSES.includes(String(r.status))).length;
+  const bedsPercent = beds && beds.total > 0 ? Math.round((beds.occupied / beds.total) * 100) : 0;
+  const weekTotal = weeklyData.reduce((sum, d) => sum + d.bemorlar, 0);
+  const weekAvg = weeklyData.length ? Math.round(weekTotal / weeklyData.length) : 0;
+
   const kpiCards = [
     {
       title: "Bugungi bemorlar",
-      value: stats?.todayPatients ? `${stats.todayPatients} ta` : "96 ta",
-      subtext: "68 tasi qabuldan o'tdi",
-      change: "+14.2%",
-      isPositive: true,
+      value: `${todayRows.length} ta`,
+      subtext: `${doneCount} tasi qabuldan o'tdi`,
       icon: Users,
       iconBg: "bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border-sky-100 dark:border-sky-900/60",
     },
     {
       title: "Jonli navbatda",
-      value: stats?.pendingAppointments ? `${stats.pendingAppointments} kishi` : "14 kishi",
-      subtext: "O'rtacha kutish: ~11 daq",
-      change: "-3.1%",
-      isPositive: true,
+      value: `${waitingCount} kishi`,
+      subtext: "Bugungi yakunlanmagan qabullar",
       icon: Clock,
       iconBg: "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/60",
     },
     {
       title: "Bugungi tushum",
-      value: stats?.todayRevenue
-        ? `${Math.round(stats.todayRevenue * 12.8).toLocaleString()} mln so'm`
-        : "29.8 mln so'm",
-      subtext: "Kassa + Click / Payme (Naqd / Karta)",
-      change: "+18.6%",
-      isPositive: true,
+      value: `${Math.round(revenueToday).toLocaleString("uz-UZ")} so'm`,
+      subtext: "Tasdiqlangan to'lovlar",
       icon: Wallet,
       iconBg: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/60",
     },
     {
       title: "Band palatalar",
-      value: stats?.occupiedBeds && stats?.totalBeds ? `${Math.round((stats.occupiedBeds / stats.totalBeds) * 100)}%` : "75%",
-      subtext: "18 / 24 ta koyka band",
-      change: "+4.0%",
-      isPositive: false,
+      value: `${bedsPercent}%`,
+      subtext: `${beds?.occupied ?? 0} / ${beds?.total ?? 0} ta koyka band`,
       icon: BedDouble,
       iconBg: "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/60",
     },
   ];
 
-  const filteredQueue = initialLiveQueue.filter((q) =>
+  const liveQueue = todayRows.slice(0, 6).map((r) => {
+    const v = statusView(r.status);
+    const time = r.scheduled_at
+      ? new Date(r.scheduled_at).toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit" })
+      : "";
+    return {
+      ticket: String(r.access_code || r.appointment_id || r.id),
+      patient: r.patient_name || "Bemor",
+      doctor: r.doctor_name || r.service_name || "",
+      room: time,
+      status: v.label,
+      statusColor: v.color,
+    };
+  });
+
+  const filteredQueue = liveQueue.filter((q) =>
     searchQuery === ""
       ? true
       : q.patient.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -250,20 +277,6 @@ export default function ClinicDashboardPage() {
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
                   {card.value}
                 </h2>
-                <span
-                  className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-semibold ${
-                    card.isPositive
-                      ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
-                      : "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300"
-                  }`}
-                >
-                  {card.isPositive ? (
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  ) : (
-                    <ArrowDownRight className="w-3.5 h-3.5" />
-                  )}
-                  {card.change}
-                </span>
               </div>
 
               <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -282,40 +295,18 @@ export default function ClinicDashboardPage() {
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-sky-600" />
-                Haftalik tashriflar va tushum dinamikasi
+                Oxirgi 7 kunlik tashriflar
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {clinicName} qabul ko&apos;rsatkichlari va tushum tahlili
+                {clinicName} kunlik qabullar soni
               </p>
-            </div>
-            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-medium">
-              <button
-                onClick={() => setChartRange("7d")}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  chartRange === "7d"
-                    ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                7 kunlik
-              </button>
-              <button
-                onClick={() => setChartRange("30d")}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  chartRange === "30d"
-                    ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                30 kunlik
-              </button>
             </div>
           </div>
 
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
-                data={chartRange === "7d" ? weeklyVisitsData : monthlyVisitsData}
+                data={weeklyData}
                 margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
               >
                 <defs>
@@ -371,9 +362,8 @@ export default function ClinicDashboardPage() {
 
           {/* Quick stats ribbon */}
           <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>O&apos;rtacha kunlik qabul: <b>81 ta bemor</b></span>
-            <span>Muvaffaqiyatli xizmat: <b>98.4%</b></span>
-            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Tushum o&apos;sishi: +18.6%</span>
+            <span>O&apos;rtacha kunlik qabul: <b>{weekAvg} ta bemor</b></span>
+            <span>7 kunda jami: <b>{weekTotal} ta</b></span>
           </div>
         </div>
 
@@ -396,6 +386,11 @@ export default function ClinicDashboardPage() {
             </div>
 
             <div className="space-y-3">
+              {filteredQueue.length === 0 && (
+                <p className="text-sm text-slate-500 dark:text-slate-400 py-6 text-center">
+                  Bugun hozircha qabul yo&apos;q
+                </p>
+              )}
               {filteredQueue.map((item) => (
                 <div
                   key={item.ticket}
@@ -439,7 +434,7 @@ export default function ClinicDashboardPage() {
                 Faster-Whisper AI Scribe
               </p>
               <p className="text-sm font-medium mt-0.5">
-                Bugun 24 ta konsultatsiya avtomatik yozib olindi
+                Konsultatsiyani ovozdan avtomatik yozib olish
               </p>
             </div>
             <Activity className="w-6 h-6 text-indigo-400 shrink-0 group-hover:scale-110 transition-transform" />
@@ -463,10 +458,10 @@ export default function ClinicDashboardPage() {
                 Face ID & GPS Davomat
               </p>
               <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                82 / 89 xodim ish joyida
+                Xodimlar davomati
               </p>
               <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                Garoo kiosk kamerasi faol
+                Face ID va GPS bo&apos;yicha
               </p>
             </div>
           </div>
@@ -487,10 +482,10 @@ export default function ClinicDashboardPage() {
                 Laboratoriya va Tahlillar
               </p>
               <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                38 ta tahlil tayyor
+                Tahlil natijalari
               </p>
               <p className="text-[11px] text-sky-600 dark:text-sky-400 font-medium">
-                6 ta tahlil jarayonda
+                Laboratoriya buyurtmalari
               </p>
             </div>
           </div>
@@ -511,10 +506,10 @@ export default function ClinicDashboardPage() {
                 Tizim va Xavfsizlik
               </p>
               <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                Barcha xizmatlar 100% online
+                Tizim holati
               </p>
               <p className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
-                0 ta kritik xavf aniqlandi
+                Xavfsizlik va audit
               </p>
             </div>
           </div>
