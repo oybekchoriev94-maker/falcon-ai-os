@@ -122,6 +122,56 @@ JSON shabloni:
       { key: 'conclusion', label: 'Xulosa', icon: '📝' }
     ]
   },
+  akusher_ginekolog: {
+    label: '🤰 Akusher-ginekolog (qabul)',
+    systemPrompt: `Siz akusher-ginekolog yordamchisisiz. Bu UZI emas, QABUL (anamnez) kartasi.
+Shifokor diktantidan quyidagilarni ajratib oling va faqat JSON qaytaring. Aytilmagan narsani O'YLAB TOPMANG, bo'sh qoldiring:
+- complaints: Bemor shikoyatlari
+- anamnesis: Kasallik tarixi (qachondan, qanday boshlangan)
+- lmp: Oxirgi hayz kuni (LMP) sanasi yoki "N kun/hafta oldin"
+- cycle: Hayz sikli {"davomiyligi":"28 kun","muntazamligi":"muntazam","hayz_kunlari":"5","ogriq":"yo'q"}
+- obstetric_history: Akusherlik tarixi {"homiladorlik":"G3","tugruq":"P2","abort":"1","oldingi_kesar":"yo'q"}
+- pregnancy_weeks: Joriy homiladorlik muddati (hafta, agar homilador bo'lsa)
+- contraception: Kontratseptsiya
+- gyn_history: Ginekologik kasalliklar, operatsiyalar
+- allergy: Allergiya
+- exam: Ko'rik (ko'zgudagi ko'rik, bimanual, qorin) matni
+- bp: Qon bosimi (masalan 120/80)
+- diagnosis: Tashxis
+- plan: Davolash/kuzatuv rejasi
+- recommendations: Tavsiyalar
+- next_visit: Keyingi qabul sanasi/muddati
+
+JSON shabloni:
+{"complaints":"...","anamnesis":"...","lmp":"2026-11-20","cycle":{"davomiyligi":"28 kun","muntazamligi":"muntazam"},"obstetric_history":{"homiladorlik":"G2","tugruq":"P1","abort":"0"},"pregnancy_weeks":"","contraception":"","gyn_history":"","allergy":"","exam":"","bp":"120/80","diagnosis":"...","plan":"...","recommendations":"...","next_visit":""}`,
+    schema: {
+      complaints: { type: 'string', required: true },
+      anamnesis: { type: 'string', required: false },
+      lmp: { type: 'string', required: false },
+      cycle: { type: 'object', required: false },
+      obstetric_history: { type: 'object', required: false },
+      pregnancy_weeks: { type: 'string', required: false },
+      diagnosis: { type: 'string', required: false },
+      plan: { type: 'string', required: false }
+    },
+    fields: [
+      { key: 'complaints', label: 'Shikoyatlar', icon: '🗣️' },
+      { key: 'anamnesis', label: 'Anamnez', icon: '📜' },
+      { key: 'lmp', label: 'Oxirgi hayz (LMP)', icon: '🗓️' },
+      { key: 'cycle', label: 'Hayz sikli', icon: '🔄', type: 'object' },
+      { key: 'obstetric_history', label: 'Akusherlik tarixi (G/P/abort)', icon: '👶', type: 'object' },
+      { key: 'pregnancy_weeks', label: 'Homiladorlik muddati (hafta)', icon: '🤰' },
+      { key: 'contraception', label: 'Kontratseptsiya', icon: '💊' },
+      { key: 'gyn_history', label: 'Ginekologik tarix', icon: '📋' },
+      { key: 'allergy', label: 'Allergiya', icon: '⚠️' },
+      { key: 'exam', label: 'Ko\'rik', icon: '🔎' },
+      { key: 'bp', label: 'Qon bosimi', icon: '❤️' },
+      { key: 'diagnosis', label: 'Tashxis', icon: '🏷️' },
+      { key: 'plan', label: 'Reja', icon: '💊' },
+      { key: 'recommendations', label: 'Tavsiyalar', icon: '📋' },
+      { key: 'next_visit', label: 'Keyingi qabul', icon: '📅' }
+    ]
+  },
   kardiolog: {
     label: '🫀 Kardiolog',
     systemPrompt: `Siz kardiolog yordamchisisiz.
@@ -570,6 +620,16 @@ JSON shabloni:
   }
 };
 
+// Erkin yozilgan yo'nalish nomlari -> shablon kaliti (bo'sh joy/chiziqsiz, kichik harf)
+const SPECIALTY_ALIASES = {
+  akusherginekolog: 'akusher_ginekolog', ginekologakusher: 'akusher_ginekolog',
+  akusher: 'akusher_ginekolog', акушергинеколог: 'akusher_ginekolog',
+  гинеколог: 'ginekolog', уролог: 'urolog', хирург: 'xirurg', репродуктолог: 'reproduktolog',
+  терапевт: 'terapevt', кардиолог: 'kardiolog', невролог: 'nevrolog', педиатр: 'pediatr',
+  эндокринолог: 'endokrinolog', офтальмолог: 'oftalmolog', стоматолог: 'stomatolog',
+  xirurgumumiy: 'xirurg', jarroh: 'xirurg', androlog: 'urolog',
+};
+
 const VALID_SPECIALIZATIONS = Object.keys(MEDICAL_SKILLS);
 
 /** UI uchun yengil ro'yxat (prompt/schema yuborilmaydi) */
@@ -584,7 +644,13 @@ function listSpecializations() {
 /** Mutaxassislik kalitini tekshiradi; noto'g'ri bo'lsa null */
 function resolveSpecialization(key) {
   const k = String(key || '').trim().toLowerCase();
-  return MEDICAL_SKILLS[k] ? k : null;
+  if (MEDICAL_SKILLS[k]) return k;
+  // Shifokor profilida yo'nalish erkin yoziladi ("Akusher-ginekolog", "Уролог").
+  // Kalit bilan aniq mos kelmasa, odatiy yozilishlarni kalitga keltiramiz.
+  const norm = k.replace(/[\s\-_/]+/g, '');
+  if (SPECIALTY_ALIASES[norm]) return SPECIALTY_ALIASES[norm];
+  if (/akusher|акушер/.test(norm)) return 'akusher_ginekolog';
+  return null;
 }
 
 export { MEDICAL_SKILLS, VALID_SPECIALIZATIONS, listSpecializations, resolveSpecialization };

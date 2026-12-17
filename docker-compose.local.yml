@@ -34,7 +34,8 @@ services:
       # klinika GPU kompyuterida bo'lsa, u yo'q konteynerga murojaat qilmasin:
       # `-` (`:-` emas) — faqat o'zgaruvchi umuman yo'q bo'lsagina standart ishlaydi.
       WHISPER_FALLBACK_URL: ${WHISPER_FALLBACK_URL-}
-      # Asosiy compose bu o'zgaruvchini app'ga uzatmaydi — usiz bot webhook'i 503 qaytaradi.
+      # Asosiy compose bu o'zgaruvchini app'ga uzatmaydi — usiz /api/patient-bot/webhook 503 qaytaradi.
+      # (Asosiy bot polling bilan ishlaydi, bu faqat alohida webhook yo'li uchun.)
       TELEGRAM_PATIENT_WEBHOOK_SECRET: ${TELEGRAM_PATIENT_WEBHOOK_SECRET:-}
 
   caddy:
