@@ -1,0 +1,90 @@
+// ============================================================
+// Diktantdan ANIQ qiymatlarni (qon bosimi, hayz sanasi, homiladorlik haftasi)
+// QOIDA bilan ajratish. Matn avval `normalizeUzbekNumbers` dan o'tgan bo'lishi kerak.
+//
+// NEGA: lokal 7B model "bir yuz oltmish ga yuz" ni 195/85 deb, "20 oktyabr" ni
+// 2026-10-30 deb yozdi. Tibbiy kartada bunday xato xavfli, shuning uchun bu
+// qiymatlarni model emas, kod aniqlaydi. Topilmasa — null (model qiymati ishonchsiz).
+// ============================================================
+
+const MONTHS = {
+  yanvar: 1, yanv: 1, fevral: 2, fevr: 2, mart: 3, aprel: 4, may: 5, iyun: 6, iyul: 7,
+  avgust: 8, sentyabr: 9, sentabr: 9, oktyabr: 10, oktabr: 10, noyabr: 11, dekabr: 12,
+  января: 1, февраля: 2, марта: 3, апреля: 4, мая: 5, июня: 6, июля: 7,
+  августа: 8, сентября: 9, октября: 10, ноября: 11, декабря: 12,
+};
+const MONTH_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
+
+/** Qon bosimi: "bosim 128/80", "bosim 160 ga 100" -> "160/100". Mantiqsiz qiymat -> null */
+export function extractBP(text) {
+  const t = String(text || '').toLowerCase();
+  const re = /(?:bosim\w*|давлен\w*|\bад\b|\baqb\b|\bqb\b)[^\d]{0,25}(\d{2,3})\s*(?:\/|ga|дo|на|\\|-|:)?\s*(\d{2,3})/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const s = Number(m[1]), d = Number(m[2]);
+    if (s >= 60 && s <= 260 && d >= 30 && d <= 160 && s > d) return `${s}/${d}`;
+  }
+  return null;
+}
+
+/** Oxirgi hayz sanasi (LMP) -> "YYYY-MM-DD". Kelajakdagi sana bo'lsa o'tgan yilga olinadi. */
+export function extractLMP(text, today = new Date()) {
+  const t = String(text || '').toLowerCase();
+  const kw = /(?:hayz|lmp|менструац|месячн)\w*/g;
+  const dmy = new RegExp(`(\\d{1,2})\\s*[-\\s]?(?:${MONTH_RE})`);
+  let k;
+  while ((k = kw.exec(t))) {
+    const seg = t.slice(k.index, k.index + 60);
+    let day, month, year = null;
+    let m = seg.match(new RegExp(`(\\d{1,2})\\s*[-\\s]?(${MONTH_RE})(?:\\s+(\\d{4}))?`));
+    if (m) { day = +m[1]; month = MONTHS[m[2]]; year = m[3] ? +m[3] : null; }
+    else if ((m = seg.match(/(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?/))) {
+      day = +m[1]; month = +m[2]; year = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : null;
+    } else continue;
+    if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) continue;
+    let y = year ?? today.getFullYear();
+    let d = new Date(Date.UTC(y, month - 1, day));
+    if (d.getUTCMonth() !== month - 1) continue; // 31 noyabr kabi mavjud bo'lmagan sana
+    if (year === null && d > today) d = new Date(Date.UTC(y - 1, month - 1, day));
+    if (d > today) continue;
+    return d.toISOString().slice(0, 10);
+  }
+  return null;
+}
+
+/** Homiladorlik muddati (hafta): "homiladorlik 12 hafta", "34 haftalik homilador" -> 12 / 34 */
+export function extractGestWeeks(text) {
+  const t = String(text || '').toLowerCase();
+  const pats = [
+    /(?:homilador|беремен|muddat|gestats)\w*[^\d.]{0,25}(\d{1,2})\s*(?:-\s*)?(?:hafta|haftalik|нед)/,
+    /(\d{1,2})\s*(?:-\s*)?(?:haftalik|hafta)[^.]{0,20}(?:homilador|беремен)/,
+  ];
+  for (const re of pats) {
+    const m = t.match(re);
+    if (m) { const w = +m[1]; if (w >= 1 && w <= 42) return w; }
+  }
+  return null;
+}
+
+/**
+ * Model natijasiga qoida natijasini qo'llaydi: topilsa — qoida qiymati;
+ * topilmasa va model qiymat yozgan bo'lsa — to'qilgan deb bo'shatiladi.
+ * @returns {{fields:object, verified:string[], cleared:string[]}}
+ */
+export function applyExact(modelFields, normalizedText, today = new Date()) {
+  const out = { ...modelFields };
+  const found = {
+    bp: extractBP(normalizedText),
+    lmp: extractLMP(normalizedText, today),
+    pregnancy_weeks: extractGestWeeks(normalizedText),
+  };
+  const keyMap = { bp: 'bp', blood_pressure: 'bp', lmp: 'lmp', pregnancy_weeks: 'pregnancy_weeks' };
+  const verified = [], cleared = [];
+  for (const [key, kind] of Object.entries(keyMap)) {
+    if (!(key in out)) continue;
+    const v = found[kind];
+    if (v !== null && v !== undefined) { out[key] = String(v); verified.push(key); }
+    else if (String(out[key] ?? '').trim()) { out[key] = ''; cleared.push(key); }
+  }
+  return { fields: out, verified, cleared };
+}

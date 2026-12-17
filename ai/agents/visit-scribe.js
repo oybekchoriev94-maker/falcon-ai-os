@@ -17,6 +17,7 @@
 
 import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
+import { applyExact } from '../core/clinical-extract.js';
 import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
 import { MEDICAL_SKILLS, resolveSpecialization } from '../protocols/medical-skills.js';
 
@@ -124,9 +125,24 @@ export async function handler(input) {
     }
   }
 
+  // Bosim, hayz sanasi, homiladorlik haftasini model emas, QOIDA aniqlaydi:
+  // lokal model "160 ga 100" ni 195/85 deb yozgan. Topilmasa — maydon bo'sh, shifokor to'ldiradi.
+  const exactKeys = ['bp', 'blood_pressure', 'lmp', 'pregnancy_weeks'].filter((k) => skill?.fields?.some((f) => f.key === k));
+  let exact = { verified: [], cleared: [] };
+  if (exactKeys.length) {
+    const keyed = Object.fromEntries(exactKeys.map((k) => [k, specialty_fields[k] ?? '']));
+    exact = applyExact(keyed, modelText);
+    for (const k of exactKeys) {
+      if (exact.fields[k]) specialty_fields[k] = exact.fields[k];
+      else delete specialty_fields[k];
+    }
+  }
+
   return {
     fields,
     specialty_fields,
+    exact_verified: exact.verified,
+    exact_cleared: exact.cleared,
     // Interfeys maydonlarni shablon tartibi va yorliqlari bilan chizishi uchun
     specialty_schema: skill?.fields?.filter((f) => !COMMON_KEYS.includes(f.key)) || [],
     next_step: nextStep,
