@@ -489,6 +489,7 @@ export default function ReceptionPage() {
           doctor_specialty?: string;
           service_ids?: string[];
           district?: string;
+          warnings?: string[];
         }
       }>(
         "/api/reception/voice-register",
@@ -515,6 +516,10 @@ export default function ReceptionPage() {
         setFDistrict(ex.district);
       }
       toast.success("Ovoz tahlil qilindi", { description: ex.patient_name || "To'ldirildi" });
+      // Aniq emas joylar (qisqa telefon, noaniq shifokor...) — xodim e'tibor bersin, qo'lda to'ldirsin
+      if (ex.warnings && ex.warnings.length > 0) {
+        toast.warning("Tekshiring", { description: ex.warnings.join(" ") });
+      }
     } catch (e) {
       toast.error((e as Error).message || "Tushunarli emas");
     } finally {
