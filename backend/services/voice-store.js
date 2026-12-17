@@ -17,6 +17,26 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
+import { runWithTenantDbContext } from '../request-tenant-context.js';
+import { getPlatformPool } from '../db.js';
+
+// Yozuv -> tenant. STT/LLM `fetch()` laridan keyin AsyncLocalStorage tenant konteksti yo'qolishi
+// mumkin; shunda RLS ostida UPDATE 0 qatorga tegadi va yozuv abadiy 'pending' qoladi (matn saqlanmaydi,
+// audio hech qachon tozalanmaydi). Shu sababli belgilashdan oldin kontekstni o'zimiz tiklaymiz.
+const tenantByRecording = new Map();
+const MAX_TRACKED = 5000;
+
+function track(id, tenantId) {
+  tenantByRecording.set(id, tenantId);
+  if (tenantByRecording.size > MAX_TRACKED) {
+    tenantByRecording.delete(tenantByRecording.keys().next().value);
+  }
+}
+
+function inTenant(id, fn) {
+  const tenantId = tenantByRecording.get(id);
+  return tenantId ? runWithTenantDbContext(tenantId, fn) : fn();
+}
 
 // DIQQAT: `public/` ostida EMAS. U statik tarqatiladi va bemor ovozi
 // internetga ochilib qolardi.
@@ -59,14 +79,15 @@ export async function saveRecording(pool, {
     const rel = path.join(tenantId, day, `${id}.${extOf(mime, originalName)}`);
     await fs.writeFile(path.join(VOICE_DIR, rel), buffer);
 
-    await pool.query(
+    await runWithTenantDbContext(tenantId, () => pool.query(
       `INSERT INTO voice_recordings
          (id, tenant_id, user_id, source, ref_id, patient_id,
           file_path, mime, size_bytes, language, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending')`,
       [id, tenantId, userId || null, source, refId ? String(refId) : null,
        patientId || null, rel, mime || null, buffer.length, language || null]
-    );
+    ));
+    track(id, tenantId);
     return { id };
   } catch (e) {
     // Saqlash muvaffaqiyatsiz — asosiy oqim TO'XTAMAYDI (yuqoridagi izoh)
@@ -79,12 +100,14 @@ export async function saveRecording(pool, {
 export async function markTranscribed(pool, id, transcript) {
   if (!id) return;
   try {
-    await pool.query(
+    const r = await inTenant(id, () => pool.query(
       `UPDATE voice_recordings
           SET status = 'transcribed', transcript = $2, transcribed_at = NOW()
         WHERE id = $1`,
       [id, transcript || null]
-    );
+    ));
+    if (r && r.rowCount === 0) console.warn('[VOICE] markTranscribed: yozuv yangilanmadi (tenant konteksti?)', id);
+    tenantByRecording.delete(id);
   } catch (e) { console.warn('[VOICE] markTranscribed:', e.message); }
 }
 
@@ -95,10 +118,12 @@ export async function markTranscribed(pool, id, transcript) {
 export async function markFailed(pool, id, error) {
   if (!id) return;
   try {
-    await pool.query(
+    const r = await inTenant(id, () => pool.query(
       `UPDATE voice_recordings SET status = 'failed', error = $2 WHERE id = $1`,
       [id, String(error || '').slice(0, 500)]
-    );
+    ));
+    if (r && r.rowCount === 0) console.warn('[VOICE] markFailed: yozuv yangilanmadi (tenant konteksti?)', id);
+    tenantByRecording.delete(id);
   } catch (e) { console.warn('[VOICE] markFailed:', e.message); }
 }
 
@@ -110,8 +135,12 @@ export async function markFailed(pool, id, error) {
  * Muvaffaqiyatsiz (`failed`) yozuvlarga TEGILMAYDI: ular hali qayta
  * ishlanmagan, ya'ni ulardagi ma'lumot boshqa hech qayerda yo'q.
  */
-export async function purgeOldAudio(pool) {
+export async function purgeOldAudio(appPool) {
   let removed = 0;
+  // Tozalash tenantdan tashqari (cron) ishlaydi: RLS ostida oddiy pool hech narsa ko'rmaydi.
+  // Platforma pooli bor bo'lsa shuni ishlatamiz.
+  let pool = appPool;
+  try { pool = getPlatformPool(); } catch { /* platforma pooli yo'q — berilgan pool */ }
   try {
     const { rows } = await pool.query(
       // $1::text sharti MUHIM — node-pg sonni numeric qilib yuboradi va
