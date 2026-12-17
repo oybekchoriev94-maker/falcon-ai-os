@@ -411,7 +411,11 @@ export const schemas = {
     requested_quantity: z.number().positive().optional(),
     doctor_id: z.string().optional(),
     performed_by: z.string().optional(),
-    user_id: z.union([z.number().int(), z.string()]).optional()
+    user_id: z.union([z.number().int(), z.string()]).optional(),
+    // Xarajatni taqsimlash konteksti (ixtiyoriy)
+    department: z.string().max(100).optional(),
+    patient_id: z.union([z.number().int(), z.string().max(64)]).optional(),
+    appointment_id: z.union([z.number().int(), z.string().max(64)]).optional()
   }),
   normsCreate: z.object({
     procedure_name: z.string().min(2).max(255),
