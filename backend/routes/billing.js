@@ -12,6 +12,45 @@ export default function billingRoutes(pool, authMiddleware, validate, schemas) {
   const q = async (sql, params = []) => { const r = await pool.query(sql, params); return r.rows; };
   const qGet = async (sql, params = []) => { const r = await pool.query(sql, params); return r.rows[0] || null; };
 
+  // GET /revenue — To'lov sahifasi uchun: bugungi/oylik tushum, kutilayotgan summa va
+  // oxirgi to'lovlar ro'yxati. Faqat rahbariyat/kassir (moliyaviy ma'lumot).
+  router.get('/revenue', authMiddleware, async (req, res) => {
+    try {
+      if (!['ceo', 'admin', 'superadmin', 'cashier'].includes(req.user?.role)) {
+        return res.status(403).json({ success: false, error: 'Ruxsat yo\'q' });
+      }
+      const tenantId = req.user.tenant_id;
+      const totals = await qGet(
+        `SELECT
+           COALESCE(SUM(amount) FILTER (WHERE status = 'paid'
+             AND COALESCE(paid_at, created_at)::date = CURRENT_DATE), 0)::float8 AS today,
+           COALESCE(SUM(amount) FILTER (WHERE status = 'paid'
+             AND date_trunc('month', COALESCE(paid_at, created_at)) = date_trunc('month', NOW())), 0)::float8 AS monthly,
+           COALESCE(SUM(amount) FILTER (WHERE status = 'pending'), 0)::float8 AS pending
+         FROM payment_transactions WHERE tenant_id = $1`,
+        [tenantId]
+      );
+      const rows = await q(
+        `SELECT id, patient_name, amount::float8 AS amount, provider, status,
+                COALESCE(paid_at, created_at) AS created_at
+         FROM payment_transactions
+         WHERE tenant_id = $1 AND created_at >= NOW() - INTERVAL '30 days'
+         ORDER BY COALESCE(paid_at, created_at) DESC
+         LIMIT 100`,
+        [tenantId]
+      );
+      const payments = rows.map((r) => ({
+        id: r.id,
+        patient_name: r.patient_name || 'Bemor',
+        amount: r.amount,
+        method: r.provider === 'payme' || r.provider === 'click' ? r.provider : 'cash',
+        status: r.status === 'paid' ? 'paid' : r.status === 'pending' ? 'pending' : 'failed',
+        created_at: r.created_at,
+      }));
+      res.json({ success: true, today: totals.today, monthly: totals.monthly, pending: totals.pending, payments });
+    } catch (e) { safeError(res, e); }
+  });
+
   router.post('/redeem', authMiddleware, validate(schemas.billingRedeem), async (req, res) => {
     try {
       const { patient_id, booking_id, base_cost, points_to_redeem, idempotency_key } = req.body;

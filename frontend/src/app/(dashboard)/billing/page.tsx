@@ -20,7 +20,6 @@ import {
   TrendingUp,
   DollarSign,
   Clock,
-  Award,
   CreditCard,
   Smartphone,
   Wallet,
@@ -66,11 +65,6 @@ interface RevenueData {
   monthly: number
   pending: number
   payments: Payment[]
-}
-
-interface SubscriptionInfo {
-  loyalty_points?: number
-  plan?: string
 }
 
 const dayNames = ["Du", "Se", "Chor", "Pay", "Jum", "Shan", "Yak"]
@@ -155,15 +149,6 @@ export default function BillingPage() {
     refetchInterval: 30_000,
   })
 
-  const { data: subscription } = useQuery({
-    queryKey: ["subscription"],
-    queryFn: async () => {
-      const res = await api.get<SubscriptionInfo>("/api/v1/subscription")
-      if (res.success) return res as SubscriptionInfo & { success: true }
-      return null
-    },
-  })
-
   useEffect(() => {
     if (revenue?.payments) {
       setChartData(buildWeekChartData(revenue.payments))
@@ -193,13 +178,6 @@ export default function BillingPage() {
       icon: Clock,
       color: "from-amber-500/20 to-amber-500/5",
       iconColor: "text-amber-500",
-    },
-    {
-      label: "Loyallik ballari",
-      value: subscription?.loyalty_points ?? 0,
-      icon: Award,
-      color: "from-purple-500/20 to-purple-500/5",
-      iconColor: "text-purple-500",
     },
   ]
 
@@ -234,7 +212,7 @@ export default function BillingPage() {
         </div>
       </motion.div>
 
-      <motion.div variants={item} className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+      <motion.div variants={item} className="grid gap-4 grid-cols-2 lg:grid-cols-3">
         {statCards.map((s) => (
           <Card key={s.label} className="relative overflow-hidden border-border/50">
             <div className={`absolute inset-0 bg-gradient-to-br ${s.color}`} />
