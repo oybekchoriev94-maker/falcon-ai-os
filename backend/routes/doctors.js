@@ -558,6 +558,8 @@ QOIDALAR:
         const m = digitStr.match(/(9[0-9]{8}|88[0-9]{7}|77[0-9]{7}|33[0-9]{7})/);
         if (m) phoneResult = m[0];
         else if (digitStr.length >= 9) phoneResult = digitStr.slice(-9);
+        // To'liq bo'lmagan raqam (masalan 8 ta) jim yo'qolmasin — checkPhone ogohlantirish chiqaradi
+        else if (digitStr.length >= 5) phoneResult = digitStr;
       }
 
       // 3) Bemor ismini tekshirish (agar AI topolmagan bo'lsa)
@@ -586,6 +588,7 @@ QOIDALAR:
       // Telefon: faqat to'liq 9 raqamli, operator kodli raqam o'tadi (STT nollarni tashlab yuborishi mumkin)
       const ph = checkPhone(phoneResult);
       if (ph.warning) warnings.push(ph.warning);
+      if (aiFailed) warnings.push("AI javob bermadi: maydonlar qoida bilan to'ldirildi, hammasini tekshiring.");
 
       // Tuman/mahalla: faqat nutqda HAQIQATAN aytilgan bo'lsa (model aytilmaganini to'qiydi)
       const districtRaw = SURXONDARYO_DISTRICTS.includes(String(r.district || '').trim())
