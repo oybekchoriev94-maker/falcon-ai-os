@@ -3,13 +3,14 @@
 // Ishlatish (serverda): LOCAL_ONLY=true OLLAMA_MODEL=qwen2.5:7b node scripts/scribe-specialty-check.js
 // VERBOSE=1 — to'liq natijani chiqaradi. Bazaga YOZMAYDI, faqat Ollama'ga so'raydi.
 // Matnlar sintetik (haqiqiy bemor ma'lumoti yo'q).
+import fs from 'node:fs';
 import { handler } from '../ai/agents/visit-scribe.js';
 
 const TODAY_NOTE = 'Sintetik diktantlar; "bugun" sanasi talab qilinmaydi.';
 
 // expect.diag — tashxisda bo'lishi shart so'z; med — dori; field — yo'nalish maydoni (kalit: so'z);
 // step — kutilgan next_step (null = aytilmagan, model taxmin qilmasligi kerak)
-const CASES = [
+const BUILTIN = [
   { specialty: 'xirurg', name: 'xirurg: o\'tkir appenditsit',
     text: "Bemor qorin pastki o'ng tomonida og'riq, ko'ngil aynish, harorat o'ttiz sakkiz. Kecha boshlangan. Paypaslaganda o'ng yonbosh sohasida og'riq, Shetkin simptomi musbat. Tashxis: o'tkir appenditsit. Bemor statsionarga yotqiziladi, operatsiya rejalashtirilgan. Seftriakson bir gramm buyuraman.",
     expect: { diag: 'appenditsit', med: 'seftriakson', step: 'admission', field: ['local_status', 'yonbosh'] } },
@@ -36,6 +37,9 @@ const CASES = [
     expect: { diag: 'servitsit', med: 'metronidazol', step: 'labs', field: ['gyn_history', ''] } },
 ];
 
+// DATA=scripts/scribe-realistic-data.json — qo'shimcha, haqiqiyroq (so'zlashuv, rus aralash, tuzatib gapirish) diktantlar
+const CASES = process.env.DATA ? JSON.parse(fs.readFileSync(process.env.DATA, 'utf8')) : BUILTIN;
+
 const has = (v, kw) => !kw || String(typeof v === 'object' ? JSON.stringify(v) : v ?? '').toLowerCase().includes(String(kw).toLowerCase());
 
 let ok = 0, max = 0, ms = 0;
@@ -53,6 +57,10 @@ for (const c of CASES) {
     medicines: has(f.medicines, c.expect.med),
     next_step: c.expect.step === null ? true : r.next_step === c.expect.step,
     maydon: has(sf[c.expect.field[0]], c.expect.field[1]),
+    // dori aytilmagan diktantda dori to'qilmasin
+    dori_yoq: c.expect.nomed ? !f.medicines : true,
+    // ma'noli gap yo'q — hech narsa to'qilmasin
+    bo_sh: c.expect.empty ? (!f.diagnosis && !f.medicines && !r.next_step) : true,
     // shablon misolidan ko'chirilgan (diktantda yo'q) qiymatlar bo'lmasin
     to_qilmagan: !(c.expect.forbid || []).some((x) => JSON.stringify(sf).includes(x)),
     // diktantda aytilmagan next_step o'ylab topilmasin

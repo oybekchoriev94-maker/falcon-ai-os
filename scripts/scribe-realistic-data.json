@@ -1,0 +1,197 @@
+[
+ {
+  "specialty": "xirurg",
+  "name": "xirurg: chov churrasi, rejali operatsiya",
+  "text": "bemor qirq yoshda o'ng chov sohasida shish paydo bo'lgan ikki oydan beri yo'talganda kattalashadi og'riq kam palpatsiyada qorin devori churrasi o'ng chov churrasi qisilmagan tashxis o'ng tomonlama chov churrasi rejali operatsiya qilamiz gernioplastika yotqizamiz",
+  "expect": {
+   "diag": "churra",
+   "med": null,
+   "step": "admission",
+   "field": [
+    "local_status",
+    "chov"
+   ],
+   "nomed": true
+  }
+ },
+ {
+  "specialty": "xirurg",
+  "name": "xirurg: abssess, og'riqsizlantirish",
+  "text": "dumba sohasida o'tkir abssess bemor harorat o'ttiz sakkiz yarim abssess ochildi lidokain yigirma foiz bilan og'riqsizlantirildi drenaj qo'yildi har kuni bog'lam seftriakson bir gramm kuniga ikki mahal besh kun",
+  "expect": {
+   "diag": "abssess",
+   "med": "seftriakson",
+   "step": null,
+   "field": [
+    "anesthesia",
+    "lidokain"
+   ]
+  }
+ },
+ {
+  "specialty": "xirurg",
+  "name": "xirurg: rus tilida, o't pufagi",
+  "text": "пациент жалуется на боли в правом подреберье после жирной пищи узи желчный пузырь камни диагноз желчнокаменная болезнь хронический холецистит направляю на плановую операцию лапароскопическая холецистэктомия",
+  "expect": {
+   "diag": "холецист",
+   "med": null,
+   "step": null,
+   "field": [
+    "local_status",
+    ""
+   ],
+   "nomed": true
+  }
+ },
+ {
+  "specialty": "urolog",
+  "name": "urolog: o'tkir sistit, tahlil natijasi aytilgan",
+  "text": "bemor yigirma besh yosh siydik qilganda achishish va tez tez siydikka chiqish uch kundan beri umumiy siydik tahlilida leykotsit qirq ellik ko'rish maydonida tashxis o'tkir sistit nitrofurantoin ellik milligramm kuniga to'rt mahal besh kun ko'p suyuqlik ichsin",
+  "expect": {
+   "diag": "sistit",
+   "med": "nitrofurantoin",
+   "step": null,
+   "field": [
+    "urinalysis",
+    "leykotsit"
+   ]
+  }
+ },
+ {
+  "specialty": "urolog",
+  "name": "urolog: prostata adenomasi",
+  "text": "bemor oltmish besh yosh kechasi to'rt besh marta turadi oqim sust uzi da prostata hajmi qirq besh kub santimetr qoldiq siydik oltmish millilitr tashxis prostata giperplaziyasi ikkinchi daraja tamsulozin nol nuqta to'rt milligramm kechqurun finasterid besh milligramm uch oydan keyin nazoratga",
+  "expect": {
+   "diag": "prostata",
+   "med": "tamsulozin",
+   "step": null,
+   "field": [
+    "prostate",
+    "45"
+   ]
+  }
+ },
+ {
+  "specialty": "urolog",
+  "name": "urolog: tuzatib gapirish (chap emas o'ng)",
+  "text": "buyrak sanchig'i chap tomonda aslida o'ng tomonda og'riq qon aralash siydik uzi da o'ng siydik yo'lida besh millimetrli tosh tashxis o'ng siydik yo'li toshi diklofenak yetmish besh milligramm mushak ichiga",
+  "expect": {
+   "diag": "tosh",
+   "med": "diklofenak",
+   "step": null,
+   "field": [
+    "kidneys",
+    ""
+   ]
+  }
+ },
+ {
+  "specialty": "reproduktolog",
+  "name": "reproduktolog: EKO, follikulometriya",
+  "text": "ikkinchi urinish eko hayzning o'n ikkinchi kuni endometriy o'n millimetr uch qatlamli o'ng tuxumdonda to'rtta yetilgan follikul eng kattasi yigirma millimetr chap tuxumdonda ikkita follikul o'n sakkiz va o'n olti tashxis bepushtlik eko ikkinchi urinish triger ovitrel o'n ming birlik bugun kechqurun o'ttiz olti soatdan keyin punksiya",
+  "expect": {
+   "diag": "bepusht",
+   "med": "ovitrel",
+   "step": null,
+   "field": [
+    "ovaries",
+    "20"
+   ],
+   "forbid": [
+    "52x38",
+    "Bir jinsli",
+    "2.4 ng"
+   ]
+  }
+ },
+ {
+  "specialty": "reproduktolog",
+  "name": "reproduktolog: zaxira kamaygan, dori yo'q",
+  "text": "bemor o'ttiz sakkiz yosh uch yildan beri farzand ko'rmayapti er spermogrammasi oligoastenozoospermiya amh nol nuqta sakkiz fsh o'n sakkiz tashxis tuxumdon zaxirasining kamayishi donor tuxum hujayrasi haqida maslahat berdim",
+  "expect": {
+   "diag": "zaxira",
+   "med": null,
+   "step": null,
+   "field": [
+    "hormones",
+    "18"
+   ],
+   "nomed": true,
+   "forbid": [
+    "Bir jinsli"
+   ]
+  }
+ },
+ {
+  "specialty": "akusher-ginekolog",
+  "name": "akusher-ginekolog: erta homiladorlik",
+  "text": "bemor o'ttiz yosh hayz kechikkan o'n kunga homiladorlik testi ijobiy uzi da bachadonda homila xaltasi besh hafta tashxis homiladorlik besh hafta folat kislota to'rt yuz mikrogramm kuniga bir marta",
+  "expect": {
+   "diag": "homiladorlik",
+   "med": "folat",
+   "step": null,
+   "field": [
+    "pregnancy_weeks",
+    "5"
+   ]
+  }
+ },
+ {
+  "specialty": "akusher-ginekolog",
+  "name": "akusher-ginekolog: preeklampsiya, yotqizish",
+  "text": "ikkinchi homiladorlik o'ttiz to'rt hafta qon bosimi bir yuz qirqqa to'qson oyoqlarda shish bosh og'rig'i tashxis preeklampsiya yengil statsionarga yotqiziladi nifedipin o'n milligramm",
+  "expect": {
+   "diag": "preeklamps",
+   "med": "nifedipin",
+   "step": "admission",
+   "field": [
+    "bp",
+    "140"
+   ]
+  }
+ },
+ {
+  "specialty": "akusher-ginekolog",
+  "name": "akusher-ginekolog: bachadon qon ketishi, tahlil buyurtma",
+  "text": "bemor qirq yosh hayz sikli buzilgan ikki oy kechikish keyin ko'p qon ketish uzi da endometriy o'n sakkiz millimetr tashxis bachadon disfunktsional qon ketishi tranexam kislota besh yuz milligramm kuniga uch mahal besh kun umumiy qon tahlili va gormonlar topshirsin",
+  "expect": {
+   "diag": "qon ketish",
+   "med": "tranexam",
+   "step": "labs",
+   "field": [
+    "exam",
+    ""
+   ]
+  }
+ },
+ {
+  "specialty": "akusher-ginekolog",
+  "name": "akusher-ginekolog: bakterial vaginoz",
+  "text": "ginekologik ko'rik oqmalar sarg'ish hid yo'q ko'zguda bachadon bo'yni toza surtma olindi tashxis bakterial vaginoz metronidazol besh yuz milligramm kuniga ikki mahal yetti kun jinsiy aloqadan saqlansin",
+  "expect": {
+   "diag": "vaginoz",
+   "med": "metronidazol",
+   "step": null,
+   "field": [
+    "exam",
+    ""
+   ]
+  }
+ },
+ {
+  "specialty": "urolog",
+  "name": "bo'sh gap: hech narsa to'qilmasin",
+  "text": "keyingi bemorni chaqiring rahmat",
+  "expect": {
+   "diag": null,
+   "med": null,
+   "step": null,
+   "field": [
+    "kidneys",
+    ""
+   ],
+   "empty": true,
+   "nomed": true
+  }
+ }
+]
