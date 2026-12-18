@@ -88,3 +88,32 @@ export function applyExact(modelFields, normalizedText, today = new Date()) {
   }
   return { fields: out, verified, cleared };
 }
+
+// ── Modelning "to'qigan" raqamlarini tozalash ────────────────────────────────
+// Lokal 7B model JSON shablondagi MISOL qiymatlarni ("52x38x45 mm", "28 kun") diktantda
+// aytilmagan bo'lsa ham ko'chirib yozadi. Qiymatdagi har bir raqam diktantda bormi — tekshiramiz;
+// yo'q bo'lsa qiymat bo'shatiladi (shifokor o'zi to'ldiradi).
+const NUM_RE = /\d+(?:[.,]\d+)?/g;
+const numsOf = (s) => (String(s ?? '').match(NUM_RE) || []).map((n) => n.replace(',', '.'));
+
+/** Qiymat (matn yoki obyekt) ichida diktantda yo'q raqam bo'lsa — bo'shatadi. cleared ga yo'lni yozadi. */
+export function groundNumbers(value, text, path = '', cleared = []) {
+  const known = new Set(numsOf(text));
+  const walk = (v, p) => {
+    if (v && typeof v === 'object') {
+      const o = Array.isArray(v) ? [] : {};
+      for (const [k, x] of Object.entries(v)) o[k] = walk(x, p ? `${p}.${k}` : k);
+      return o;
+    }
+    const s = String(v ?? '');
+    const bad = numsOf(s).filter((n) => !known.has(n));
+    if (bad.length) { cleared.push(p); return ''; }
+    return v;
+  };
+  return { value: walk(value, path), cleared };
+}
+
+/** Prompt ichidagi JSON misollardagi qiymatlarni bo'shatadi: {"a":"52 mm"} -> {"a":""} */
+export function stripExampleValues(prompt) {
+  return String(prompt).replace(/("[A-Za-z_]+"\s*:\s*)"[^"\n]*"/g, '$1""');
+}
