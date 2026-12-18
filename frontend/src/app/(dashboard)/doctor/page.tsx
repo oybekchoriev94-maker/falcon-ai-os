@@ -623,9 +623,20 @@ function VisitDialog({
       if (f.diagnosis) setDiagnosis((cur) => cur || f.diagnosis);
       if (f.procedure) setProcedure((cur) => cur || f.procedure);
       if (f.medicines) setMedicines((cur) => cur || f.medicines);
-      const extra = [f.complaints, f.anamnesis, f.objective, f.recommendations]
-        .filter(Boolean).join("\n");
-      if (extra) setNotes((cur) => (cur ? `${cur}\n${extra}` : extra));
+      // Yorliqlar bilan: aks holda notes ichida shikoyat/anamnez/tavsiya ajratib bo'lmaydi.
+      // Qayta diktant qilinsa bir xil qator ikkinchi marta qo'shilmaydi.
+      const extraLines = ([
+        ["Shikoyat", f.complaints], ["Anamnez", f.anamnesis],
+        ["Ko'rik", f.objective], ["Tavsiya", f.recommendations],
+      ] as [string, string | undefined][])
+        .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+      if (extraLines.length) {
+        setNotes((cur) => {
+          const have = cur || "";
+          const fresh = extraLines.filter((l) => !have.includes(l));
+          return fresh.length ? (have ? `${have}\n${fresh.join("\n")}` : fresh.join("\n")) : have;
+        });
+      }
       // "referral" alohida dialog orqali bo'ladi — bu yerda tanlanmaydi
       if (res.next_step && res.next_step !== "referral") setNextStep(res.next_step);
 
@@ -681,6 +692,8 @@ function VisitDialog({
       const body: Record<string, unknown> = {
         diagnosis, procedure, medicines, notes,
         next_step: nextStep,
+        // Diktantning asl matni kartada saqlansin (shifokor tahrirlagan maydonlar bilan solishtirish uchun)
+        ...(transcript ? { raw_text: transcript } : {}),
       };
       // Yo'nalishga xos maydonlar (bo'sh bo'lmaganlari) — data_json ga
       const specData = Object.fromEntries(
@@ -713,7 +726,7 @@ function VisitDialog({
       toast.success(msg);
       setDiagnosis(""); setProcedure(""); setMedicines(""); setNotes("");
       setNextStep("home"); setLabTypes([]); setAdmissionReason(""); setAdmissionDepartment("");
-      setSpecialtySchema([]); setSpecialtyValues({}); setSpecialtyKey(null);
+      setSpecialtySchema([]); setSpecialtyValues({}); setSpecialtyKey(null); setTranscript("");
       onCompleted();
       onClose();
     },
