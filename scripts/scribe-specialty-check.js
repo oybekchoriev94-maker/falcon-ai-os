@@ -30,7 +30,7 @@ const CASES = [
     expect: { diag: 'EKO', med: 'ovitrel', step: null, field: ['ovaries', '22'], forbid: ['52x38', '2.4 ng', 'Bir jinsli', 'Hajmi 7'] } },
   { specialty: 'akusher-ginekolog', name: 'akusher-ginekolog: homiladorlik, bosim',
     text: "Bemor yigirma sakkiz yoshda, homiladorlik o'n ikki hafta. Qon bosimi bir yuz o'ttizga sakson besh. Penitsillinga allergiyasi bor. Tashxis: homiladorlik, toksikoz. Folat kislota to'rt yuz mikrogramm buyuraman. Ikki haftadan keyin kelsin.",
-    expect: { diag: 'toksikoz', med: 'folat', step: null, field: ['allergy', 'penitsil'], forbid: ['G1', 'P0', 'muntazam', '5'] } },
+    expect: { diag: 'toksikoz', med: 'folat', step: null, field: ['allergy', 'penitsil'], forbid: ['G1', 'P0', 'muntazam', '"hayz_kunlari":"5"'] } },
   { specialty: 'akusher-ginekolog', name: 'akusher-ginekolog: ginekologik, tahlil',
     text: "Bemor pastki qorinda og'riq, hayz kechikishi yo'q, oqmalar ko'p, qichishish. Ko'zguda bachadon bo'yni giperemiyalangan. Tashxis: servitsit. Surtma va umumiy qon tahlili topshirsin. Metronidazol besh yuz milligramm kuniga ikki mahal, yetti kun.",
     expect: { diag: 'servitsit', med: 'metronidazol', step: 'labs', field: ['gyn_history', ''] } },
