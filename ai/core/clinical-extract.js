@@ -18,7 +18,7 @@ const MONTH_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|
 /** Qon bosimi: "bosim 128/80", "bosim 160 ga 100" -> "160/100". Mantiqsiz qiymat -> null */
 export function extractBP(text) {
   const t = String(text || '').toLowerCase();
-  const re = /(?:bosim\w*|давлен\w*|\bад\b|\baqb\b|\bqb\b)[^\d]{0,25}(\d{2,3})\s*(?:\/|ga|дo|на|\\|-|:)?\s*(\d{2,3})/g;
+  const re = /(?:bosim\w*|давлен\w*|\bад\b|\bad\b|\baqb\b|\bqb\b)[^\d]{0,25}(\d{2,3})\s*(?:\/|ga|дo|на|\\|-|:)?\s*(\d{2,3})/g;
   let m;
   while ((m = re.exec(t))) {
     const s = Number(m[1]), d = Number(m[2]);
@@ -203,4 +203,49 @@ export function anchoredDiagnosis(text, drugNames = []) {
     if (/[.;!?]$/.test(toks[k])) break;
   }
   return out.join(' ').trim();
+}
+
+// ── Hayotiy ko'rsatkichlar (obhod/hamshira): harorat, puls, nafas, SpO2 ──────
+const inRange = (n, lo, hi) => Number.isFinite(n) && n >= lo && n <= hi;
+/** Diktantdan qoida bilan: {temperature, pulse, respiration, saturation} (topilmaganlari yo'q). */
+export function extractVitals(text) {
+  const t = String(text ?? '').toLowerCase().replace(/[’‘`ʻʼ´]/g, "'")
+    .replace(/(\d{2})\s+butun\s+(\d)(?!\d)/g, '$1.$2'); // "36 butun 6" -> 36.6
+  const out = {};
+  const grab = (re, lo, hi, dec) => {
+    const m = t.match(re);
+    if (!m) return undefined;
+    const n = Number(String(m[1]).replace(',', '.'));
+    return inRange(n, lo, hi) ? (dec ? n : Math.round(n)) : undefined;
+  };
+  const temp = grab(/(?:harorat\w*|temp\w*|t°|температур\w*)[^\d]{0,15}(\d{2}(?:[.,]\d)?)/, 34, 42, true);
+  const pulse = grab(/(?:puls\w*|yurak urish\w*|ps\b|пульс\w*)[^\d]{0,15}(\d{2,3})(?!\d|\s+\d)/, 30, 220, false);
+  const resp = grab(/(?:nafas\s+(?:olish\s+)?soni|nafas olish|chdd|respirats\w*|частота дыхания)[^\d]{0,15}(\d{1,2})(?!\d|\s+\d)/, 6, 60, false);
+  const spo2 = grab(/(?:saturatsiya\w*|spo2|so2|kislorod\w*\s+to'yin\w*|сатурац\w*)[^\d]{0,15}(\d{2,3})(?!\d|\s+\d)/, 50, 100, false);
+  if (temp !== undefined) out.temperature = temp;
+  if (pulse !== undefined) out.pulse = pulse;
+  if (resp !== undefined) out.respiration = resp;
+  if (spo2 !== undefined) out.saturation = spo2;
+  const bp = extractBP(t);
+  if (bp) out.blood_pressure = bp;
+  return out;
+}
+
+/**
+ * Obhod: qoida topgan qiymat modeldan ustun. Qoida topmagan bo'lsa, model qiymati faqat raqami diktantda
+ * bo'lsagina qoladi (aks holda NULL) — chunki bu qiymatlar to'g'ridan-to'g'ri xavfsizlik ogohlantirishlariga boradi.
+ */
+export function applyVitals(model, text) {
+  const rule = extractVitals(text);
+  const known = new Set(numsOf(text));
+  const out = { ...model };
+  const verified = [], cleared = [];
+  for (const k of ['temperature', 'pulse', 'respiration', 'saturation', 'blood_pressure']) {
+    if (rule[k] !== undefined) { out[k] = rule[k]; verified.push(k); continue; }
+    const v = model?.[k];
+    if (v === null || v === undefined || v === '') continue;
+    if (numsOf(v).every((n) => known.has(n))) continue;
+    out[k] = null; cleared.push(k);
+  }
+  return { fields: out, verified, cleared };
 }

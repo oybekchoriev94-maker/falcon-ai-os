@@ -11,6 +11,8 @@
 import { z } from 'zod';
 import { llmJson, llmText } from '../core/tools.js';
 import { transcribe } from '../engines/stt.js';
+import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
+import { applyVitals } from '../core/clinical-extract.js';
 
 // Whisper sonlarni so'z bilan chiqaradi — LLM'ga aniq talab qo'yamiz
 const NUMBERS_RULE =
@@ -57,7 +59,10 @@ export const obhodScribe = {
       "ai_summary — 1-2 gap qisqa xulosa. " + NUMBERS_RULE +
       " Faqat JSON qaytaring, boshqa matn qo'shmang.";
 
-    const data = await llmJson(prompt, text);
+    // Sonlarni modelga yetmasdan raqamga aylantiramiz ("bir yuz oltmish ga yuz" -> 160/100), harorat/puls/
+    // nafas/SpO2/bosimni esa QOIDA aniqlaydi — bular to'g'ridan-to'g'ri ogohlantirish agentiga boradi.
+    const modelText = normalizeUzbekNumbers(text);
+    const data = await llmJson(prompt, modelText);
     if (!data || typeof data !== 'object') {
       return { transcription: text, extracted: null, structured: false };
     }
@@ -70,17 +75,21 @@ export const obhodScribe = {
             sanitizeRespiration, sanitizeBloodPressure } =
       await import('../utils/medical-values.js');
 
+    const vit = applyVitals(data, modelText);
+
     return {
       transcription: text,
       structured: true,
       extracted: {
         ...data,
-        temperature:    sanitizeTemperature(data.temperature),
-        pulse:          sanitizePulse(data.pulse),
-        respiration:    sanitizeRespiration(data.respiration),
-        saturation:     sanitizeSaturation(data.saturation),
-        blood_pressure: sanitizeBloodPressure(data.blood_pressure),
+        temperature:    sanitizeTemperature(vit.fields.temperature),
+        pulse:          sanitizePulse(vit.fields.pulse),
+        respiration:    sanitizeRespiration(vit.fields.respiration),
+        saturation:     sanitizeSaturation(vit.fields.saturation),
+        blood_pressure: sanitizeBloodPressure(vit.fields.blood_pressure),
       },
+      exact_verified: vit.verified,
+      exact_cleared: vit.cleared,
     };
   },
 };

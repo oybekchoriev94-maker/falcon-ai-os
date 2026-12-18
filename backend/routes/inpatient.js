@@ -10,6 +10,9 @@ import { upsertPatientByPhone } from '../services/patient-store.js';
 import { generateForm003Pdf } from '../services/form003Generator.js';
 import { saveAlerts, fetchActiveMeds, fetchAllergies } from '../services/alerts.js';
 import { vitalAnomaly, drugInteraction } from '../../ai/agents/safety-agents.js';
+import { runWithTenantDbContext } from '../request-tenant-context.js';
+import { normalizeUzbekNumbers } from '../../ai/core/uz-numbers.js';
+import { extractBP, extractVitals } from '../../ai/core/clinical-extract.js';
 
 export default function(pool, authMiddleware, checkRole, upload) {
   const router = Router();
@@ -1190,7 +1193,8 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
         // Bazaga yozamiz
         const id = uuidv4();
-        await q(
+        // STT/LLM fetch()'laridan keyin tenant DB konteksti yo'qolishi mumkin — yozuv RLS ga urilmasin.
+        await runWithTenantDbContext(tenantId, () => q(
           `INSERT INTO daily_notes (id, tenant_id, admission_id, patient_id,
              doctor_id, doctor_name, date, shift,
              temperature, blood_pressure, pulse, respiration, saturation,
@@ -1204,7 +1208,7 @@ export default function(pool, authMiddleware, checkRole, upload) {
            parsed.pulse ?? null, parsed.respiration ?? null, parsed.saturation ?? null,
            parsed.complaints || null, parsed.objective_status || null, parsed.treatment_plan || null,
            text, parsed.ai_summary || null, JSON.stringify(parsed)]
-        );
+        ));
 
         // AI hisobi bu yerda YOZILMAYDI: obhod diktanti orkestrator orqali
         // o'tadi (executeAgent -> obhod-scribe) va runtime uni O'ZI hisobga
@@ -1712,13 +1716,16 @@ export default function(pool, authMiddleware, checkRole, upload) {
       if (!raw_text || !raw_text.trim()) {
         return res.status(400).json({ success: false, error: 'Matn (raw_text) kiritilmadi' });
       }
-      const text = String(raw_text).trim();
+      // Sonlarni so'zdan raqamga ("bir yuz yigirma sakkizga seksen" -> 128/80) — qoidalar va model shuni ko'radi.
+      const text = normalizeUzbekNumbers(String(raw_text).trim());
 
       // Qoidalar va regex orqali tibbiy parametrlarni ajratib olish (mustahkam asos)
       const extracted = {};
 
-      const bpMatch = text.match(/(?:qon\s*bosimi|ad|bosim)?[:\s]*(\d{2,3})[\s\/\-](\d{2,3})/i);
-      if (bpMatch) extracted.blood_pressure = `${bpMatch[1]}/${bpMatch[2]}`;
+      // Bosim: faqat "bosim"/"AD" so'zidan keyin (ilgari har qanday ikki son "12 20" ham bosim deb olinardi)
+      const bpRule = extractBP(text);
+      if (bpRule) extracted.blood_pressure = bpRule;
+      const vit = extractVitals(text);
 
       const tempMatch = text.match(/(?:t°?|tana\s*harorat[a-z]*|harorat[a-z]*|temperatura[a-z]*)[:\s]*(\d{2}(?:[.,]\d)?)/i);
       if (tempMatch) extracted.temperature = parseFloat(tempMatch[1].replace(',', '.'));
@@ -1753,6 +1760,13 @@ export default function(pool, authMiddleware, checkRole, upload) {
       extracted.plan = extractSection(['reja', 'davolash rejasi', 'tavsiya', 'tavsiyalar', 'muolaja']);
       extracted.operation_description = extractSection(['operatsiya tavsifi', 'jarrohlik bayoni', 'operatsiya']);
 
+      // Qoida topgan hayotiy ko'rsatkichlar LLM natijasidan USTUN bo'lishi uchun saqlab qo'yamiz
+      const ruleNumeric = {};
+      for (const k of ['blood_pressure', 'temperature', 'pulse', 'saturation', 'blood_loss_ml', 'newborn_weight_gr', 'newborn_height_cm', 'apgar_score']) {
+        if (extracted[k] !== undefined) ruleNumeric[k] = extracted[k];
+      }
+      for (const k of ['temperature', 'pulse', 'saturation']) { if (vit[k] !== undefined) { extracted[k] = vit[k]; ruleNumeric[k] = vit[k]; } }
+
       // LLM orqali chuqur tahlil qilishga urinish (agar tayyor bo'lsa)
       try {
         const { llm } = await import('../../ai/engines/llm.js');
@@ -1767,7 +1781,7 @@ export default function(pool, authMiddleware, checkRole, upload) {
         const sysPrompt = `Siz tibbiyot bo'yicha sun'iy intellekt assistantsiz. Shifokor diktanti matnidan quyidagi JSON strukturada ma'lumotlarni ajratib bering. Faqat toza JSON formatida javob bering, hech qanday qo'shimcha so'zsiz.\nNamuna: ${schemaHint}`;
         const llmResult = await llm(sysPrompt, text, { temperature: 0.1 });
         if (llmResult && typeof llmResult === 'object') {
-          Object.assign(extracted, llmResult);
+          Object.assign(extracted, llmResult, ruleNumeric);
         }
       } catch (e) {
         // Fallback qoidalari extract qilib beradi
