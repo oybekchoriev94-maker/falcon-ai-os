@@ -1,0 +1,13 @@
+# Faqat SOLISHTIRISH uchun (asosiy tizimga tegmaydi). Ishga tushirish:
+#   docker compose -f scripts/stt-compare/tinyasr/docker-compose.yml up -d --build
+# Port faqat 127.0.0.1 da (tarmoqqa ochiq emas).
+services:
+  tinyasr-stt:
+    build: .
+    container_name: falcon-tinyasr-test
+    ports:
+      - "127.0.0.1:8082:8082"
+    environment:
+      TINYASR_THREADS: "2"
+      STT_CONCURRENCY: "2"
+    restart: "no"
