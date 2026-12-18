@@ -29,3 +29,13 @@ describe('normalizeUzbekNumbers', () => {
     expect(n(null)).toBe(null);
   });
 });
+
+describe('qo\'shimchali sonlar va "birlik"', () => {
+  it('qirqqa / ellikka (k, q dan keyingi -qa/-ka)', () => {
+    expect(n("qon bosimi bir yuz qirqqa to'qson")).toBe('qon bosimi 140/90');
+    expect(n('bosim ikki yuz ellikka yetmish')).toBe('bosim 250/70');
+  });
+  it('"birlik" son emas', () => {
+    expect(n("ovitrel o'n ming birlik")).toBe('ovitrel 10000 birlik');
+  });
+});

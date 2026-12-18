@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeUzbekNumbers as N } from '../ai/core/uz-numbers.js';
-import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues, toText, groundMedicines, decideNextStep, extractDosedDrugs } from '../ai/core/clinical-extract.js';
+import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues, toText, groundMedicines, decideNextStep, extractDosedDrugs, scrubUngrounded, anchoredDiagnosis } from '../ai/core/clinical-extract.js';
 
 const today = new Date(Date.UTC(2026, 11, 17));
 
@@ -129,5 +129,21 @@ describe('extractDosedDrugs', () => {
   });
   it('dorisiz matnda bo\'sh', () => {
     expect(extractDosedDrugs(N("Bemor yigirma sakkiz yoshda, bosim 130/85"))).toEqual([]);
+  });
+});
+
+describe('scrubUngrounded / anchoredDiagnosis', () => {
+  const tr = N("tashxis preeklampsiya yengil statsionarga yotqiziladi nifedipin o'n milligramm");
+  it('diktantda yo\'q so\'zlarni olib tashlaydi', () => {
+    expect(scrubUngrounded("Nifedipin 10 milligramm faqat qanday vaqt dozalib bo'lganiga o'xshash", tr)).toBe('Nifedipin 10 milligramm');
+    expect(scrubUngrounded('Nifedipin 20 milligramm', tr)).toBe('Nifedipin milligramm');
+  });
+  it('tashxis iborasini diktantdan oladi, dori nomida to\'xtaydi', () => {
+    const t = N("endometriy o'n sakkiz millimetr tashxis bachadon disfunktsional qon ketishi tranexam kislota besh yuz milligramm kuniga uch mahal");
+    expect(anchoredDiagnosis(t, extractDosedDrugs(t))).toBe('bachadon disfunktsional qon ketishi');
+  });
+  it('nuqtada to\'xtaydi, "tashxis" bo\'lmasa bo\'sh', () => {
+    expect(anchoredDiagnosis("Tashxis: o'tkir appenditsit. Bemor yotqiziladi", [])).toBe("o'tkir appenditsit");
+    expect(anchoredDiagnosis('dumba sohasida abssess', [])).toBe('');
   });
 });
