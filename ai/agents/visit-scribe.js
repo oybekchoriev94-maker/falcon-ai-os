@@ -17,7 +17,7 @@
 
 import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
-import { applyExact, groundNumbers, stripExampleValues } from '../core/clinical-extract.js';
+import { applyExact, groundNumbers, stripExampleValues, toText, groundMedicines } from '../core/clinical-extract.js';
 import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
 import { MEDICAL_SKILLS, resolveSpecialization } from '../protocols/medical-skills.js';
 
@@ -30,9 +30,16 @@ const GROUNDING_RULES =
   "SHABLON FAQAT TUZILMA: JSON ichidagi qiymatlarni FAQAT diktantdan oling. Diktantda yo'q o'lcham, sana, " +
   "sikl, G/P, gormon, tosh o'lchamini hech qachon yozmang — bo'sh \"\" qoldiring.\n" +
   "DORILAR: diktantdagi HAR BIR dori (stimulyator, vitamin, antibiotik, og'riq qoldiruvchi) nomi va dozasi bilan " +
-  "`medicines` kalitiga yoziladi. Tahlil, UZI, tekshiruv, parhez — medicines EMAS (recommendations ga).\n" +
+  "`medicines` kalitiga yoziladi (MATN sifatida: nomi, dozasi, davomiyligi). Tahlil, UZI, tekshiruv, parhez — medicines EMAS (recommendations ga).\n" +
+  "O'lchov va gormon qiymatlarini diktantda aytilgan BIRLIGI bilan yozing (mm, sm3, ng/ml va h.k.), birlikni o'zingiz qo'shmang.\n" +
   "next_step: FAQAT shifokor aniq aytsa — yotqizish -> admission, tahlil/tekshiruv topshirish -> labs, " +
   "boshqa mutaxassisga -> referral, uyga/nazorat -> home. Aytilmasa bo'sh qoldiring.\n";
+
+const MED_PROMPT =
+  "Diktantdan FAQAT buyurilgan dori preparatlarini ajrating (tabletka, inyeksiya, surtma, vitamin, gormon, antibiotik). " +
+  "Tahlil, UZI, tekshiruv, parhez, operatsiya, muolaja — dori EMAS. FAQAT JSON qaytaring:\n" +
+  '{"medicines":[{"name":"dori nomi","dose":"doza","duration":"qancha, qachon"}]}\n' +
+  "Dori aytilmagan bo'lsa bo'sh ro'yxat []. Nom va dozani diktantdagidek yozing, O'YLAB TOPMANG.";
 
 const NUMBER_RULE =
   "\nMUHIM: barcha sonlarni RAQAMLARDA yozing, so'z bilan emas. " +
@@ -111,13 +118,25 @@ export async function handler(input) {
     };
   }
 
-  const pick = (k) => String(result[k] ?? '').trim();
+  // Model dorini ba'zan obyekt/massiv qaytaradi — String() "[object Object]" berardi.
+  const pick = (k) => toText(result[k]);
   const nextStep = ['home', 'labs', 'admission', 'referral'].includes(result.next_step)
     ? result.next_step
     : null;
 
   const fields = {};
   for (const k of COMMON_KEYS) fields[k] = pick(k);
+
+  // Dorilar xavfsizlik tekshiruvi (allergiya/o'zaro ta'sir) FAQAT `medicines` ga qaraydi. Asosiy chaqiruvda
+  // dori ba'zan `plan` ichida qolib ketadi — shunda alohida, faqat dorilarga mo'ljallangan chaqiruv qilamiz.
+  // Nomi diktantda bo'lmagan dori tashlanadi (to'qima dori kartaga tushmasin).
+  if (!fields.medicines) {
+    try {
+      const m = await llmJson(MED_PROMPT, modelText, { timeoutMs: 20000 });
+      const ok = groundMedicines(m?.medicines, modelText);
+      if (ok.length) fields.medicines = toText(ok);
+    } catch { /* dorilar bo'sh qoladi — shifokor to'ldiradi */ }
+  }
 
   // Yo'nalishga xos maydonlar alohida qaytadi — interfeys ularni
   // shablon tartibida chizadi. Obyekt tipidagilar (masalan urologda
