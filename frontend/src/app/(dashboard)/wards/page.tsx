@@ -669,7 +669,7 @@ export default function WardsPage() {
                 </div>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Telefon (karta bilan bog'lash)</Label>
+                <Label className="text-xs">Telefon * (rozilik va shartnoma shu karta bilan bog'lanadi)</Label>
                 <Input placeholder="+998901234567" value={admitForm.patient_phone}
                   onChange={(e) => setAdmitForm(f => ({ ...f, patient_phone: e.target.value }))} />
               </div>
