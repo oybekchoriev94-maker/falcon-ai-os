@@ -149,7 +149,8 @@ export function groundMedicines(list, text) {
 export function decideNextStep(text) {
   const t = flat(text);
   if (/yotqiz|statsionar|stasionar|gospital/.test(t)) return 'admission';
-  if (/tahlil|analiz|topshir|qon tekshir|kreatinin|koagulogramm|surtma topshir/.test(t)) return 'labs';
+  // Faqat BUYURTMA: "topshirsin", "tahlillar: ...". "tahlilida leykotsit 40" — natija, buyurtma emas.
+  if (/topshir|qildir|tahlillar\s*:|tekshiruvga|analizga|tahlilga yozdim/.test(t)) return 'labs';
   if (/uyga|ambulator|uyda davol/.test(t)) return 'home';
   return null;
 }
