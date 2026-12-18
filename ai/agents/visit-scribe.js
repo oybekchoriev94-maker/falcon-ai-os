@@ -17,13 +17,23 @@
 
 import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
-import { applyExact } from '../core/clinical-extract.js';
+import { applyExact, groundNumbers, stripExampleValues } from '../core/clinical-extract.js';
 import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
 import { MEDICAL_SKILLS, resolveSpecialization } from '../protocols/medical-skills.js';
 
 // Whisper sonlarni so'z bilan chiqaradi ("qirq besh") — bosim, harorat,
 // doza raqamda bo'lishi shart, aks holda kartada "o'ttiz yetti nuqta besh"
 // deb qoladi va keyin hech qanday tahlil qila olmaymiz.
+// Shablondagi misol qiymatlar modelga ko'chib o'tardi ("52x38x45 mm", "28 kun", "G1 P0") — endi bo'shatilgan,
+// va qoidalar aniq aytiladi.
+const GROUNDING_RULES =
+  "SHABLON FAQAT TUZILMA: JSON ichidagi qiymatlarni FAQAT diktantdan oling. Diktantda yo'q o'lcham, sana, " +
+  "sikl, G/P, gormon, tosh o'lchamini hech qachon yozmang — bo'sh \"\" qoldiring.\n" +
+  "DORILAR: diktantdagi HAR BIR dori (stimulyator, vitamin, antibiotik, og'riq qoldiruvchi) nomi va dozasi bilan " +
+  "`medicines` kalitiga yoziladi. Tahlil, UZI, tekshiruv, parhez — medicines EMAS (recommendations ga).\n" +
+  "next_step: FAQAT shifokor aniq aytsa — yotqizish -> admission, tahlil/tekshiruv topshirish -> labs, " +
+  "boshqa mutaxassisga -> referral, uyga/nazorat -> home. Aytilmasa bo'sh qoldiring.\n";
+
 const NUMBER_RULE =
   "\nMUHIM: barcha sonlarni RAQAMLARDA yozing, so'z bilan emas. " +
   "\"qirq besh\" -> 45, \"o'ttiz yetti nuqta besh\" -> 37.5, \"yuz yigirma\" -> 120.";
@@ -73,8 +83,8 @@ export async function handler(input) {
   // BITTA chaqiruv: shablon prompti + umumiy kalitlar talabi. Ikkinchi
   // chaqiruv qo'shilsa javob vaqti ikki barobar oshardi.
   const prompt = skill
-    ? skill.systemPrompt +
-      "\n\nQO'SHIMCHA: yuqoridagi kalitlar bilan BIRGA quyidagilarni ham " +
+    ? stripExampleValues(skill.systemPrompt) +
+      "\n\n" + GROUNDING_RULES + "\nQO'SHIMCHA: yuqoridagi kalitlar bilan BIRGA quyidagilarni ham " +
       "qaytaring (yo'q bo'lsa bo'sh satr): " + COMMON_KEYS.join(', ') + ", next_step. " +
       "next_step qiymati: home | labs | admission | referral.\n" +
       "Diktant o'zbek yoki rus tilida bo'lishi mumkin — JSON kalitlarini " +
@@ -125,6 +135,13 @@ export async function handler(input) {
     }
   }
 
+  // Diktantda yo'q raqamli qiymatlar (shablon misolidan ko'chirilgan) tozalanadi.
+  const grounding_cleared = [];
+  for (const [k, v] of Object.entries(specialty_fields)) {
+    const g = groundNumbers(v, modelText, k, grounding_cleared);
+    if (JSON.stringify(g.value) !== JSON.stringify(v)) specialty_fields[k] = g.value;
+  }
+
   // Bosim, hayz sanasi, homiladorlik haftasini model emas, QOIDA aniqlaydi:
   // lokal model "160 ga 100" ni 195/85 deb yozgan. Topilmasa — maydon bo'sh, shifokor to'ldiradi.
   const exactKeys = ['bp', 'blood_pressure', 'lmp', 'pregnancy_weeks'].filter((k) => skill?.fields?.some((f) => f.key === k));
@@ -143,6 +160,7 @@ export async function handler(input) {
     specialty_fields,
     exact_verified: exact.verified,
     exact_cleared: exact.cleared,
+    grounding_cleared,
     // Interfeys maydonlarni shablon tartibi va yorliqlari bilan chizishi uchun
     specialty_schema: skill?.fields?.filter((f) => !COMMON_KEYS.includes(f.key)) || [],
     next_step: nextStep,

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeUzbekNumbers as N } from '../ai/core/uz-numbers.js';
-import { extractBP, extractLMP, extractGestWeeks, applyExact } from '../ai/core/clinical-extract.js';
+import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues } from '../ai/core/clinical-extract.js';
 
 const today = new Date(Date.UTC(2026, 11, 17));
 
@@ -57,5 +57,33 @@ describe('applyExact', () => {
   });
   it('shablonda bo\'lmagan kalitga tegmaydi', () => {
     expect(applyExact({ diagnosis: 'a' }, 'bosim 120/80', today).fields).toEqual({ diagnosis: 'a' });
+  });
+});
+
+describe('groundNumbers', () => {
+  const text = N("endometriy to'qqiz millimetr, o'ng tuxumdonda yetti ta follikul");
+  it('diktantda bor raqamni saqlaydi, yo\'qini bo\'shatadi', () => {
+    const cleared = [];
+    const r = groundNumbers({ endometrium: '9 mm', size: '52x38x45 mm', right: '7 ta follikul', structure: 'Bir jinsli' }, text, 'uterus', cleared);
+    expect(r.value.endometrium).toBe('9 mm');
+    expect(r.value.right).toBe('7 ta follikul');
+    expect(r.value.size).toBe('');
+    expect(r.value.structure).toBe('Bir jinsli'); // raqamsiz matn tegilmaydi
+    expect(cleared).toEqual(['uterus.size']);
+  });
+  it('oddiy matn qiymatini tekshiradi', () => {
+    expect(groundNumbers('28 kun', 'sikl yigirma sakkiz kun'.replace('yigirma sakkiz', '28'), 'cycle').value).toBe('28 kun');
+    expect(groundNumbers('28 kun', 'sikl muntazam', 'cycle').value).toBe('');
+  });
+});
+
+describe('stripExampleValues', () => {
+  it('JSON misol qiymatlarini bo\'shatadi, kalitlarni qoldiradi', () => {
+    const out = stripExampleValues('- cycle: {"davomiyligi":"28 kun","muntazamligi":"muntazam"}\n{"a":"...","b":{"c":"52x38 mm"}}');
+    expect(out).toBe('- cycle: {"davomiyligi":"","muntazamligi":""}\n{"a":"","b":{"c":""}}');
+  });
+  it('tavsif qatorlariga tegmaydi', () => {
+    const line = "- complaints: Shikoyatlar (og'riq, qon aralashishi)";
+    expect(stripExampleValues(line)).toBe(line);
   });
 });
