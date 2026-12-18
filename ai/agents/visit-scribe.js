@@ -17,7 +17,7 @@
 
 import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
-import { applyExact, groundNumbers, stripExampleValues, toText, groundMedicines, decideNextStep, extractDosedDrugs } from '../core/clinical-extract.js';
+import { applyExact, groundNumbers, stripExampleValues, toText, groundMedicines, decideNextStep, extractDosedDrugs, scrubUngrounded, anchoredDiagnosis } from '../core/clinical-extract.js';
 import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
 import { MEDICAL_SKILLS, resolveSpecialization } from '../protocols/medical-skills.js';
 
@@ -154,6 +154,18 @@ export async function handler(input) {
       specialty_fields[f.key] = typeof v === 'object' ? v : String(v).trim();
     }
   }
+
+  // Tashxis: diktantda "tashxis ..." deyilgan bo'lsa, model o'zga narsa yozgan bo'lsa (masalan "Endometriy 18 millimetr")
+  // diktantdagi iboraga almashtiriladi.
+  const anchored = anchoredDiagnosis(modelText, extractDosedDrugs(modelText));
+  if (anchored) {
+    const first = (fields.diagnosis.match(/[A-Za-zА-Яа-яЁё'’ʻ-]{4,}/) || [''])[0].toLowerCase().replace(/[’ʻ`]/g, "'");
+    if (!fields.diagnosis || (first && !anchored.toLowerCase().replace(/[’ʻ`]/g, "'").includes(first.slice(0, 5)))) {
+      fields.diagnosis = anchored;
+    }
+  }
+  // Dori matnidagi diktantda yo'q so'z/raqamlar olib tashlanadi.
+  if (fields.medicines) fields.medicines = scrubUngrounded(fields.medicines, modelText);
 
   // Diktantda yo'q raqamli qiymatlar (shablon misolidan ko'chirilgan) tozalanadi.
   const grounding_cleared = [];

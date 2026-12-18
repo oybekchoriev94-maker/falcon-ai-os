@@ -170,3 +170,37 @@ export function extractDosedDrugs(text) {
   }
   return [...new Set(out)];
 }
+
+// ── Modelning ortiqcha/to'qima so'zlarini tozalash ───────────────────────────
+/**
+ * Matndagi har bir so'z (>=4 harf, birinchi 5 harf) va raqam diktantda bormi — tekshiradi; yo'qlarini olib tashlaydi.
+ * Haqiqiy holat: "Nifedipin 10 milligramm faqat qanday vaqt dozalib bo'lganiga o'xshash" -> "Nifedipin 10 milligramm".
+ */
+export function scrubUngrounded(text, transcript) {
+  const t = flat(transcript);
+  const nums = new Set(numsOf(transcript));
+  return String(text ?? '').split(/(\s+)/).map((tok) => {
+    if (!tok || /^\s+$/.test(tok)) return tok;
+    const w = flat(tok).replace(/^[^a-z0-9а-яё']+|[^a-z0-9а-яё']+$/gi, '');
+    if (!w) return tok;
+    if (/^\d/.test(w)) return numsOf(w).every((n) => nums.has(n)) ? tok : '';
+    if (w.length >= 4 && !t.includes(w.slice(0, 5))) return '';
+    return tok;
+  }).join('').replace(/\s{2,}/g, ' ').replace(/[;,]\s*$/, '').trim();
+}
+
+/** "tashxis ..." so'zidan keyingi ibora (dori nomi, raqam yoki nuqtada to'xtaydi). Yo'q bo'lsa ''. */
+export function anchoredDiagnosis(text, drugNames = []) {
+  const toks = String(text ?? '').replace(/\s+/g, ' ').trim().split(' ');
+  const i = toks.findIndex((w) => /^(tashxis|diagnoz|диагноз)[:,]?$/i.test(w));
+  if (i < 0) return '';
+  const stop = new Set(drugNames.map((n) => flat(n).split(' ')[0]));
+  const out = [];
+  for (let k = i + 1; k < toks.length && out.length < 10; k++) {
+    const bare = flat(toks[k]).replace(/[.,;:!?]+$/, '');
+    if (/^\d/.test(bare) || stop.has(bare)) break;
+    out.push(toks[k].replace(/[.;!?]+$/, ''));
+    if (/[.;!?]$/.test(toks[k])) break;
+  }
+  return out.join(' ').trim();
+}
