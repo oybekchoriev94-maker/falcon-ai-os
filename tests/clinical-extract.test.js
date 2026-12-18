@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeUzbekNumbers as N } from '../ai/core/uz-numbers.js';
-import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues, toText, groundMedicines } from '../ai/core/clinical-extract.js';
+import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues, toText, groundMedicines, decideNextStep, extractDosedDrugs } from '../ai/core/clinical-extract.js';
 
 const today = new Date(Date.UTC(2026, 11, 17));
 
@@ -101,5 +101,32 @@ describe('toText / groundMedicines', () => {
     const r = groundMedicines([{ name: 'Klostilbegit', dose: '50 mg' }, { name: 'Paratsetamol' }], txt);
     expect(r.map((x) => x.name)).toEqual(['Klostilbegit']);
     expect(groundMedicines('x', txt)).toEqual([]);
+  });
+});
+
+describe('decideNextStep', () => {
+  it.each([
+    ["Bemor statsionarga yotqiziladi, operatsiya", 'admission'],
+    ["Ko'p suyuqlik ichsin. Tahlillar: umumiy siydik tahlili", 'labs'],
+    ["Surtma va umumiy qon tahlili topshirsin", 'labs'],
+    ["Uyga qo'yib yuboriladi", 'home'],
+    ["Ovulyatsiya nazorati uchun UZI", null],
+    ["Ikki haftadan keyin kelsin", null],
+  ])('%s -> %s', (t, exp) => expect(decideNextStep(N(t))).toBe(exp));
+  it('yotqizish tahlildan ustun', () => {
+    expect(decideNextStep('tahlil topshirsin, yotqiziladi')).toBe('admission');
+  });
+});
+
+describe('extractDosedDrugs', () => {
+  it('doza bilan aytilgan dorilarni topadi', () => {
+    const t = N("Klostilbegit ellik milligramm hayzning beshinchi kunidan. Folat kislota to'rt yuz mikrogramm buyuraman. Seftriakson bir gramm.");
+    const r = extractDosedDrugs(t);
+    expect(r.join('|')).toContain('Klostilbegit 50 milligramm');
+    expect(r.join('|')).toContain('Folat kislota 400 mikrogramm');
+    expect(r.join('|')).toContain('Seftriakson 1 gramm');
+  });
+  it('dorisiz matnda bo\'sh', () => {
+    expect(extractDosedDrugs(N("Bemor yigirma sakkiz yoshda, bosim 130/85"))).toEqual([]);
   });
 });

@@ -17,7 +17,7 @@
 
 import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
-import { applyExact, groundNumbers, stripExampleValues, toText, groundMedicines } from '../core/clinical-extract.js';
+import { applyExact, groundNumbers, stripExampleValues, toText, groundMedicines, decideNextStep, extractDosedDrugs } from '../core/clinical-extract.js';
 import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
 import { MEDICAL_SKILLS, resolveSpecialization } from '../protocols/medical-skills.js';
 
@@ -120,9 +120,8 @@ export async function handler(input) {
 
   // Model dorini ba'zan obyekt/massiv qaytaradi — String() "[object Object]" berardi.
   const pick = (k) => toText(result[k]);
-  const nextStep = ['home', 'labs', 'admission', 'referral'].includes(result.next_step)
-    ? result.next_step
-    : null;
+  // next_step ni model emas, diktantdagi aniq so'zlar belgilaydi (yotqiz -> admission, tahlil -> labs, uyga -> home).
+  const nextStep = decideNextStep(modelText);
 
   const fields = {};
   for (const k of COMMON_KEYS) fields[k] = pick(k);
@@ -136,6 +135,8 @@ export async function handler(input) {
       const ok = groundMedicines(m?.medicines, modelText);
       if (ok.length) fields.medicines = toText(ok);
     } catch { /* dorilar bo'sh qoladi — shifokor to'ldiradi */ }
+    // Model hech narsa topmasa — doza bilan aniq aytilgan dorilar qoida bilan
+    if (!fields.medicines) fields.medicines = extractDosedDrugs(modelText).join('; ');
   }
 
   // Yo'nalishga xos maydonlar alohida qaytadi — interfeys ularni
