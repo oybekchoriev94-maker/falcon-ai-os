@@ -117,3 +117,28 @@ export function groundNumbers(value, text, path = '', cleared = []) {
 export function stripExampleValues(prompt) {
   return String(prompt).replace(/("[A-Za-z_]+"\s*:\s*)"[^"\n]*"/g, '$1""');
 }
+
+// ── Dorilar ──────────────────────────────────────────────────────────────────
+/** Model dorini obyekt/massiv qaytarsa ham o'qiladigan matn qiladi ("[object Object]" bo'lmasin). */
+export function toText(v) {
+  if (v === null || v === undefined) return '';
+  if (Array.isArray(v)) return v.map(toText).filter(Boolean).join('; ');
+  if (typeof v === 'object') {
+    const o = v;
+    const name = o.name ?? o.nomi ?? o.drug ?? o.dori ?? '';
+    const rest = Object.entries(o).filter(([k]) => !['name', 'nomi', 'drug', 'dori'].includes(k)).map(([, x]) => toText(x));
+    return [name, ...rest].map((x) => String(x).trim()).filter(Boolean).join(' ');
+  }
+  return String(v).trim();
+}
+
+const flat = (s) => String(s ?? '').toLowerCase().replace(/[’‘`ʻʼ´]/g, "'");
+
+/** Dori nomi diktantda HAQIQATAN aytilganini tekshiradi (birinchi 5 harf); aytilmagan nom tashlanadi. */
+export function groundMedicines(list, text) {
+  const t = flat(text);
+  return (Array.isArray(list) ? list : []).filter((m) => {
+    const name = flat(typeof m === 'string' ? m : m?.name ?? m?.nomi ?? '').trim();
+    return name.length >= 3 && t.includes(name.slice(0, 5));
+  });
+}

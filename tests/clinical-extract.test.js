@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeUzbekNumbers as N } from '../ai/core/uz-numbers.js';
-import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues } from '../ai/core/clinical-extract.js';
+import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues, toText, groundMedicines } from '../ai/core/clinical-extract.js';
 
 const today = new Date(Date.UTC(2026, 11, 17));
 
@@ -85,5 +85,21 @@ describe('stripExampleValues', () => {
   it('tavsif qatorlariga tegmaydi', () => {
     const line = "- complaints: Shikoyatlar (og'riq, qon aralashishi)";
     expect(stripExampleValues(line)).toBe(line);
+  });
+});
+
+describe('toText / groundMedicines', () => {
+  it('obyekt va massivni o\'qiladigan matn qiladi', () => {
+    expect(toText([{ name: 'Seftriakson', dose: '1 gramm' }, { name: 'Lidokain', dose: '', duration: '3 kun' }]))
+      .toBe('Seftriakson 1 gramm; Lidokain 3 kun');
+    expect(toText('Folat kislota')).toBe('Folat kislota');
+    expect(toText(null)).toBe('');
+    expect(toText({ a: 1 })).not.toContain('[object');
+  });
+  it('diktantda aytilmagan dorini tashlaydi', () => {
+    const txt = "Klostilbegit ellik milligramm buyuraman";
+    const r = groundMedicines([{ name: 'Klostilbegit', dose: '50 mg' }, { name: 'Paratsetamol' }], txt);
+    expect(r.map((x) => x.name)).toEqual(['Klostilbegit']);
+    expect(groundMedicines('x', txt)).toEqual([]);
   });
 });
