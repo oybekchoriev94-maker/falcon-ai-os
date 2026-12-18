@@ -112,6 +112,7 @@ describe('decideNextStep', () => {
     ["Uyga qo'yib yuboriladi", 'home'],
     ["Ovulyatsiya nazorati uchun UZI", null],
     ["Ikki haftadan keyin kelsin", null],
+    ["Umumiy siydik tahlilida leykotsit qirq ellik ko'rish maydonida", null],
   ])('%s -> %s', (t, exp) => expect(decideNextStep(N(t))).toBe(exp));
   it('yotqizish tahlildan ustun', () => {
     expect(decideNextStep('tahlil topshirsin, yotqiziladi')).toBe('admission');
