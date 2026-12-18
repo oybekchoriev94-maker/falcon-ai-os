@@ -13,6 +13,28 @@ import { vitalAnomaly, drugInteraction } from '../../ai/agents/safety-agents.js'
 import { runWithTenantDbContext } from '../request-tenant-context.js';
 import { normalizeUzbekNumbers } from '../../ai/core/uz-numbers.js';
 import { extractBP, extractVitals } from '../../ai/core/clinical-extract.js';
+import { sanitizeTemperature, sanitizePulse, sanitizeSaturation, sanitizeRespiration, sanitizeBloodPressure } from '../../ai/utils/medical-values.js';
+
+// Qo'lda kiritilgan hayotiy ko'rsatkichlar: mantiqsiz qiymat jim qabul qilinmaydi (xato qaytadi).
+// Ovozdan kelganda "375 -> 37.5" tuzatish bor, qo'lda yozilganda esa taxmin qilinmaydi.
+function validateManualVitals(b) {
+  const out = {};
+  const spec = [
+    ['temperature', sanitizeTemperature, 'Harorat (34–42 °C)', (v) => Number(v) >= 34 && Number(v) <= 42],
+    ['pulse', sanitizePulse, 'Puls (20–250)', () => true],
+    ['respiration', sanitizeRespiration, 'Nafas soni (5–60)', () => true],
+    ['saturation', sanitizeSaturation, 'Saturatsiya (50–100 %)', () => true],
+    ['blood_pressure', sanitizeBloodPressure, 'Qon bosimi (masalan 120/80)', () => true],
+  ];
+  for (const [key, fn, label, rawOk] of spec) {
+    const v = b[key];
+    if (v === undefined || v === null || v === '') { out[key] = null; continue; }
+    const clean = fn(v);
+    if (clean === null || !rawOk(v)) return { error: `${label} mantiqsiz: ${v}` };
+    out[key] = clean;
+  }
+  return { values: out };
+}
 
 export default function(pool, authMiddleware, checkRole, upload) {
   const router = Router();
@@ -43,9 +65,9 @@ export default function(pool, authMiddleware, checkRole, upload) {
       const tenantId = getTenantId(req);
       const wards = await q(
         `SELECT w.*,
-          (SELECT COUNT(*) FROM beds b WHERE b.ward_id = w.id) as total_beds,
-          (SELECT COUNT(*) FROM beds b WHERE b.ward_id = w.id AND b.status = 'free') as free_beds,
-          (SELECT COUNT(*) FROM beds b WHERE b.ward_id = w.id AND b.status = 'occupied') as occupied_beds
+          (SELECT COUNT(*)::int FROM beds b WHERE b.ward_id = w.id) as total_beds,
+          (SELECT COUNT(*)::int FROM beds b WHERE b.ward_id = w.id AND b.status = 'free') as free_beds,
+          (SELECT COUNT(*)::int FROM beds b WHERE b.ward_id = w.id AND b.status = 'occupied') as occupied_beds
          FROM wards w WHERE w.tenant_id = $1 ORDER BY w.name`,
         [tenantId]
       );
@@ -109,7 +131,7 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
       // Agar bed_count o'zgargan bo'lsa, koykalarni moslash
       if (bed_count !== undefined && parseInt(bed_count) !== ward.bed_count) {
-        const currentBedsResult = await q('SELECT COUNT(*) as cnt FROM beds WHERE ward_id = $1', [ward.id]);
+        const currentBedsResult = await q('SELECT COUNT(*)::int as cnt FROM beds WHERE ward_id = $1', [ward.id]);
         const currentBeds = currentBedsResult[0].cnt;
         if (parseInt(bed_count) > currentBeds) {
           for (let i = currentBeds + 1; i <= parseInt(bed_count); i++) {
@@ -295,7 +317,17 @@ export default function(pool, authMiddleware, checkRole, upload) {
       // GUARD: yotqizishdan avval umumiy rozilik + shartnoma majburiy.
       // Bu klinika xavfsizligi (huquqiy nazorat) uchun. `skip_legal_check=true`
       // bilan chetlab o'tish mumkin — favqulodda holatlar uchun.
-      if (patientId && !req.body?.skip_legal_check) {
+      // Favqulodda chetlab o'tish faqat rahbariyat/admin uchun (qabulxona o'zi o'tkaza olmaydi).
+      const canSkipLegal = ['ceo', 'admin'].includes(req.user?.role) && !!req.body?.skip_legal_check;
+      // Ilgari faqat ism bilan (telefonsiz) yotqizilsa, nazorat butunlay o'tkazib yuborilardi.
+      if (!patientId && !canSkipLegal) {
+        return res.status(400).json({
+          success: false,
+          error: 'Bemor telefon raqamini kiriting — yotqizish bemor kartasiga bog\'lanadi',
+          code: 'PATIENT_REQUIRED',
+        });
+      }
+      if (patientId && !canSkipLegal) {
         const hasConsent = await qGet(
           `SELECT 1 FROM patient_consents
              WHERE tenant_id = $1 AND patient_id = $2
@@ -324,17 +356,24 @@ export default function(pool, authMiddleware, checkRole, upload) {
       }
 
       // Koyka bandligini tekshirish (tenant izolyatsiya bilan)
+      let bedClaimed = false;
       if (bed_id) {
         const bed = await qGet(
           'SELECT b.* FROM beds b JOIN wards w ON w.id = b.ward_id WHERE b.id = $1 AND w.tenant_id = $2',
           [bed_id, tenantId]
         );
         if (!bed) return res.status(400).json({ success: false, error: 'Koyka topilmadi' });
-        if (bed.status === 'occupied') return res.status(400).json({ success: false, error: 'Koyka band' });
-        await q('UPDATE beds SET status = $1 WHERE id = $2', ['occupied', bed_id]);
+        // Atomik band qilish: ikki qabul bir vaqtda bir koykaga tushmasin
+        const claimed = await qGet(
+          `UPDATE beds SET status = 'occupied' WHERE id = $1 AND status <> 'occupied' RETURNING id`,
+          [bed_id]
+        );
+        if (!claimed) return res.status(400).json({ success: false, error: 'Koyka band' });
+        bedClaimed = true;
       }
 
       const id = uuidv4();
+      try {
       await q(
         `INSERT INTO admissions (id, tenant_id, patient_id, appointment_id, patient_name, patient_phone,
            ward_id, bed_id, admission_date, admission_type, diagnosis_initial,
@@ -358,6 +397,19 @@ export default function(pool, authMiddleware, checkRole, upload) {
          time_since_onset || null, referral_diagnosis || null,
          diet_number || null, treatment_plan || null]
       );
+      } catch (insErr) {
+        // Yozuv tushmasa koyka band bo'lib qolmasin
+        if (bedClaimed) await q(`UPDATE beds SET status = 'free' WHERE id = $1`, [bed_id]).catch(() => {});
+        throw insErr;
+      }
+
+      // Shifokor "yotqizish" deb yuborgan bron endi kutayotganlar ro'yxatida qolmasin
+      if (appointment_id) {
+        await q(
+          `UPDATE appointments SET status = 'completed' WHERE id = $1 AND tenant_id = $2 AND status = 'pending_admission'`,
+          [appointment_id, tenantId]
+        ).catch((e) => console.warn('[ADMISSION] bronni yopib bo\'lmadi:', e.message));
+      }
 
       res.json({ success: true, data: { id, patient_id: patientId }, message: 'Bemor yotqizildi' });
     } catch (e) {
@@ -420,16 +472,21 @@ export default function(pool, authMiddleware, checkRole, upload) {
       const admission = await qGet('SELECT * FROM admissions WHERE id = $1 AND tenant_id = $2', [req.params.id, tenantId]);
       if (!admission) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
 
-      // Eski koykani bo'shatish
-      if (admission.bed_id) {
-        await q('UPDATE beds SET status = $1 WHERE id = $2', ['free', admission.bed_id]);
+      if (admission.status === 'discharged') {
+        return res.status(409).json({ success: false, error: 'Chiqarilgan bemorni ko\'chirib bo\'lmaydi' });
       }
 
-      // Yangi koykani band qilish
-      if (bed_id) {
+      // AVVAL yangi koykani tekshirib band qilamiz, KEYIN eskisini bo'shatamiz.
+      // Ilgari eski koyka darrov bo'shatilardi — yangisi topilmasa yoki band bo'lsa
+      // bemor koykasiz qolardi, band koykaga esa ikkinchi bemor tushib ketardi.
+      if (bed_id && bed_id !== admission.bed_id) {
         const bedCheck = await qGet('SELECT b.id FROM beds b JOIN wards w ON w.id = b.ward_id WHERE b.id = $1 AND w.tenant_id = $2', [bed_id, tenantId]);
         if (!bedCheck) return res.status(400).json({ success: false, error: 'Yangi koyka topilmadi' });
-        await q('UPDATE beds SET status = $1 WHERE id = $2', ['occupied', bed_id]);
+        const claimed = await qGet(`UPDATE beds SET status = 'occupied' WHERE id = $1 AND status <> 'occupied' RETURNING id`, [bed_id]);
+        if (!claimed) return res.status(400).json({ success: false, error: 'Yangi koyka band' });
+      }
+      if (admission.bed_id && admission.bed_id !== bed_id) {
+        await q('UPDATE beds SET status = $1 WHERE id = $2', ['free', admission.bed_id]);
       }
 
       await q('UPDATE admissions SET ward_id = $1, bed_id = $2 WHERE id = $3',
@@ -458,10 +515,15 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
       if (!admission_id) return res.status(400).json({ success: false, error: 'Admission ID majburiy' });
       const adm = await qGet(
-        'SELECT id, patient_id FROM admissions WHERE id = $1 AND tenant_id = $2',
+        'SELECT id, patient_id, status FROM admissions WHERE id = $1 AND tenant_id = $2',
         [admission_id, tenantId]
       );
       if (!adm) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
+      if (adm.status === 'discharged') {
+        return res.status(409).json({ success: false, error: 'Bemor chiqarilgan — yangi kuzatuv yozib bo\'lmaydi' });
+      }
+      const vit = validateManualVitals(req.body);
+      if (vit.error) return res.status(400).json({ success: false, error: vit.error });
 
       const id = uuidv4();
       await q(
@@ -476,8 +538,8 @@ export default function(pool, authMiddleware, checkRole, upload) {
          null, null,
          date || new Date().toISOString().split('T')[0],
          shift || 'ertalab',
-         temperature || null, blood_pressure || null,
-         pulse || null, respiration || null, saturation || null,
+         vit.values.temperature, vit.values.blood_pressure,
+         vit.values.pulse, vit.values.respiration, vit.values.saturation,
          complaints || null, objective_status || null,
          treatment_plan || null, notes || null,
          raw_text || null, ai_summary || null,
@@ -488,11 +550,11 @@ export default function(pool, authMiddleware, checkRole, upload) {
       // Fire-and-forget: response'ni ushlab turmaymiz.
       try {
         const va = vitalAnomaly.handler({
-          temperature: temperature != null ? Number(temperature) : null,
-          blood_pressure: blood_pressure || null,
-          pulse: pulse != null ? Number(pulse) : null,
-          respiration: respiration != null ? Number(respiration) : null,
-          saturation: saturation != null ? Number(saturation) : null,
+          temperature: vit.values.temperature,
+          blood_pressure: vit.values.blood_pressure,
+          pulse: vit.values.pulse,
+          respiration: vit.values.respiration,
+          saturation: vit.values.saturation,
         });
         if (va?.alerts?.length) {
           saveAlerts(pool, {
@@ -522,8 +584,11 @@ export default function(pool, authMiddleware, checkRole, upload) {
       if (!admission_id || !medicine_name) {
         return res.status(400).json({ success: false, error: 'Admission ID va dori nomi majburiy' });
       }
-      const admFull = await qGet('SELECT id, patient_id FROM admissions WHERE id = $1 AND tenant_id = $2', [admission_id, tenantId]);
+      const admFull = await qGet('SELECT id, patient_id, status FROM admissions WHERE id = $1 AND tenant_id = $2', [admission_id, tenantId]);
       if (!admFull) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
+      if (admFull.status === 'discharged') {
+        return res.status(409).json({ success: false, error: 'Bemor chiqarilgan — yangi dori tayinlab bo\'lmaydi' });
+      }
 
       const id = uuidv4();
       await q(
@@ -671,25 +736,25 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
       // Asosiy ko'rsatkichlar
       const totalBedsRow = await qGet(
-        'SELECT COUNT(*) as cnt FROM beds b JOIN wards w ON w.id = b.ward_id WHERE w.tenant_id = $1',
+        'SELECT COUNT(*)::int as cnt FROM beds b JOIN wards w ON w.id = b.ward_id WHERE w.tenant_id = $1',
         [tenantId]
       );
       const totalBeds = totalBedsRow ? totalBedsRow.cnt : 0;
 
       const freeBedsRow = await qGet(
-        "SELECT COUNT(*) as cnt FROM beds b JOIN wards w ON w.id = b.ward_id WHERE w.tenant_id = $1 AND b.status = 'free'",
+        "SELECT COUNT(*)::int as cnt FROM beds b JOIN wards w ON w.id = b.ward_id WHERE w.tenant_id = $1 AND b.status = 'free'",
         [tenantId]
       );
       const freeBeds = freeBedsRow ? freeBedsRow.cnt : 0;
 
       const occupiedBedsRow = await qGet(
-        "SELECT COUNT(*) as cnt FROM beds b JOIN wards w ON w.id = b.ward_id WHERE w.tenant_id = $1 AND b.status = 'occupied'",
+        "SELECT COUNT(*)::int as cnt FROM beds b JOIN wards w ON w.id = b.ward_id WHERE w.tenant_id = $1 AND b.status = 'occupied'",
         [tenantId]
       );
       const occupiedBeds = occupiedBedsRow ? occupiedBedsRow.cnt : 0;
 
       const activeAdmissionsRow = await qGet(
-        "SELECT COUNT(*) as cnt FROM admissions WHERE tenant_id = $1 AND status = 'active'",
+        "SELECT COUNT(*)::int as cnt FROM admissions WHERE tenant_id = $1 AND status = 'active'",
         [tenantId]
       );
       const activeAdmissions = activeAdmissionsRow ? activeAdmissionsRow.cnt : 0;
@@ -697,13 +762,13 @@ export default function(pool, authMiddleware, checkRole, upload) {
       // Bugungi qabul
       const today = new Date().toISOString().split('T')[0];
       const todayAdmissionsRow = await qGet(
-        "SELECT COUNT(*) as cnt FROM admissions WHERE tenant_id = $1 AND DATE(admission_date) = $2",
+        "SELECT COUNT(*)::int as cnt FROM admissions WHERE tenant_id = $1 AND DATE(admission_date) = $2",
         [tenantId, today]
       );
       const todayAdmissions = todayAdmissionsRow ? todayAdmissionsRow.cnt : 0;
 
       const todayDischargesRow = await qGet(
-        "SELECT COUNT(*) as cnt FROM discharges WHERE DATE(discharge_date) = $1",
+        "SELECT COUNT(*)::int as cnt FROM discharges WHERE DATE(discharge_date) = $1",
         [today]
       );
       const todayDischarges = todayDischargesRow ? todayDischargesRow.cnt : 0;
@@ -711,9 +776,9 @@ export default function(pool, authMiddleware, checkRole, upload) {
       // Palatalar bo'ylab bandlik
       const wardsStats = await q(
         `SELECT w.id, w.name, w.floor, w.room_number,
-                COUNT(b.id) as total_beds,
-                SUM(CASE WHEN b.status = 'free' THEN 1 ELSE 0 END) as free_beds,
-                SUM(CASE WHEN b.status = 'occupied' THEN 1 ELSE 0 END) as occupied_beds
+                COUNT(b.id)::int as total_beds,
+                SUM(CASE WHEN b.status = 'free' THEN 1 ELSE 0 END)::int as free_beds,
+                SUM(CASE WHEN b.status = 'occupied' THEN 1 ELSE 0 END)::int as occupied_beds
          FROM wards w
          LEFT JOIN beds b ON b.ward_id = w.id
          WHERE w.tenant_id = $1
@@ -1127,10 +1192,13 @@ export default function(pool, authMiddleware, checkRole, upload) {
         if (!req.file) return res.status(400).json({ success: false, error: 'Audio fayl majburiy' });
 
         const adm = await qGet(
-          'SELECT id, patient_id FROM admissions WHERE id = $1 AND tenant_id = $2',
+          'SELECT id, patient_id, status FROM admissions WHERE id = $1 AND tenant_id = $2',
           [admission_id, tenantId]
         );
         if (!adm) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
+        if (adm.status === 'discharged') {
+          return res.status(409).json({ success: false, error: 'Bemor chiqarilgan — yangi kuzatuv yozib bo\'lmaydi' });
+        }
 
         const { transcribe, executeAgent } = await import('../../ai/orchestrator.js');
         const { saveRecording, markTranscribed, markFailed } =
