@@ -12,7 +12,7 @@ const TODAY_NOTE = 'Sintetik diktantlar; "bugun" sanasi talab qilinmaydi.';
 const CASES = [
   { specialty: 'xirurg', name: 'xirurg: o\'tkir appenditsit',
     text: "Bemor qorin pastki o'ng tomonida og'riq, ko'ngil aynish, harorat o'ttiz sakkiz. Kecha boshlangan. Paypaslaganda o'ng yonbosh sohasida og'riq, Shetkin simptomi musbat. Tashxis: o'tkir appenditsit. Bemor statsionarga yotqiziladi, operatsiya rejalashtirilgan. Seftriakson bir gramm buyuraman.",
-    expect: { diag: 'appendis', med: 'seftriakson', step: 'admission', field: ['local_status', 'og'] } },
+    expect: { diag: 'appenditsit', med: 'seftriakson', step: 'admission', field: ['local_status', 'yonbosh'] } },
   { specialty: 'xirurg', name: 'xirurg: yiringli yara, uyga',
     text: "Bemor chap bilak sohasida yara, uch kundan beri yiringlayapti. Yara atrofi qizargan. Tashxis: yiringli yara. Yara ochildi, tozalandi, bog'lam qo'yildi. Og'riqsizlantirish lidokain. Amoksiklav besh yuz milligramm kuniga ikki mahal, besh kun. Ikki kundan keyin bog'lamga kelsin. Uyga qo'yib yuboriladi.",
     expect: { diag: 'yiring', med: 'amoksiklav', step: 'home', field: ['anesthesia', 'lidokain'] } },

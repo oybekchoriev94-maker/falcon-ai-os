@@ -142,3 +142,30 @@ export function groundMedicines(list, text) {
     return name.length >= 3 && t.includes(name.slice(0, 5));
   });
 }
+
+// ── Keyingi qadam (next_step): model emas, QOIDA ─────────────────────────────
+// Lokal model aytilmagan joyda "labs" deb taxmin qilardi va aytilganini ("tahlillar...") o'tkazib yuborardi.
+// Diktantdagi aniq so'zga qaraymiz; topilmasa null (shifokor o'zi tanlaydi).
+export function decideNextStep(text) {
+  const t = flat(text);
+  if (/yotqiz|statsionar|stasionar|gospital/.test(t)) return 'admission';
+  if (/tahlil|analiz|topshir|qon tekshir|kreatinin|koagulogramm|surtma topshir/.test(t)) return 'labs';
+  if (/uyga|ambulator|uyda davol/.test(t)) return 'home';
+  return null;
+}
+
+// ── Doza bilan aytilgan dorilar (model topmasa oxirgi zaxira) ────────────────
+const DOSE_RE = /([A-Za-z'’ʻ-]{4,})\s+(\d+(?:[.,]\d+)?)\s*(milligramm|mikrogramm|mg|mkg|gramm|millilitr|ml|birlik|iu)\b/gi;
+const NOT_DRUG = new Set(['kuniga', 'kunda', 'soatda', 'soatdan', 'har', 'bemor', 'yoshda', 'buyuraman', 'hajmi', 'hajmda', 'ichida', 'taxminan', 'jami']);
+/** "Folat kislota 400 mikrogramm" -> ["Folat kislota 400 milligramm"...]. Faqat dozasi aniq aytilgan dorilar. */
+export function extractDosedDrugs(text) {
+  const out = []; const src = String(text ?? '');
+  for (const m of src.matchAll(DOSE_RE)) {
+    let name = m[1];
+    if (NOT_DRUG.has(name.toLowerCase())) continue;
+    const before = src.slice(0, m.index).trimEnd().split(/\s+/).pop() || '';
+    if (/^kislota(si)?$/i.test(name) && before) name = `${before} ${name}`;
+    out.push(`${name} ${m[2]} ${m[3]}`);
+  }
+  return [...new Set(out)];
+}
