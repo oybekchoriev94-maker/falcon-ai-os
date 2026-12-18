@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeUzbekNumbers as N } from '../ai/core/uz-numbers.js';
-import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues, toText, groundMedicines, decideNextStep, extractDosedDrugs, scrubUngrounded, anchoredDiagnosis } from '../ai/core/clinical-extract.js';
+import { extractBP, extractLMP, extractGestWeeks, applyExact, groundNumbers, stripExampleValues, toText, groundMedicines, decideNextStep, extractDosedDrugs, scrubUngrounded, anchoredDiagnosis, extractVitals, applyVitals } from '../ai/core/clinical-extract.js';
 
 const today = new Date(Date.UTC(2026, 11, 17));
 
@@ -145,5 +145,43 @@ describe('scrubUngrounded / anchoredDiagnosis', () => {
   it('nuqtada to\'xtaydi, "tashxis" bo\'lmasa bo\'sh', () => {
     expect(anchoredDiagnosis("Tashxis: o'tkir appenditsit. Bemor yotqiziladi", [])).toBe("o'tkir appenditsit");
     expect(anchoredDiagnosis('dumba sohasida abssess', [])).toBe('');
+  });
+});
+
+describe('extractVitals (obhod / hamshira)', () => {
+  it('og\'zaki sonlarni to\'g\'ri o\'qiydi', () => {
+    const t = N("Harorat o'ttiz olti butun olti, puls to'qson ikki, nafas soni yigirma, qon bosimi bir yuz yigirma sakkizga seksen, saturatsiya to'qson sakkiz foiz");
+    expect(extractVitals(t)).toEqual({ temperature: 36.6, pulse: 92, respiration: 20, saturation: 98, blood_pressure: '128/80' });
+  });
+  it('raqamli matn va AD / SpO2', () => {
+    expect(extractVitals('Harorat 38,2 puls 104 AD 140/90 SpO2 94 nafas soni 22'))
+      .toEqual({ temperature: 38.2, pulse: 104, respiration: 22, saturation: 94, blood_pressure: '140/90' });
+  });
+  it('ko\'rsatkich aytilmasa bo\'sh obyekt', () => {
+    expect(extractVitals("Bemor shikoyat qilmayapti, ahvoli qoniqarli")).toEqual({});
+  });
+  it('mantiqsiz qiymat qabul qilinmaydi', () => {
+    expect(extractVitals('harorat 3 puls 400')).toEqual({});
+  });
+  it('ikki ma\'noli ketma-ket sonlar o\'tkazib yuboriladi', () => {
+    expect(extractVitals('nafas soni 8 20').respiration).toBeUndefined();
+  });
+});
+
+describe('applyVitals', () => {
+  it('qoida qiymati model qiymatidan ustun', () => {
+    const r = applyVitals({ temperature: 39, pulse: 80 }, 'harorat 36.6 puls 80');
+    expect(r.fields.temperature).toBe(36.6);
+    expect(r.verified).toEqual(['temperature', 'pulse']);
+  });
+  it('diktantda yo\'q raqamni model to\'qisa tozalanadi', () => {
+    const r = applyVitals({ blood_pressure: '120/80', saturation: 97 }, 'bemor tinch, shikoyat yo\'q');
+    expect(r.fields.blood_pressure).toBeNull();
+    expect(r.fields.saturation).toBeNull();
+    expect(r.cleared).toEqual(['saturation', 'blood_pressure']);
+  });
+  it('null va bo\'sh qiymatlar tegilmaydi', () => {
+    const r = applyVitals({ temperature: null, pulse: '' }, 'hech narsa');
+    expect(r.cleared).toEqual([]);
   });
 });
