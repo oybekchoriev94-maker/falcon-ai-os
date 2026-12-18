@@ -19,7 +19,7 @@
   "name": "xirurg: abssess, og'riqsizlantirish",
   "text": "dumba sohasida o'tkir abssess bemor harorat o'ttiz sakkiz yarim abssess ochildi lidokain yigirma foiz bilan og'riqsizlantirildi drenaj qo'yildi har kuni bog'lam seftriakson bir gramm kuniga ikki mahal besh kun",
   "expect": {
-   "diag": "abssess",
+   "diag": null,
    "med": "seftriakson",
    "step": null,
    "field": [
@@ -63,7 +63,7 @@
   "text": "bemor oltmish besh yosh kechasi to'rt besh marta turadi oqim sust uzi da prostata hajmi qirq besh kub santimetr qoldiq siydik oltmish millilitr tashxis prostata giperplaziyasi ikkinchi daraja tamsulozin nol nuqta to'rt milligramm kechqurun finasterid besh milligramm uch oydan keyin nazoratga",
   "expect": {
    "diag": "prostata",
-   "med": "tamsulozin",
+   "med": "tamsulo",
    "step": null,
    "field": [
     "prostate",

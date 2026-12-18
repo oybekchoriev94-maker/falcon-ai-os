@@ -23,9 +23,12 @@ function baseWord(w) {
   const c = canon(w);
   if (c in UNITS || c in TENS || c === 'yuz' || c === 'ming' || c in NULL_WORDS) return c;
   // qo'shimchani kesib ko'ramiz (uzunroqlari avval)
-  for (const suf of ['ligi', 'inchi', 'nchi', 'ning', 'dan', 'lik', 'ga', 'ta', 'da', 'ni']) {
+  // 'qa'/'ka': qirq+qa (qirqqa), ellik+ka (ellikka) — k/q dan keyin 'ga' o'zgaradi
+  for (const suf of ['ligi', 'inchi', 'nchi', 'ning', 'dan', 'lik', 'ga', 'qa', 'ka', 'ta', 'da', 'ni']) {
     if (c.endsWith(suf)) {
       const b = c.slice(0, -suf.length);
+      // "birlik"/"birligi" — o'lchov birligi (10 ming BIRLIK), "bir"+"lik" emas
+      if (b === 'bir' && (suf === 'lik' || suf === 'ligi')) continue;
       if (b in UNITS || b in TENS || b === 'yuz' || b === 'ming') return b;
     }
   }
