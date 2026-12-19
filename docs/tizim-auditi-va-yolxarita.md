@@ -34,7 +34,7 @@ Kuchli tomonlar (saqlab qolamiz):
 | 12 | `/signup` ("Bepul boshlash") ochiq; `SEED_*` parollari eski VPS'dan | topshirish xavfi | ochiq |
 | 13 | Shifokorlarda shaxsiy login yo'q (0 ta) | ijro nazorati yo'q | ochiq |
 | 14 | Zaxira nusxa bitta diskda | disk o'chsa hammasi yo'qoladi | ochiq |
-| 15 | `voice-intake` sahifasi statik maket; kioskda `DOCTOR_MATCHES` Oqtosh uchun qattiq yozilgan | funksiya yo'q / klinikaga bog'langan | ochiq |
+| 15 | `voice-intake` sahifasi statik maket; kioskda `DOCTOR_MATCHES` Oqtosh uchun qattiq yozilgan | funksiya yo'q / klinikaga bog'langan | `voice-intake` haqiqiy qabul oynasiga yo'naltirildi; kiosk `DOCTOR_MATCHES` ochiq |
 
 ## 3. Og'riqli nuqtalar bo'yicha reja
 

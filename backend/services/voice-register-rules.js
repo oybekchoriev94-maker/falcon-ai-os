@@ -174,3 +174,155 @@ export function rowForSpecialty(person, transcript) {
   }
   return person.rows[0];
 }
+
+// ============================================================
+// TRANSKRIPTGA TAYANISH (jonli sinov: gapda ism/telefon yo'q bo'lsa ham model
+// so'rovdagi NAMUNA qiymatlarni — "Alisher Berdiyev", "901234567" — qaytardi).
+// Bemor ismi, telefon va tug'ilgan yil FAQAT nutqda haqiqatan aytilgan bo'lsa olinadi.
+// ============================================================
+
+const CYR = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k',
+  л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 'ts',
+  ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'q', ғ: 'g', ҳ: 'h',
+};
+
+/** Kirill harflarini lotinga o'giradi (ruscha diktantda ism lotinda yozilgan bo'lsa ham solishtirish uchun) */
+export function toLatin(s) {
+  return String(s ?? '').toLowerCase().replace(/[а-яёўқғҳ]/g, (c) => CYR[c] ?? c);
+}
+
+function latinWords(s) {
+  return flat(toLatin(s)).split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/**
+ * Ismning faqat nutqda aytilgan so'zlarini qoldiradi. Hech biri aytilmagan bo'lsa — '' (to'qima).
+ * "Alisher Berdiyev" gapda yo'q bo'lsa — bo'sh; "Dilnoza Rahimova" bor bo'lsa — o'zgarmaydi.
+ */
+export function nameSpoken(name, transcript) {
+  const words = latinWords(transcript);
+  // Kirill diktantda transliteratsiya farqi bor (Гульнора ~ Gulnora/Gulnara): 3 harfli prefiks yetarli
+  const cyr = /[а-яёўқғҳ]/i.test(String(transcript ?? ''));
+  const heard = (t) => t.length >= 3 && words.some((w) =>
+    w === t || wordMatchesName(w, t) || (cyr && t.length >= 4 && w.length >= 4 && w.slice(0, 3) === t.slice(0, 3)));
+  const kept = String(name ?? '').trim().split(/\s+/).filter((tok) => {
+    const t = flat(toLatin(tok)).replace(/[^a-z0-9]/g, '');
+    return t && heard(t);
+  });
+  return kept.join(' ');
+}
+
+const UZ_DIGIT_WORDS = {
+  nol: 0, bir: 1, ikki: 2, uch: 3, "to'rt": 4, tort: 4, besh: 5, olti: 6, yetti: 7, sakkiz: 8,
+  "to'qqiz": 9, toqqiz: 9, "o'n": 10, on: 10, yigirma: 20, "o'ttiz": 30, ottiz: 30, qirq: 40,
+  ellik: 50, oltmish: 60, yetmish: 70, sakson: 80, "to'qson": 90, toqson: 90,
+};
+const PHONE_START = /^(9[0-9]|88|77|33)/;
+
+/**
+ * Transkriptdan telefonni QOIDA bilan topadi (model ishtirokisiz).
+ * @returns {string} 9 raqam, yoki (operator kodi bilan boshlangan) to'liq bo'lmagan raqam, yoki ''
+ */
+export function phoneFromTranscript(transcript) {
+  const text = String(transcript ?? '');
+  const direct = text.match(/(?<!\d)(?:\+?998[\s-]?)?(9[0-9]|88|77|33)[\s-]?(\d{3})[\s-]?(\d{2})[\s-]?(\d{2})(?!\d)/);
+  if (direct) return direct[1] + direct[2] + direct[3] + direct[4];
+
+  const words = norm(text).split(/[^a-z0-9']+/).filter(Boolean);
+  let digitStr = '';
+  let i = 0;
+  while (i < words.length) {
+    const w = words[i];
+    if (/^\d+$/.test(w)) { digitStr += w; i++; continue; }
+    if (UZ_DIGIT_WORDS[w] !== undefined && UZ_DIGIT_WORDS[w] < 10 && words[i + 1] === 'yuz') {
+      let h = UZ_DIGIT_WORDS[w] * 100;
+      i += 2;
+      if (i < words.length && UZ_DIGIT_WORDS[words[i]] >= 10) { h += UZ_DIGIT_WORDS[words[i]]; i++; }
+      if (i < words.length && UZ_DIGIT_WORDS[words[i]] < 10) { h += UZ_DIGIT_WORDS[words[i]]; i++; }
+      digitStr += String(h);
+      continue;
+    }
+    if (w === 'yuz') {
+      let h = 100;
+      i++;
+      if (i < words.length && UZ_DIGIT_WORDS[words[i]] >= 10) { h += UZ_DIGIT_WORDS[words[i]]; i++; }
+      if (i < words.length && UZ_DIGIT_WORDS[words[i]] < 10) { h += UZ_DIGIT_WORDS[words[i]]; i++; }
+      digitStr += String(h);
+      continue;
+    }
+    if (UZ_DIGIT_WORDS[w] !== undefined && UZ_DIGIT_WORDS[w] >= 10) {
+      let t = UZ_DIGIT_WORDS[w];
+      i++;
+      if (i < words.length && UZ_DIGIT_WORDS[words[i]] < 10) { t += UZ_DIGIT_WORDS[words[i]]; i++; }
+      digitStr += String(t);
+      continue;
+    }
+    if (UZ_DIGIT_WORDS[w] !== undefined) { digitStr += String(UZ_DIGIT_WORDS[w]); i++; continue; }
+    if (digitStr.length >= 9) break;
+    if (!PHONE_START.test(digitStr)) digitStr = '';
+    i++;
+  }
+  const m = digitStr.match(/(9[0-9]{8}|88[0-9]{7}|77[0-9]{7}|33[0-9]{7})/);
+  if (m) return m[0];
+  if (digitStr.length >= 9 && PHONE_START.test(digitStr)) return digitStr.slice(-9);
+  // To'liq bo'lmagan raqam jim yo'qolmasin (checkPhone ogohlantiradi) — lekin faqat operator kodi bilan boshlansa:
+  // aks holda bosim/puls kabi raqamlar "telefon" bo'lib qolardi.
+  if (digitStr.length >= 7 && PHONE_START.test(digitStr)) return digitStr;
+  return '';
+}
+
+/**
+ * Modelning telefoni transkriptda HAQIQATAN bormi. Raqamlar ketma-ket (bo'shliq/chiziqcha bilan) aytilgan
+ * yoki so'z bilan aytilib qoida bilan bir xil o'qilgan bo'lsa — qabul qilinadi; aks holda '' (to'qima).
+ */
+export function phoneSpoken(llmPhone, transcript) {
+  const p = String(llmPhone ?? '').replace(/\D/g, '').slice(-9);
+  if (p.length !== 9) return '';
+  const compact = String(transcript ?? '').replace(/(?<=\d)[\s.,-]+(?=\d)/g, '');
+  if (compact.includes(p)) return p;
+  return phoneFromTranscript(transcript) === p ? p : '';
+}
+
+/**
+ * Nutqdan tug'ilgan yil/sanani oladi. Faqat aniq belgilar bilan (tug'ilgan so'zi yoki "... yil"):
+ * doza/telefon/boshqa raqam yil deb olinmasin. To'liq sana (12.05.1992) aytilsa — kun aniqligi bilan.
+ * @returns {{year:number, date:string, precise:boolean, certain:boolean}|null}  date — YYYY-MM-DD ("yil" bo'lsa YYYY-01-01);
+ *   certain=false — "tug'ilgan" so'zisiz faqat "1992 yil" aytilgan (xodim tekshirsin)
+ */
+export function extractBirthDate(transcript, now = new Date()) {
+  const t = norm(transcript);
+  if (!t) return null;
+  const thisYear = now.getFullYear();
+  const okYear = (y) => y >= 1900 && y <= thisYear;
+
+  const full = t.match(/(?<![\d.])(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2})(?![\d])/);
+  if (full) {
+    const d = Number(full[1]), m = Number(full[2]), y = Number(full[3]);
+    if (okYear(y) && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (dt.getUTCMonth() === m - 1 && dt <= now) {
+        return { year: y, date: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, precise: true, certain: true };
+      }
+    }
+  }
+
+  const KEY = /tug'?ilgan|tug'?ilish|tugilgan|рожд|родил|г\.\s?р/;
+  const cands = [];
+  const re = /(?<![\d.,])((?:19|20)\d{2})(?![\d.,]\d)(?!\d)/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const y = Number(m[1]);
+    if (!okYear(y)) continue;
+    const before = t.slice(Math.max(0, m.index - 45), m.index);
+    const after = t.slice(m.index + 4, m.index + 4 + 30);
+    const hasKey = KEY.test(before) || KEY.test(after);
+    const hasYil = /^\s*-?\s*(yil|yilda|yilgi|y\b|год|года|г\.)/.test(after);
+    // "2 kundan beri" kabi qisqa sonlar bu yerga tushmaydi (4 xonali); doza ("1000 mg") — na kalit, na "yil"
+    if (hasKey || hasYil) cands.push({ y, hasKey });
+  }
+  if (!cands.length) return null;
+  const pick = cands.find((c) => c.hasKey) || (cands.length === 1 ? cands[0] : null);
+  if (!pick) return null;
+  return { year: pick.y, date: `${pick.y}-01-01`, precise: false, certain: pick.hasKey };
+}

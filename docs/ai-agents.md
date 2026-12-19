@@ -58,7 +58,7 @@ qo'shadi. Runtime `executeAgent('agent-name', input, ctx)` bilan chaqiradi.
 
 ### 2. `receptionist` — Ovozli qabul (bor)
 **Category:** clinical
-**Kim ishlatadi:** qabulxona xodimi `/reception-voice` sahifasida.
+**Kim ishlatadi:** qabulxona xodimi `/queue` sahifasidagi bron oynasida ("Ovozli qabul" menyusi shu yerga olib boradi).
 **Vazifa:** ovozli matnni `{patient_name, phone, doctor_specialty, service_names, district, mahalla}` ga ajratish.
 **Chegara:** bemorni ro'yxatga olmaydi — faqat maydonlarni to'ldiradi, xodim ko'rib tasdiqlaydi.
 

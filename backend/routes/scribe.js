@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { MEDICAL_SKILLS, listSpecializations, resolveSpecialization } from '../../ai/protocols/medical-skills.js';
 import { SUPPORTED_LANGUAGES } from '../../ai/engines/stt.js';
 import { validateMedications } from '../services/medication-check.js';
+import { prepareScribeResult } from '../services/scribe-guard.js';
 import { transcribe, llm } from '../../ai/orchestrator.js';
 import { saveRecording, markTranscribed, markFailed } from '../services/voice-store.js';
 import { trackAiRequest } from '../metrics.js';
@@ -131,7 +132,7 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
         const basePrompt = specialization
           ? MEDICAL_SKILLS[specialization].systemPrompt
           : INTAKE_PROMPT;
-        const result = await llm(
+        const llmRaw = await llm(
           basePrompt +
           "\n\nDiktant o'zbek yoki rus tilida bo'lishi mumkin — ikkalasini ham tushunasiz va JSON kalitlarini o'zgartirmasdan to'ldirasiz." +
           NUMBER_RULE +
@@ -140,6 +141,15 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
           "\nAgar diktantda biror muolaja/protsedura nomi aytilsa, JSONga qo'shimcha \"procedure\" kalitini ham qo'shing.",
           text
         );
+        // Tuzilmasiz javob yoki diktantda yo'q (to'qilgan) maydonlar — tibbiy kartaga tushmasin
+        const prep = prepareScribeResult(llmRaw, text);
+        if (!prep.ok) {
+          return runWithTenantDbContext(tenantId, async () => {
+            await markFailed(pool, rec?.id, prep.code);
+            return res.status(422).json({ success: false, code: prep.code, error: prep.error, transcription: text, recording_saved: !!rec });
+          });
+        }
+        const result = prep.data;
 
         // llm() fetch()'idan keyin kontekstni yana tiklaymiz — DB yozuvlari shu ichda.
         return runWithTenantDbContext(tenantId, async () => {
@@ -165,7 +175,7 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
           }
           await q(`INSERT INTO usage_metering (tenant_id, metric, count, date) VALUES ($1, 'ai_requests', 1, CURRENT_DATE) ON CONFLICT (tenant_id, metric, date) DO UPDATE SET count = usage_metering.count + 1`, [tenantId]);
           trackAiRequest('scribe', tenantId);
-          res.json({ success: true, transcription: text, language: sttLanguage, data: result, consultation_id: consId, status: 'draft', medication_warnings: medCheck.warnings, auto_consumption: consumption });
+          res.json({ success: true, transcription: text, language: sttLanguage, data: result, consultation_id: consId, status: 'draft', medication_warnings: medCheck.warnings, grounding_warnings: prep.warnings, auto_consumption: consumption });
         });
       });
     } catch (e) { serverError(res, e); }
@@ -239,7 +249,16 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
       return runWithTenantDbContext(tenantId, async () => {
         await markTranscribed(pool, rec?.id, text);
         // Diktant ruscha bo'lishi mumkin — LLM ikkala tilni ham tushunishi kerak
-        const result = await llm(prompt + "\n\nDiktant o'zbek yoki rus tilida bo'lishi mumkin — ikkalasini ham tushunasiz va JSON kalitlarini o'zgartirmasdan to'ldirasiz." + NUMBER_RULE, text);
+        const llmRaw = await llm(prompt + "\n\nDiktant o'zbek yoki rus tilida bo'lishi mumkin — ikkalasini ham tushunasiz va JSON kalitlarini o'zgartirmasdan to'ldirasiz. Diktantda aytilmagan maydonni BO'SH satr qoldiring — ism, tashxis, dori, raqam va o'lchamlarni o'ylab topmang." + NUMBER_RULE, text);
+        // Tuzilmasiz javob yoki diktantda yo'q (to'qilgan) maydonlar — tibbiy kartaga tushmasin
+        const prep = prepareScribeResult(llmRaw, text);
+        if (!prep.ok) {
+          return runWithTenantDbContext(tenantId, async () => {
+            await markFailed(pool, rec?.id, prep.code);
+            return res.status(422).json({ success: false, code: prep.code, error: prep.error, transcription: text, recording_saved: !!rec });
+          });
+        }
+        const result = prep.data;
 
         // llm() fetch()'idan keyin kontekstni yana tiklaymiz — DB yozuvlari shu ichda.
         return runWithTenantDbContext(tenantId, async () => {
@@ -285,7 +304,7 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
           return runWithTenantDbContext(tenantId, async () => {
             await q(`INSERT INTO usage_metering (tenant_id, metric, count, date) VALUES ($1, 'ai_requests', 1, CURRENT_DATE) ON CONFLICT (tenant_id, metric, date) DO UPDATE SET count = usage_metering.count + 1`, [tenantId]);
             trackAiRequest('scribe', tenantId);
-            res.json({ success: true, transcription: text, language: sttLanguage || null, data: result, consultation_id: consId, specialization, report_id: reportId, pdf_url: pdfUrl, telegram_notified: !!telegramId, medication_warnings: medCheck.warnings });
+            res.json({ success: true, transcription: text, language: sttLanguage || null, data: result, consultation_id: consId, specialization, report_id: reportId, pdf_url: pdfUrl, telegram_notified: !!telegramId, medication_warnings: medCheck.warnings, grounding_warnings: prep.warnings });
           });
         });
       });
