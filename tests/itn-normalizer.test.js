@@ -29,6 +29,32 @@ describe('Inverse Text Normalization (ITN) for Medical Speech', () => {
     expect(normalizeNumbersInText('bir yuz ellik ming')).toBe('150000');
   });
 
+  it('converts years spoken with ordinal suffix (birth year)', () => {
+    expect(normalizeNumbersInText("tug'ilgan yilim ming to'qqiz yuz to'qson ikkinchi yil")).toBe("tug'ilgan yilim 1992 yil");
+    expect(normalizeNumbersInText("ming to'qqiz yuz sakson beshinchi yilda tug'ilganman")).toBe("1985 yilda tug'ilganman");
+    expect(normalizeNumbersInText("ming to'qqiz yuz yetmish sakkizinchi yil")).toBe('1978 yil');
+    expect(normalizeNumbersInText('ikki ming birinchi yil')).toBe('2001 yil');
+    expect(normalizeNumbersInText("ming to'qqiz yuz oltmishinchi yil")).toBe('1960 yil');
+  });
+
+  it('keeps ordinals that are not years as text', () => {
+    expect(normalizeNumbersInText('ikkinchi bosqich')).toBe('ikkinchi bosqich');
+    expect(normalizeNumbersInText('birinchi marta')).toBe('birinchi marta');
+  });
+
+  it('joins phone numbers spoken in chunks', () => {
+    expect(normalizeNumbersInText('telefon raqamim 90 123 45 67.')).toBe('telefon raqamim 901234567.');
+    expect(normalizeNumbersInText('nomerim 8, 8, 4, 5, 6, 1, 2, 3. 0. denov tumanidan')).toBe('nomerim 884561230. denov tumanidan');
+    expect(normalizeNumbersInText('raqamim 977 100 836, ginekologga')).toBe('raqamim 977100836, ginekologga');
+    expect(normalizeNumbersInText('telefon 998 90 123 45 67')).toBe('telefon 998901234567');
+  });
+
+  it('does not join measurements, dates or partial numbers', () => {
+    expect(normalizeNumbersInText('qon bosimi 130/85, puls 92, harorat 37.8')).toBe('qon bosimi 130/85, puls 92, harorat 37.8');
+    expect(normalizeNumbersInText('o\'lchami 24x15, 2 kundan beri')).toBe('o\'lchami 24x15, 2 kundan beri');
+    expect(normalizeNumbersInText('raqami 93 555 21')).toBe('raqami 93 555 21');
+  });
+
   it('leaves already numeric text unchanged', () => {
     expect(normalizeNumbersInText('Jigar 145 mm, devori 2.5 mm')).toBe('Jigar 145 mm, devori 2.5 mm');
   });
