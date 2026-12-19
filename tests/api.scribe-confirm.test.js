@@ -1,6 +1,21 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { closeTestApp, getTestApp } from './helpers/test-app.js';
+
+// CI'da LLM yo'q (llm() {error} qaytaradi) — scribe endi tuzilmasiz javobni saqlamaydi (422), shuning uchun
+// model javobi diktantga mos qilib aniq beriladi. Boshqa orchestrator funksiyalari asl holicha qoladi.
+vi.mock('../ai/orchestrator.js', async (importOriginal) => {
+  const orig = await importOriginal();
+  return {
+    ...orig,
+    llm: async (_prompt, text) => {
+      if (/Aliyev/.test(String(text))) {
+        return { patient_name: 'Aliyev Vali', diagnosis: 'Angina', medicines: 'Paratsetamol 500 mg' };
+      }
+      return { patient_name: 'Bemor testi', diagnosis: 'ORVI' };
+    },
+  };
+});
 
 let app;
 let adminToken;
