@@ -101,6 +101,45 @@ services:
       retries: 3
       start_period: 120s
 
+  # tinyasr — o'zbek/rus STT (Zipformer INT4, CPU). OPT-IN: profile bilan yopilgan,
+  # shuning uchun oddiy `up` va CI deploy'ga TA'SIR QILMAYDI.
+  #
+  # NEGA: 2026-12-19 klinika serverida bir xil audiolarda rubaiSTT bilan solishtirildi:
+  #   o'zbekcha sintetik 10 gap: WER 4.9% (rubaiSTT 30.6%), raqamlar 19/19 (12/19);
+  #   ruscha real diktant: toza kirill matn (rubaiSTT lotin transliteratsiya +
+  #   o'zbekcha sonlar chiqardi). Tezlik ~2x yuqori. Hisobot: scripts/stt-compare/.
+  #
+  # YOQISH (serverda, bir marta):
+  #   1) .env ga:  COMPOSE_PROFILES=tinyasr
+  #   2) docker compose up -d --build tinyasr          (birinchi qurish ~5-15 daq)
+  #   3) hozirgi WHISPER_URL qiymatini WHISPER_FALLBACK_URL ga ko'chiring, so'ng
+  #      WHISPER_URL=http://tinyasr:8082 yozing, `docker compose up -d app`.
+  #      tinyasr yiqilsa ilova o'zi zaxiraga (rubaiSTT) o'tadi.
+  # ORQAGA QAYTARISH: .env da WHISPER_URL ni eski qiymatga qaytarib `up -d app`.
+  #
+  # LITSENZIYA: tinyasr va modellari GPL-3.0. Kod ilovaga kiritilmagan — faqat
+  # alohida konteyner, HTTP orqali. Klinikaga topshirishdan oldin yurist ko'rsin.
+  tinyasr:
+    <<: *common
+    profiles: ["tinyasr"]
+    image: ${TINYASR_IMAGE:-falcon-ai-os-tinyasr:local}
+    build: ./scripts/stt-compare/tinyasr
+    # Port tashqariga chiqarilmaydi: app Docker tarmog'idan http://tinyasr:8082
+    expose: ["8082"]
+    mem_limit: 1g
+    environment:
+      TINYASR_THREADS: "2"
+      STT_CONCURRENCY: "2"
+      MAX_AUDIO_MB: "25"
+      # app bilan bir xil token (bo'sh bo'lsa tekshirilmaydi)
+      STT_AUTH_TOKEN: ${STT_AUTH_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://localhost:8082/health',timeout=5).status==200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
   # TTS (OmniVoice) — navbatni ovoz bilan o'qib berish. ATAYLAB profile
   # bilan yopilgan: image ~3GB (torch+model), oddiy deploy'da VPS'ning
   # tor xotirasida kerak emas. Asosiy joy — klinika GPU kompyuteri
