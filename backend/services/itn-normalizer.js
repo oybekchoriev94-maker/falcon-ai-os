@@ -34,6 +34,17 @@ function isNumWord(w) {
   return UZ_NUMS[clean] !== undefined || RU_NUMS[clean] !== undefined;
 }
 
+// "ikkinchi" -> "ikki", "beshinchi" -> "besh", "yigirmanchi" -> "yigirma"; son so'zi bo'lmasa null
+function ordinalBase(w) {
+  const c = cleanWord(w).replace(/[‘’ʻʼ`´]/g, "'");
+  const m = c.match(/^(.+?)(?:inchi|nchi)$/);
+  if (!m) return null;
+  // "birinchi"/"uchinchi" -> bir/uch; "to'rtinchi" -> to'rt; "oltinchi" -> olti (olti+nchi)
+  const cands = [m[1], m[1] + 'i', m[1] + 'a'];
+  for (const b of cands) if (UZ_NUMS[b] !== undefined && b !== 'on') return b;
+  return null;
+}
+
 function getNumVal(w) {
   const clean = cleanWord(w);
   return UZ_NUMS[clean] ?? RU_NUMS[clean] ?? null;
@@ -47,6 +58,14 @@ function getNumVal(w) {
 export function normalizeNumbersInText(text) {
   if (!text || typeof text !== 'string') return '';
   const words = text.split(/\s+/);
+  // "ming to'qqiz yuz to'qson ikkinchi yil" — yil tartib son bilan aytiladi (-inchi/-nchi).
+  // "yil" oldidagi tartib sonni oddiy songa qaytaramiz, aks holda 1992 o'rniga "1990 ikkinchi" chiqadi.
+  for (let k = 0; k + 1 < words.length; k++) {
+    if (/^yil/i.test(cleanWord(words[k + 1]))) {
+      const base = ordinalBase(words[k]);
+      if (base) words[k] = base + (words[k].match(/[,.:;!?]+$/)?.[0] || '');
+    }
+  }
   const resultWords = [];
   let i = 0;
 
@@ -144,5 +163,19 @@ export function normalizeNumbersInText(text) {
     }
   }
 
-  return resultWords.join(' ');
+  return joinPhoneDigitRuns(resultWords.join(' '));
+}
+
+/**
+ * Bo'laklab aytilgan telefon raqamini bitta raqamga birlashtiradi:
+ *   "90 123 45 67" -> "901234567";  "8, 8, 4, 5, 6, 1, 2, 3. 0" -> "884561230".
+ * Faqat ketma-ket raqam guruhlarining jami 9 ta raqam (yoki 998 bilan 12 ta) bo'lsa —
+ * o'zbek mobil raqami. "120/80", "24x15", "37.5" kabi o'lchovlarga tegmaydi.
+ */
+function joinPhoneDigitRuns(text) {
+  return text.replace(/(?<![\d./x-])\d{1,3}(?:[,.]?\s+\d{1,3})+(?![\d/x]|\.\d)/g, (run) => {
+    const digits = run.replace(/\D/g, '');
+    if (digits.length === 9 || (digits.length === 12 && digits.startsWith('998'))) return digits;
+    return run;
+  });
 }
