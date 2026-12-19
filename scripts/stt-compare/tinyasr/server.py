@@ -103,10 +103,22 @@ def _check_auth(authorization: str | None):
 
 def _decode(audio: bytes) -> array:
     """Istalgan audio/video -> 16 kHz mono float32 (ffmpeg)."""
-    p = subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ac", "1", "-ar", "16000", "pipe:1"],
-        input=audio, capture_output=True, timeout=120,
-    )
+    # pipe:0 emas, vaqtinchalik FAYL: telefon/Telegram .m4a (mp4) yozuvlarida "moov" bloki
+    # oxirida bo'ladi — ffmpeg uni quvurdan o'qiy olmaydi ("partial file").
+    import tempfile
+    fd, path = tempfile.mkstemp(suffix=".audio")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(audio)
+        p = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", "16000", "pipe:1"],
+            capture_output=True, timeout=300,
+        )
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
     if p.returncode != 0 or not p.stdout:
         raise ValueError("Audio o'qilmadi: " + p.stderr.decode(errors="replace")[:200])
     a = array("f")
