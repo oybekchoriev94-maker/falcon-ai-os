@@ -120,6 +120,17 @@ function fmtTime(iso: string) {
   try { return new Date(iso).toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit" }); }
   catch { return iso; }
 }
+/** "1992" -> "1992-01-01"; "1992-05-12" -> o'zi; noto'g'ri yoki bo'sh -> null */
+function birthToDate(v: string): string | null {
+  const s = v.trim();
+  const y = new Date().getFullYear();
+  if (/^\d{4}$/.test(s)) return Number(s) >= 1900 && Number(s) <= y ? `${s}-01-01` : null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const t = Date.parse(s);
+    return Number(s.slice(0, 4)) >= 1900 && Number(s.slice(0, 4)) <= y && !Number.isNaN(t) ? s : null;
+  }
+  return null;
+}
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -132,10 +143,18 @@ export default function ReceptionPage() {
   const [search, setSearch] = useState("");
   const [bookOpen, setBookOpen] = useState(false);
 
+  // "Ovozli qabul" menyusi /queue?book=1 ga yo'naltiradi — bron oynasi (mikrofon bilan) darhol ochiladi
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("book") === "1") {
+      setBookOpen(true);
+    }
+  }, []);
+
   /* Booking form state */
   const [lang, setLang] = useState<"uz" | "ru">("uz");
   const [fName, setFName] = useState("");
   const [fPhone, setFPhone] = useState("");          // faqat 9 raqam
+  const [fBirth, setFBirth] = useState("");          // "1992" yoki "1992-05-12"
   const [fDistrict, setFDistrict] = useState("");
   const [fMahalla, setFMahalla] = useState("");
   const [fDoctor, setFDoctor] = useState("");
@@ -335,6 +354,7 @@ export default function ReceptionPage() {
         {
           patient_name: fName.trim(),
           phone: toStoredPhone(fPhone),
+          birth_date: birthToDate(fBirth),
           region: fDistrict ? DEFAULT_REGION : null,
           district: fDistrict || null,
           mahalla: fMahalla.trim() || null,
@@ -447,7 +467,7 @@ export default function ReceptionPage() {
 
   /* ── Helpers ── */
   function resetBook() {
-    setFName(""); setFPhone(""); setFDistrict(""); setFMahalla(""); setFDoctor(""); setFServiceIds([]); setFCategory(""); setFSpecialty("");
+    setFName(""); setFPhone(""); setFBirth(""); setFDistrict(""); setFMahalla(""); setFDoctor(""); setFServiceIds([]); setFCategory(""); setFSpecialty("");
     setFSlot(null); setFDate(todayStr()); setPayMethod("cashier");
   }
 
@@ -484,6 +504,9 @@ export default function ReceptionPage() {
         extraction: {
           patient_name?: string;
           phone?: string;
+          birth_year?: number | null;
+          birth_date?: string | null;
+          birth_date_precise?: boolean;
           doctor_id?: string;
           doctor_name?: string;
           doctor_specialty?: string;
@@ -499,6 +522,7 @@ export default function ReceptionPage() {
       const ex = res.extraction || {};
       if (ex.patient_name) setFName(ex.patient_name);
       if (ex.phone) setFPhone(toLocalPhone(ex.phone));
+      if (ex.birth_year) setFBirth(ex.birth_date_precise && ex.birth_date ? ex.birth_date : String(ex.birth_year));
       if (ex.doctor_id && doctors.some((d) => d.id === ex.doctor_id)) {
         setFDoctor(ex.doctor_id);
       } else if (ex.doctor_specialty) {
@@ -529,6 +553,7 @@ export default function ReceptionPage() {
 
   function submitBooking() {
     if (!fName.trim()) return toast.error("Bemor ismini kiriting");
+    if (fBirth.trim() && !birthToDate(fBirth)) return toast.error("Tug'ilgan yil noto'g'ri", { description: "Masalan: 1992 yoki 1992-05-12" });
     if (!fDoctor) return toast.error("Shifokorni tanlang");
     if (fServiceIds.length === 0) return toast.error("Kamida bitta xizmatni tanlang");
     if (!fSlot) return toast.error("Vaqtni tanlang");
@@ -675,6 +700,14 @@ export default function ReceptionPage() {
                 <Label>Bemor ismi *</Label>
                 <Input value={fName} onChange={(e) => setFName(e.target.value)} placeholder="Ism familiya" />
               </div>
+              <div className="space-y-1.5">
+                <Label>Tug'ilgan yil</Label>
+                <Input value={fBirth} onChange={(e) => setFBirth(e.target.value.replace(/[^0-9-]/g, "").slice(0, 10))}
+                  inputMode="numeric" placeholder="1992" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Telefon</Label>
                 <div className="flex items-center rounded-lg border border-input focus-within:border-ring">

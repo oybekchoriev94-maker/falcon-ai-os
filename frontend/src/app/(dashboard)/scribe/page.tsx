@@ -36,8 +36,9 @@ interface SpecialtiesResp { languages: Lang[]; specialties: Specialty[]; current
 interface UploadResp {
   transcription: string;
   language: string | null;
-  data: Record<string, string>;
+  data: Record<string, unknown>;
   specialization: string;
+  grounding_warnings?: string[];
   report_id?: string;
   pdf_url?: string | null;
 }
@@ -53,6 +54,20 @@ const container = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { st
 const itemAnim = { hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0 } };
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
+
+/** Maydon qiymatini o'qiladigan matnga aylantiradi (ichma-ich obyekt "[object Object]" bo'lib qolmasin) */
+function fmtValue(v: unknown): string {
+  if (v == null) return "";
+  if (Array.isArray(v)) return v.map(fmtValue).filter(Boolean).join("; ");
+  if (typeof v === "object") {
+    return Object.entries(v as Record<string, unknown>)
+      .map(([k, x]) => ({ k, t: fmtValue(x) }))
+      .filter((e) => e.t)
+      .map((e) => `${e.k}: ${e.t}`)
+      .join("; ");
+  }
+  return String(v);
+}
 
 export default function ScribePage() {
   const queryClient = useQueryClient();
@@ -83,8 +98,10 @@ export default function ScribePage() {
   });
 
   useEffect(() => {
-    if (spec && !specialty) {
-      setSpecialty(spec.current || spec.specialties?.[0]?.key || "");
+    // Yo'nalish PROFILDAN olinadi. Profilda bo'lmasa — jimgina ro'yxatdagi birinchisi (UZI) tanlanmaydi:
+    // terapevt diktanti UZI shabloniga tushib, o'lchamlar to'qilgan edi. Shifokor o'zi tanlaydi.
+    if (spec && !specialty && spec.current) {
+      setSpecialty(spec.current);
     }
   }, [spec, specialty]);
 
@@ -125,6 +142,9 @@ export default function ScribePage() {
       toast.success("Tibbiy hisobot tayyor", {
         description: res.pdf_url ? "PDF yaratildi" : "Ma'lumot ajratildi",
       });
+      if (res.grounding_warnings && res.grounding_warnings.length > 0) {
+        toast.warning("Diktantda yo'q ma'lumot olib tashlandi", { description: res.grounding_warnings.join(" ") });
+      }
     },
     onError: (err: Error) => toast.error("Xatolik", { description: err.message }),
   });
@@ -200,7 +220,7 @@ export default function ScribePage() {
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Yo&apos;nalish</Label>
+                  <Label>Yo&apos;nalish{!specialty && <span className="ml-1 text-xs font-normal text-destructive">(tanlang)</span>}</Label>
                   {specLoading ? <Skeleton className="h-9 w-full" /> : (
                     <Select value={specialty} onValueChange={(v) => setSpecialty(v ?? "")}>
                       <SelectTrigger>
@@ -278,13 +298,19 @@ export default function ScribePage() {
                     <p className="mt-1">{result.transcription}</p>
                   </div>
                 )}
+                {result.grounding_warnings && result.grounding_warnings.length > 0 && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                    Diktantda aytilmagan ma&apos;lumot olib tashlandi: {result.grounding_warnings.join(" ")}
+                  </div>
+                )}
                 <div className="space-y-2">
                   {Object.entries(result.data || {})
-                    .filter(([, v]) => v && String(v).trim() && String(v).toLowerCase() !== "null")
+                    .map(([k, v]) => [k, fmtValue(v)] as const)
+                    .filter(([, v]) => v.trim() && v.toLowerCase() !== "null")
                     .map(([k, v]) => (
                       <div key={k} className="flex flex-col border-b py-1.5 last:border-0 sm:flex-row sm:gap-3">
                         <span className="w-40 flex-shrink-0 text-sm font-medium text-muted-foreground">{fieldLabel(k)}</span>
-                        <span className="text-sm">{String(v)}</span>
+                        <span className="text-sm">{v}</span>
                       </div>
                     ))}
                 </div>

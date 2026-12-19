@@ -72,6 +72,11 @@ const createSchema = z.object({
   region: z.string().trim().max(60).optional().nullable(),
   district: z.string().trim().max(80).optional().nullable(),
   mahalla: z.string().trim().max(120).optional().nullable(),
+  // Tug'ilgan sana (YYYY-MM-DD). Faqat yil ma'lum bo'lsa mijoz YYYY-01-01 yuboradi.
+  birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
+    const y = Number(v.slice(0, 4));
+    return y >= 1900 && y <= new Date().getFullYear() && !Number.isNaN(Date.parse(v));
+  }, { message: "Tug'ilgan sana noto'g'ri" }).optional().nullable(),
 }).refine((d) => d.service_id || (d.service_ids && d.service_ids.length), {
   message: 'Kamida bitta xizmat tanlanishi kerak',
 });
@@ -206,6 +211,7 @@ export function createBookingCore(pool, serverError) {
           patient_name: d.patient_name,
           district: d.district,
           address: d.mahalla,
+          birth_date: d.birth_date,
         });
 
         const client = await pool.connect();

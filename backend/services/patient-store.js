@@ -43,16 +43,26 @@ export async function generateMrn(pool, tenantId) {
  *
  * Xato bo'lsa null qaytaradi (throw qilmaydi) — bemor kartasi bronni bloklamasin.
  */
-export async function upsertPatientByPhone(pool, tenantId, { phone, patient_name, district, address }) {
+export async function upsertPatientByPhone(pool, tenantId, { phone, patient_name, district, address, birth_date }) {
   const normalized = normalizePhone(phone);
   if (!normalized) return null;
+  const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(String(birth_date || '')) ? birth_date : null;
 
   try {
     const { rows: existing } = await pool.query(
       'SELECT id FROM patients WHERE tenant_id = $1 AND phone = $2',
       [tenantId, normalized]
     );
-    if (existing[0]) return existing[0].id;
+    if (existing[0]) {
+      // Karta bor, tug'ilgan sanasi bo'sh bo'lsa — qabulda aytilganini to'ldiramiz (mavjud sanani BOSMAYMIZ)
+      if (birthDate) {
+        await pool.query(
+          'UPDATE patients SET birth_date = $1 WHERE id = $2 AND tenant_id = $3 AND birth_date IS NULL',
+          [birthDate, existing[0].id, tenantId]
+        ).catch((e) => console.warn('[patient-store] birth_date:', e.message));
+      }
+      return existing[0].id;
+    }
 
     const [firstName, ...restName] = String(patient_name || '').trim().split(/\s+/);
     const id = uuidv4();
@@ -61,10 +71,10 @@ export async function upsertPatientByPhone(pool, tenantId, { phone, patient_name
       try {
         const mrn = await generateMrn(pool, tenantId);
         await pool.query(
-          `INSERT INTO patients (id, tenant_id, first_name, last_name, phone, district, address, medical_record_number)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          `INSERT INTO patients (id, tenant_id, first_name, last_name, phone, district, address, medical_record_number, birth_date)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [id, tenantId, firstName || 'Bemor', restName.join(' ') || '',
-           normalized, district || '', address || '', mrn]
+           normalized, district || '', address || '', mrn, birthDate]
         );
         return id;
       } catch (e) {

@@ -15,6 +15,7 @@ import { SURXONDARYO_DISTRICTS } from '../constants/regions.js';
 import { runWithTenantDbContext } from '../request-tenant-context.js';
 import {
   cleanText, checkPhone, districtSpoken, dedupeDoctors, pickDoctor, rowForSpecialty,
+  nameSpoken, phoneSpoken, phoneFromTranscript, extractBirthDate,
 } from '../services/voice-register-rules.js';
 import { llm, transcribe } from '../../ai/orchestrator.js';
 // PR #15: shifokorlar soni tarif rejasi bilan cheklanadi
@@ -480,8 +481,8 @@ ${SURXONDARYO_DISTRICTS.join(', ')}
 
 JSON format:
 {
-  "patient_name": "bemor ismi familiyasi",
-  "phone": "faqat 9 raqam, masalan 901234567",
+  "patient_name": "bemor ismi familiyasi (faqat gapda aytilgan bo'lsa, aks holda bo'sh)",
+  "phone": "faqat 9 raqam (faqat gapda aytilgan bo'lsa, aks holda bo'sh)",
   "district": "yuqoridagi tumanlardan biri yoki bo'sh",
   "mahalla": "mahalla/qishloq nomi yoki bo'sh",
   "doctor_index": shifokor raqami yoki null,
@@ -492,10 +493,10 @@ JSON format:
 
 QOIDALAR:
 - Sonlarni RAQAMDA yozing, so'z bilan emas.
-- BEMOR ISMI: har so'z Bosh Harf bilan. Masalan: Alisher Berdiyev, Shohista Qurbonova.
+- BEMOR ISMI: har so'z Bosh Harf bilan. Gapda bemor ismi aytilmagan bo'lsa BO'SH qoldiring — ism o'ylab topmang.
 - TELEFON: 9 ta raqam (90, 91, 93, 94, 95, 97, 98, 99, 88, 77, 33 bilan boshlanadi). So'z bilan aytilsa ham o'giring ("to'qson uch besh yuz ellik besh..." -> 935552109).
 - Shifokor nomi aytilsa (masalan "Barno opaga", "Jamshid do'xtirga") o'sha shifokorni, faqat yo'nalish aytilsa ("UZI ga", "ginekologga", "urologga") o'sha yo'nalishdagi shifokorni tanlang.
-- Ishonchingiz komil bo'lmasa null yoki bo'sh qoldiring — TAXMIN QILMANG.`,
+- Ishonchingiz komil bo'lmasa null yoki bo'sh qoldiring — TAXMIN QILMANG. Gapda yo'q ism, telefon, tuman va shifokorni HECH QACHON yozmang.`,
         cleaned,
         { temperature: 0.0 }
       );
@@ -508,59 +509,9 @@ QOIDALAR:
       // Shifokor: ism/yo'nalish bo'yicha QOIDA bilan, bemor ismi aniqlangandan keyin (pastda).
       // Model tanlovi (doctor_index) faqat nutqdagi ism bilan tasdiqlansa hisobga olinadi.
 
-      // 2) Telefon raqamini deterministik tekshirish (agar AI 9 xonali bermagan bo'lsa)
-      let phoneResult = String(r.phone || '').replace(/\D/g, '').slice(-9);
-      if (phoneResult.length < 9) {
-        const UZ_NUMS = {
-          'nol': 0, 'zero': 0, 'bir': 1, 'ikki': 2, 'uch': 3, 'to\'rt': 4, 'tort': 4,
-          'besh': 5, 'olti': 6, 'yetti': 7, 'sakkiz': 8, 'to\'qqiz': 9, 'toqqiz': 9,
-          'o\'n': 10, 'on': 10, 'yigirma': 20, 'o\'ttiz': 30, 'ottiz': 30, 'qirq': 40,
-          'ellik': 50, 'oltmish': 60, 'yetmish': 70, 'sakson': 80, 'to\'qson': 90, 'toqson': 90
-        };
-        const words = cleaned.toLowerCase().replace(/[’‘`ʻʼ´]/g, "'").split(/[^a-z0-9']+/).filter(Boolean);
-        let digitStr = '';
-        let i = 0;
-        while (i < words.length) {
-          const w = words[i];
-          if (/^\d+$/.test(w)) { digitStr += w; i++; continue; }
-          if (UZ_NUMS[w] !== undefined && words[i + 1] === 'yuz') {
-            let h = UZ_NUMS[w] * 100;
-            i += 2;
-            if (i < words.length && UZ_NUMS[words[i]] >= 10) { h += UZ_NUMS[words[i]]; i++; }
-            if (i < words.length && UZ_NUMS[words[i]] < 10) { h += UZ_NUMS[words[i]]; i++; }
-            digitStr += String(h);
-            continue;
-          }
-          if (w === 'yuz') {
-            let h = 100;
-            i++;
-            if (i < words.length && UZ_NUMS[words[i]] >= 10) { h += UZ_NUMS[words[i]]; i++; }
-            if (i < words.length && UZ_NUMS[words[i]] < 10) { h += UZ_NUMS[words[i]]; i++; }
-            digitStr += String(h);
-            continue;
-          }
-          if (UZ_NUMS[w] !== undefined && UZ_NUMS[w] >= 10) {
-            let t = UZ_NUMS[w];
-            i++;
-            if (i < words.length && UZ_NUMS[words[i]] < 10) { t += UZ_NUMS[words[i]]; i++; }
-            digitStr += String(t);
-            continue;
-          }
-          if (UZ_NUMS[w] !== undefined && UZ_NUMS[w] < 10) {
-            digitStr += String(UZ_NUMS[w]);
-            i++;
-            continue;
-          }
-          if (digitStr.length >= 9) break;
-          if (!/^(9[0-9]|88|77|33)/.test(digitStr)) digitStr = '';
-          i++;
-        }
-        const m = digitStr.match(/(9[0-9]{8}|88[0-9]{7}|77[0-9]{7}|33[0-9]{7})/);
-        if (m) phoneResult = m[0];
-        else if (digitStr.length >= 9) phoneResult = digitStr.slice(-9);
-        // To'liq bo'lmagan raqam (masalan 8 ta) jim yo'qolmasin — checkPhone ogohlantirish chiqaradi
-        else if (digitStr.length >= 5) phoneResult = digitStr;
-      }
+      // 2) Telefon: modelning raqami faqat nutqda HAQIQATAN aytilgan bo'lsa olinadi;
+      // aks holda transkriptdan qoida bilan o'qiladi (model namunadagi raqamni to'qimasin).
+      const phoneResult = phoneSpoken(r.phone, cleaned) || phoneFromTranscript(cleaned);
 
       // 3) Bemor ismini tekshirish (agar AI topolmagan bo'lsa)
       let patientNameResult = (r.patient_name || '').trim();
@@ -571,6 +522,8 @@ QOIDALAR:
           patientNameResult = nameMatch[1].trim();
         }
       }
+      // Gapda aytilmagan ism (modelning to'qimasi) olinmaydi
+      patientNameResult = nameSpoken(patientNameResult, cleaned);
       if (patientNameResult) {
         patientNameResult = patientNameResult
           .replace(/[’‘`ʻʼ´]/g, "'")
@@ -589,6 +542,9 @@ QOIDALAR:
       const ph = checkPhone(phoneResult);
       if (ph.warning) warnings.push(ph.warning);
       if (aiFailed) warnings.push("AI javob bermadi: maydonlar qoida bilan to'ldirildi, hammasini tekshiring.");
+      // Tug'ilgan yil: model ishtirokisiz, faqat nutqdagi aniq belgilar bo'yicha
+      const birth = extractBirthDate(cleaned);
+      if (birth && !birth.certain) warnings.push(`Tug'ilgan yil ${birth.year} deb olindi ("tug'ilgan" aytilmagan) — tekshiring.`);
 
       // Tuman/mahalla: faqat nutqda HAQIQATAN aytilgan bo'lsa (model aytilmaganini to'qiydi)
       const districtRaw = SURXONDARYO_DISTRICTS.includes(String(r.district || '').trim())
@@ -611,6 +567,9 @@ QOIDALAR:
         patient_name: patientNameResult,
         phone: ph.phone,
         phone_raw: ph.warning ? ph.raw : undefined,
+        birth_year: birth ? birth.year : null,
+        birth_date: birth ? birth.date : null,
+        birth_date_precise: birth ? birth.precise : false,
         district,
         mahalla,
         doctor_id: doctor?.id || null,
