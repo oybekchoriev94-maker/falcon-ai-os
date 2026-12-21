@@ -24,7 +24,7 @@
     # DIQQAT: bu ro'yxat production Caddyfile bilan BIR XIL bo'lishi shart.
     # Express (app) beradigan yangi statik fayl qo'shsangiz — ikkalasiga ham yozing.
     @api path /api/* /metrics /healthz /readyz /livez /api-docs
-    @tma path /presentation.html /staff-attendance.html /tma.html /scribe.html /dashboard.html /admin-tma.html /reception-booking.html /qr-pay.html /qr-pay-kiosk.html /queue-tv.html /tv-queue.html /face_id.html /face-kiosk.html /mini-app.html /referral_portal.html /face-capture.js /face-capture.css /telegram-webapp.js /models/*
+    @tma path /presentation.html /staff-attendance.html /tma.html /scribe.html /dashboard.html /admin-tma.html /reception-booking.html /qr-pay.html /qr-pay-kiosk.html /queue-tv.html /tv-queue.html /face_id.html /face-kiosk.html /mini-app.html /referral_portal.html /face-capture.js /face-capture.css /telegram-webapp.js /models/* /vendor/face-api/* /vendor/face-api-models/*
     handle @api {
         reverse_proxy http://app:3000
     }
