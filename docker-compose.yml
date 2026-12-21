@@ -211,6 +211,7 @@ services:
       FALCON_TTS_URL: ${FALCON_TTS_URL:-http://172.17.0.1:8082}
       TELEGRAM_TOKEN_PATIENT: ${TELEGRAM_TOKEN_PATIENT:-}
       TELEGRAM_TOKEN_REFERRAL: ${TELEGRAM_TOKEN_REFERRAL:-}
+      TELEGRAM_TOKEN_STAFF: ${TELEGRAM_TOKEN_STAFF:-}
       CLINIC_EMERGENCY_CHAT_ID: ${CLINIC_EMERGENCY_CHAT_ID:-1964577536}
       # Bemor boti hozircha bitta klinikaga xizmat qiladi — shu klinikaning
       # tenants.id qiymati. Yangi Telegram bemor shu tenantga bog'lanadi.
