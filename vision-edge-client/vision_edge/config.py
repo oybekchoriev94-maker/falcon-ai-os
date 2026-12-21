@@ -23,12 +23,17 @@ class Camera:
     zone_id: str
     display_name: str
     enabled: bool = True
+    nvr: str = ""  # bo'sh bo'lsa NVR_HOST ishlatiladi (bir nechta DVR uchun)
 
-    def rtsp_url(self, nvr_host: str, nvr_port: int, user: str, password: str) -> str:
-        # Hikvision NVR standart RTSP yo'li: kanal + "01" (asosiy oqim, HD)
+    def rtsp_url(self, nvr_host: str, nvr_port: int, user: str, password: str,
+                 stream: str = "sub") -> str:
+        # Hikvision RTSP yo'li: kanal + "01" (asosiy oqim) yoki "02" (substream).
+        # Odam borligini aniqlash uchun substream yetarli va ancha yengil.
+        suffix = "01" if stream == "main" else "02"
+        host = self.nvr or nvr_host
         return (
-            f"rtsp://{user}:{password}@{nvr_host}:{nvr_port}"
-            f"/Streaming/Channels/{self.channel}01"
+            f"rtsp://{user}:{password}@{host}:{nvr_port}"
+            f"/Streaming/Channels/{self.channel}{suffix}"
         )
 
 
@@ -45,6 +50,7 @@ class Config:
     nvr_port: int
     nvr_user: str
     nvr_password: str
+    nvr_stream: str
 
     detector_model: str
     detector_device: str
@@ -100,18 +106,24 @@ def load_config(base_dir: Path | None = None) -> Config:
     raw = yaml.safe_load(cameras_path.read_text(encoding="utf-8")) or {}
     cameras = []
     seen_ids = set()
+    seen_channels = set()
     for item in raw.get("cameras", []):
         cam_id = _require_scope("camera_id", str(item.get("camera_id", "")))
         zone_id = _require_scope("zone_id", str(item.get("zone_id", "")))
         if cam_id in seen_ids:
             _fail(f"camera_id takrorlangan: {cam_id}")
         seen_ids.add(cam_id)
+        key = (str(item.get("nvr", "")).strip(), int(item["channel"]))
+        if key in seen_channels:
+            _fail(f"bir xil DVR kanali ikki marta ishlatilgan: {key[0] or 'NVR_HOST'} / kanal {key[1]}")
+        seen_channels.add(key)
         cameras.append(Camera(
             camera_id=cam_id,
             channel=int(item["channel"]),
             zone_id=zone_id,
             display_name=str(item.get("display_name", cam_id))[:120],
             enabled=bool(item.get("enabled", True)),
+            nvr=str(item.get("nvr", "")).strip(),
         ))
     if not cameras:
         _fail("cameras.yaml bo'sh — kamida bitta kamera kerak")
@@ -130,6 +142,7 @@ def load_config(base_dir: Path | None = None) -> Config:
         nvr_port=int(os.environ.get("NVR_PORT", "554")),
         nvr_user=os.environ.get("NVR_USER", ""),
         nvr_password=os.environ.get("NVR_PASSWORD", ""),
+        nvr_stream="main" if os.environ.get("NVR_STREAM", "sub").lower() == "main" else "sub",
         detector_model=os.environ.get("DETECTOR_MODEL", "yolov8n.pt"),
         detector_device=os.environ.get("DETECTOR_DEVICE", "cuda:0"),
         detector_conf_threshold=float(os.environ.get("DETECTOR_CONF_THRESHOLD", "0.5")),
