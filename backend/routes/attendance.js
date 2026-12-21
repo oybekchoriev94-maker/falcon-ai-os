@@ -1,9 +1,11 @@
 // ============================================================
 // FALCON AI OS — Xodimlar davomati
 //
-// Klinika kompyuteridagi agent yuzni LOKAL taniydi va bu yerga faqat
-// hodisa yuboradi: {ism, kirdi/chiqdi, vaqt}. Yuz shablonlari hech
-// qachon bu serverga kelmaydi.
+// Garoo kamera agenti yuzni LOKAL taniydi va bu yerga faqat hodisa
+// yuboradi: {ism, kirdi/chiqdi, vaqt}. Telegram mini-app esa yuz izini
+// (128 son, backend/services/face-match.js) telefonda hisoblaydi va server
+// uni saqlangan iz bilan solishtiradi — izlar BIOMETRIK ma'lumot, API ularni
+// hech qachon qaytarmaydi (staff_members.face_descriptors).
 //
 // Ikki xil kirish:
 //   - Agent  -> qurilma tokeni (X-Kiosk-Token), faqat yozish
@@ -21,12 +23,18 @@ import { randomUUID } from 'node:crypto';
 import { JWT_ISSUER, verifyTelegramAuth } from '../shared.js';
 import { bindTenantDbContext } from '../request-tenant-context.js';
 import { canTransition, isOverdue } from '../services/task-service.js';
+import {
+  validateEnrollment, verifyFrames, issueChallenge, consumeChallenge,
+} from '../services/face-match.js';
 
 // Bir odam kelgach, keyingi "keldi" shu vaqt ichida e'tiborga olinmaydi.
 // Agent ham buni tekshiradi, lekin ikki kamera bir odamni ko'rsa yoki
 // navbat qayta yuborilsa — server oxirgi to'siq bo'lib qoladi.
 const DEDUP_WINDOW_MIN = 3;
 const GEOFENCE_RADIUS_METERS = 100;
+// 'enforce' (standart): kirish uchun yuz tekshiruvi majburiy. 'off' — faqat GPS
+// (favqulodda: kamera/yuz ishlamay qolsa .env da ATTENDANCE_FACE_MODE=off).
+const faceModeEnforced = () => String(process.env.ATTENDANCE_FACE_MODE || 'enforce').toLowerCase() !== 'off';
 
 function distanceMeters(lat1, lon1, lat2, lon2) {
   const rad = (v) => (v * Math.PI) / 180;
@@ -141,7 +149,7 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
       if (!tenantId || !staffId) return res.status(403).json({ success: false, error: 'Xodim hisobi topilmadi' });
       const [staffInfo, events, centers] = await Promise.all([
         q(
-          `SELECT sm.full_name, sm.role, sm.position, sm.phone, sm.photo_url, sm.face_enrolled, sm.current_shift, t.name AS tenant_name
+          `SELECT sm.full_name, sm.role, sm.position, sm.phone, sm.photo_url, (sm.face_descriptors IS NOT NULL) AS face_enrolled, sm.current_shift, t.name AS tenant_name
              FROM staff_members sm
              JOIN tenants t ON t.id = sm.tenant_id
             WHERE sm.tenant_id = $1 AND sm.id = $2 LIMIT 1`,
@@ -196,35 +204,70 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
       const staffId = req.user?.staff_id;
       if (!tenantId || !staffId) return res.status(403).json({ success: false, error: 'Xodim hisobi topilmadi' });
 
-      const { face_image } = req.body || {};
-      if (!face_image || typeof face_image !== 'string' || face_image.length < 100) {
-        return res.status(400).json({ success: false, error: 'Yuz tasviri yaroqsiz' });
+      // Yuz izini (descriptor) server saqlaydi; surat esa ixtiyoriy (Garoo kamera agenti uchun).
+      const { face_image, descriptors } = req.body || {};
+      const check = validateEnrollment(descriptors);
+      if (!check.ok) return res.status(422).json({ success: false, code: 'ENROLL_REJECTED', error: check.error });
+
+      const existing = (await q(
+        'SELECT face_descriptors IS NOT NULL AS enrolled FROM staff_members WHERE tenant_id = $1 AND id = $2',
+        [tenantId, staffId]
+      ))[0];
+      if (existing?.enrolled) {
+        return res.status(409).json({ success: false, code: 'ALREADY_ENROLLED', error: 'Yuz allaqachon ro\'yxatdan o\'tgan. O\'zgartirish uchun administratorga murojaat qiling.' });
       }
 
-      // Base64 rasmni fayl sifatida saqlash
-      const base64Data = face_image.replace(/^data:image\/\w+;base64,/, '');
-      const buffer = Buffer.from(base64Data, 'base64');
-      
-      const dir = path.join(process.cwd(), 'public', 'uploads', 'faces', String(tenantId));
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-
-      const filename = `staff_${staffId}_${Date.now()}.jpg`;
-      const filePath = path.join(dir, filename);
-      fs.writeFileSync(filePath, buffer);
-
-      const photoUrl = `/uploads/faces/${tenantId}/${filename}`;
+      let photoUrl = null;
+      if (typeof face_image === 'string' && face_image.length >= 100) {
+        const base64Data = face_image.replace(/^data:image\/\w+;base64,/, '');
+        const buffer = Buffer.from(base64Data, 'base64');
+        const dir = path.join(process.cwd(), 'public', 'uploads', 'faces', String(tenantId));
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        const filename = `staff_${staffId}_${Date.now()}.jpg`;
+        fs.writeFileSync(path.join(dir, filename), buffer);
+        photoUrl = `/uploads/faces/${tenantId}/${filename}`;
+      }
 
       await q(
         `UPDATE staff_members
-            SET photo_url = $1, face_enrolled = true, updated_at = NOW()
-          WHERE tenant_id = $2 AND id = $3`,
-        [photoUrl, tenantId, staffId]
+            SET face_descriptors = $1::jsonb, face_enrolled = true, face_enrolled_at = NOW(),
+                photo_url = COALESCE($2, photo_url), updated_at = NOW()
+          WHERE tenant_id = $3 AND id = $4`,
+        [JSON.stringify(descriptors), photoUrl, tenantId, staffId]
       );
 
       res.json({ success: true, message: 'Yuz muvaffaqiyatli ro‘yxatdan o‘tkazildi', photo_url: photoUrl });
     } catch (e) {
       console.error('[ATTENDANCE enroll face]', e);
       res.status(500).json({ success: false, error: 'Yuzni ro‘yxatdan o‘tkazib bo‘lmadi' });
+    }
+  });
+
+  // Check-in oldidan bir martalik topshiriq: oldindan yozib olingan kadrlarni qayta yuborishdan himoya.
+  router.post('/mini-app/face-challenge', miniAppStaffJwtAuth, (req, res) => {
+    const staffId = req.user?.staff_id;
+    if (!checkRate(`attendance-face-challenge:${staffId}`, 20, 60_000)) {
+      return res.status(429).json({ success: false, error: 'Juda ko‘p urinish. Birozdan keyin qayta urinib ko‘ring.' });
+    }
+    res.json({ success: true, ...issueChallenge(staffId), face_required: faceModeEnforced() });
+  });
+
+  // Administrator xodimning yuzini qayta ro'yxatdan o'tkazish uchun tozalaydi
+  // (yangi telefon, yomon enrollment, xodim almashishi).
+  router.delete('/staff/:id/face', authMiddleware, checkRole('ceo', 'admin', 'superadmin'), async (req, res) => {
+    try {
+      const tenantId = req.user?.tenant_id || req.tenant_id;
+      const rows = await q(
+        `UPDATE staff_members
+            SET face_descriptors = NULL, face_enrolled = false, face_enrolled_at = NULL, updated_at = NOW()
+          WHERE tenant_id = $1 AND id = $2 RETURNING id`,
+        [tenantId, req.params.id]
+      );
+      if (!rows[0]) return res.status(404).json({ success: false, error: 'Xodim topilmadi' });
+      res.json({ success: true });
+    } catch (e) {
+      console.error('[ATTENDANCE face reset]', e);
+      res.status(500).json({ success: false, error: 'Yuzni tozalab bo\'lmadi' });
     }
   });
 
@@ -251,11 +294,12 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
     accuracy: z.number().min(0).max(10000),
-    liveness_score: z.number().min(0).max(1).optional(),
-    frame_count: z.number().int().min(1).max(50).optional(),
-    confidence: z.number().min(0).max(1).optional(),
-    liveness_ok: z.boolean().optional(),
-    face_snapshot: z.string().max(3_000_000).optional(),
+    // Yuz: kirish ('in') uchun majburiy (ATTENDANCE_FACE_MODE=off bo'lmasa).
+    challenge_id: z.string().max(64).optional(),
+    frames: z.array(z.object({
+      descriptor: z.array(z.number()).length(128),
+      yaw: z.number(),
+    })).max(12).optional(),
   });
 
   router.post('/mini-app/events', miniAppStaffJwtAuth, async (req, res) => {
@@ -295,6 +339,30 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
           radius_meters: GEOFENCE_RADIUS_METERS,
         });
       }
+    let faceResult = null;
+    if (direction === 'in' && faceModeEnforced()) {
+      try {
+        const row = (await q(
+          'SELECT face_descriptors FROM staff_members WHERE tenant_id = $1 AND id = $2 AND is_active = true',
+          [tenantId, staffId]
+        ))[0];
+        if (!row?.face_descriptors) {
+          return res.status(409).json({ success: false, code: 'FACE_NOT_ENROLLED', error: 'Avval yuzingizni ro\'yxatdan o\'tkazing ("Yuzni kiritish" tugmasi).' });
+        }
+        const { challenge_id, frames } = parsed.data;
+        if (!challenge_id || !consumeChallenge(challenge_id, staffId)) {
+          return res.status(403).json({ success: false, code: 'CHALLENGE_INVALID', error: 'Tekshiruv muddati tugagan. Qaytadan urinib ko\'ring.' });
+        }
+        faceResult = verifyFrames(row.face_descriptors, frames);
+        if (!faceResult.ok) {
+          console.warn(`[ATTENDANCE face rejected] staff=${staffId} code=${faceResult.code}`);
+          return res.status(403).json({ success: false, code: faceResult.code, error: faceResult.error });
+        }
+      } catch (e) {
+        console.error('[ATTENDANCE mini event face]', e);
+        return res.status(500).json({ success: false, error: 'Yuzni tekshirib bo\'lmadi' });
+      }
+    }
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -319,14 +387,12 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
         await client.query('ROLLBACK');
         return res.status(409).json({ success: false, error: direction === 'in' ? 'Bugun ishga kelganingiz qayd qilingan' : 'Bugun ishdan ketganingiz qayd qilingan' });
       }
-      // Mini-app yuzni serverda TEKSHIRMAYDI: brauzer yuborgan liveness_ok /
-      // confidence qiymatlariga ishonib bo'lmaydi (osongina soxtalashtiriladi).
-      // Shuning uchun ularni "tasdiqlangan" deb yozmaymiz — hisobotda mini-app
-      // yozuvi yuz bilan tasdiqlanmagan (GPS + Telegram akkaunti) ko'rinadi.
-      const livenessScore = null;
-      const frameCount = null;
-      const livenessOk = false;
-      const confidence = null;
+      // Faqat server tekshirgan natija yoziladi (mijoz da'vosi emas). Yuz
+      // tekshirilmagan bo'lsa (chiqish yoki rejim 'off') — liveness_ok=false.
+      const livenessScore = faceResult ? Number(faceResult.yawRange.toFixed(3)) : null;
+      const frameCount = faceResult ? faceResult.frameCount : null;
+      const livenessOk = Boolean(faceResult);
+      const confidence = faceResult ? Number(faceResult.confidence.toFixed(3)) : null;
 
       const inserted = await client.query(
         `INSERT INTO attendance_events

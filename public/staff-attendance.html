@@ -818,7 +818,7 @@
   </main>
 
   <footer class="footer">
-    <div>GPS va selfi orqali davomat</div>
+    <div>GPS va yuz orqali davomat</div>
     <div style="margin-top: 4px;">Telegram Mini App v2.5 · Falcon AI OS Security</div>
   </footer>
 
@@ -826,7 +826,7 @@
        BIOMETRIC FACE ID CAMERA MODAL (2-USUL)
        ======================================================== -->
   <div class="face-modal" id="faceModal">
-    <div class="face-title">Selfi tekshiruvi</div>
+    <div class="face-title">Yuzni tekshirish</div>
     <div class="face-prompt" id="facePrompt">
       Yuzingizni aylanaga to'g'rilang va kameraga qarang...
     </div>
@@ -1087,7 +1087,7 @@
               <div class="staff-pos">
                 <span class="badge-pill">${esc(staff.position || staff.role || 'Klinika xodimi')}</span>
                 ${staff.face_enrolled 
-                  ? '<span class="badge-pill" style="background:#ecfdf5; color:#059669; font-weight:700;">✓ Selfi saqlangan</span>' 
+                  ? '<span class="badge-pill" style="background:#ecfdf5; color:#059669; font-weight:700;">✓ Yuz kiritilgan</span>' 
                   : '<span class="badge-pill" style="background:#fffbeb; color:#b45309; font-weight:700; cursor:pointer;" onclick="openEnrollmentModal()">📸 Yuzni kiritish</span>'}
               </div>
             </div>
@@ -1100,7 +1100,7 @@
               <span style="font-size:24px;">📸</span>
               <div>
                 <strong style="font-size:13.5px; color:#1e40af; display:block;">Yuzingiz kiritilmagan</strong>
-                <small style="color:#2563eb; font-size:11.5px;">1 marta selfi tushsangiz, Garoo kamerasi sizni tanishi uchun suratingiz saqlanadi.</small>
+                <small style="color:#2563eb; font-size:11.5px;">1 marta yuzingizni kiritsangiz, ishga kelganingizda telefon sizni taniydi (boshqa odam sizning o'rningizga bosa olmaydi).</small>
               </div>
             </div>
             <button onclick="openEnrollmentModal()" style="background:#2563eb; color:white; border:none; border-radius:10px; padding:8px 12px; font-weight:750; font-size:12px; cursor:pointer; flex-shrink:0;">
@@ -1336,7 +1336,11 @@
           return executeCheckInCheckOut(direction, null);
         }
 
-        // Check-in requires Biometric Face ID
+        // Kirish uchun yuz tekshiruvi kerak; avval yuz kiritilgan bo'lishi shart
+        if (currentStatus?.staff && !currentStatus.staff.face_enrolled) {
+          showToast('Avval yuzingizni kiriting', false);
+          return window.openEnrollmentModal();
+        }
         startFaceScanner();
       };
 
@@ -1346,55 +1350,171 @@
         startFaceScanner();
       };
 
+      // ========================================================
+      // YUZ TANISH (face-api, telefonda). Server izlarni saqlangan izlar bilan
+      // solishtiradi; bu yerda faqat iz va bosh burilishi (yaw) hisoblanadi.
+      // ========================================================
+      let faceApiReady = null;
+      let activeChallengeId = null;
+      let scanRunId = 0;
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+      function loadFaceModels() {
+        if (!faceApiReady) {
+          faceApiReady = (async () => {
+            if (!window.faceapi) {
+              await new Promise((ok, no) => {
+                const s = document.createElement('script');
+                s.src = '/vendor/face-api/face-api.js';
+                s.onload = ok;
+                s.onerror = () => no(new Error('Yuz kutubxonasi yuklanmadi'));
+                document.head.appendChild(s);
+              });
+            }
+            const base = '/vendor/face-api-models';
+            await Promise.all([
+              faceapi.nets.tinyFaceDetector.loadFromUri(base),
+              faceapi.nets.faceLandmark68TinyNet.loadFromUri(base),
+              faceapi.nets.faceRecognitionNet.loadFromUri(base)
+            ]);
+          })().catch(e => { faceApiReady = null; throw e; });
+        }
+        return faceApiReady;
+      }
+
+      // Bitta kadr: yuz izi (128 son) + bosh burilishi (burun ko'z markaziga nisbatan).
+      async function analyzeFrame() {
+        const det = await faceapi
+          .detectSingleFace(videoFeed, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
+          .withFaceLandmarks(true)
+          .withFaceDescriptor();
+        if (!det) return null;
+        const pts = det.landmarks.positions;
+        const eyeL = pts[36], eyeR = pts[45], nose = pts[30];
+        const eyeDist = Math.abs(eyeR.x - eyeL.x);
+        if (eyeDist < 25) return { tooFar: true };
+        const yaw = (nose.x - (eyeL.x + eyeR.x) / 2) / eyeDist;
+        return { descriptor: Array.from(det.descriptor), yaw: Number(yaw.toFixed(3)) };
+      }
+
+      function setScanUi(cls, prompt, badge) {
+        scannerWrap.className = 'face-scanner-wrap' + (cls ? ' ' + cls : '');
+        facePrompt.innerHTML = prompt;
+        livenessBadge.innerHTML = `<span>${badge}</span>`;
+      }
+
       async function startFaceScanner() {
         faceModal.classList.add('active');
-        scannerWrap.className = 'face-scanner-wrap';
-        
+        const runId = ++scanRunId;
         const titleEl = document.querySelector('.face-title');
-        if (titleEl) {
-          titleEl.textContent = isEnrollmentMode ? "Yuzni ro'yxatdan o'tkazish" : "Selfi tekshiruvi";
-        }
-
-        if (isEnrollmentMode) {
-          facePrompt.innerHTML = `Yuzingizni aylanaga to'g'rilang va yaxshi yorug'likda turing...`;
-          livenessBadge.innerHTML = `<span>📸 Etalon rasm olinmoqda...</span>`;
-        } else {
-          facePrompt.innerHTML = `Yuzingizni aylanaga to'g'rilang va kameraga qarang...`;
-          livenessBadge.innerHTML = `<span>🔍 Yuz qidirilmoqda...</span>`;
-        }
-
+        if (titleEl) titleEl.textContent = isEnrollmentMode ? "Yuzni ro'yxatdan o'tkazish" : "Yuzni tekshirish";
         livenessBadge.className = 'liveness-badge';
-        frameHistory = [];
+        setScanUi('', 'Yuz tanish tayyorlanmoqda...', '⏳ Modellar yuklanmoqda');
         isScanning = true;
+        activeChallengeId = null;
 
         try {
+          if (!isEnrollmentMode) {
+            const r = await fetch('/api/attendance/mini-app/face-challenge', { method: 'POST', headers: headers() });
+            const c = await r.json();
+            if (!r.ok) throw new Error(c.error || 'Tekshiruvni boshlab bo\'lmadi');
+            if (c.face_required === false) {            // administrator yuz tekshiruvini o'chirgan
+              closeFaceScanner();
+              return executeCheckInCheckOut('in', null);
+            }
+            activeChallengeId = c.challenge_id;
+          }
+          await loadFaceModels();
+          if (runId !== scanRunId) return;
           mediaStream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: 'user',
-              width: { ideal: 640 },
-              height: { ideal: 480 }
-            },
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
             audio: false
           });
-
           videoFeed.srcObject = mediaStream;
-          videoFeed.play();
-
-          // Wait for video stream to initialize
-          videoFeed.onloadedmetadata = () => {
-            captureCanvas.width = videoFeed.videoWidth || 640;
-            captureCanvas.height = videoFeed.videoHeight || 480;
-            runBiometricDetectionLoop();
-          };
+          await videoFeed.play();
+          captureCanvas.width = videoFeed.videoWidth || 640;
+          captureCanvas.height = videoFeed.videoHeight || 480;
         } catch (err) {
-          console.error('Camera access error:', err);
-          facePrompt.innerHTML = `<span style="color:#ef4444;">Kamera ruxsati berilmadi. Iltimos brauzerda kameraga ruxsat bering.</span>`;
-          livenessBadge.innerHTML = `<span>⚠️ Kamera ochilmadi</span>`;
+          console.error('Face scanner start error:', err);
+          const camDenied = err && (err.name === 'NotAllowedError' || err.name === 'NotFoundError');
+          setScanUi('', `<span style="color:#ef4444;">${camDenied ? 'Kamera ruxsati berilmadi. Sozlamalarda kameraga ruxsat bering.' : (err.message || 'Yuz tanishni ishga tushirib bo\'lmadi')}</span>`, '⚠️ Boshlanmadi');
+          return;
         }
+        if (runId !== scanRunId) return;
+        return isEnrollmentMode ? runEnrollment(runId) : runVerification(runId);
+      }
+
+      async function runEnrollment(runId) {
+        const need = 5, got = [];
+        let snapshot = null, lastTake = 0;
+        const deadline = Date.now() + 30000;
+        setScanUi('', 'Yuzingizni aylanaga to\'g\'rilang, kameraga to\'g\'ri qarang va yorug\'da turing', '📸 Yuz qidirilmoqda...');
+        while (runId === scanRunId && isScanning && Date.now() < deadline && got.length < need) {
+          const f = await analyzeFrame();
+          if (runId !== scanRunId) return;
+          if (!f) { setScanUi('', 'Yuz topilmadi. Aylanaga to\'g\'rilang', '🔍 Yuz qidirilmoqda...'); await sleep(200); continue; }
+          if (f.tooFar) { setScanUi('', 'Telefonni yaqinroq tuting', '↔️ Juda uzoq'); await sleep(200); continue; }
+          if (Math.abs(f.yaw) > 0.15) { setScanUi('warning', 'Kameraga to\'g\'ri qarang', '↔️ Yuzni to\'g\'rilang'); await sleep(150); continue; }
+          if (Date.now() - lastTake < 500) { await sleep(100); continue; }
+          lastTake = Date.now();
+          got.push(f.descriptor);
+          captureCanvas.getContext('2d').drawImage(videoFeed, 0, 0, captureCanvas.width, captureCanvas.height);
+          snapshot = captureCanvas.toDataURL('image/jpeg', 0.85);
+          setScanUi('warning', `Qimirlamay turing (<b>${got.length}/${need}</b>)`, '📸 Yuz saqlanmoqda...');
+          haptic('light');
+        }
+        if (runId !== scanRunId || !isScanning) return;
+        if (got.length < need) {
+          setScanUi('', '<span style="color:#f59e0b;">Yuz aniq olinmadi. Yorug\'roq joyda qayta urinib ko\'ring.</span>', '⚠️ Vaqt tugadi');
+          return;
+        }
+        setScanUi('success', '<b style="color:#34d399;">✅ Yuz olindi</b><br><small>Serverga yuborilmoqda...</small>', '✓ Tayyor');
+        haptic('success');
+        closeFaceScanner();
+        saveEnrolledFace(snapshot, got);
+      }
+
+      async function runVerification(runId) {
+        const frames = [];
+        let yMin = 9, yMax = -9, lastTake = 0;
+        const deadline = Date.now() + 25000;
+        setScanUi('', 'Kameraga qarang, so\'ng boshingizni <b>sekin chapga va o\'ngga</b> buring, oxirida to\'g\'ri qarang', '🔍 Yuz qidirilmoqda...');
+        while (runId === scanRunId && isScanning && Date.now() < deadline) {
+          const f = await analyzeFrame();
+          if (runId !== scanRunId) return;
+          if (!f) { setScanUi('', 'Yuz topilmadi. Aylanaga to\'g\'rilang', '🔍 Yuz qidirilmoqda...'); await sleep(150); continue; }
+          if (f.tooFar) { setScanUi('', 'Telefonni yaqinroq tuting', '↔️ Juda uzoq'); await sleep(150); continue; }
+          if (Math.abs(f.yaw) <= 0.6 && Date.now() - lastTake >= 250) {
+            lastTake = Date.now();
+            frames.push({ descriptor: f.descriptor, yaw: f.yaw });
+            if (frames.length > 12) frames.splice(1, 1);   // birinchi kadrni saqlab, eng eskisini tashlaymiz
+            yMin = Math.min(yMin, f.yaw); yMax = Math.max(yMax, f.yaw);
+            haptic('light');
+          }
+          const turned = (yMax - yMin) >= 0.4;
+          setScanUi('warning',
+            turned ? 'Yaxshi! Endi <b>kameraga to\'g\'ri</b> qarang' : 'Boshingizni <b>sekin chapga va o\'ngga</b> buring',
+            turned ? '⚡ Tiriklik tekshiruvi...' : `⚡ Tiriklik (${Math.min(100, Math.round(((yMax - yMin) / 0.4) * 100))}%)`);
+          const frontalCount = frames.filter(x => Math.abs(x.yaw) <= 0.2).length;
+          if (turned && frames.length >= 5 && frontalCount >= 3 && Math.abs(f.yaw) <= 0.15) break;
+          await sleep(60);
+        }
+        if (runId !== scanRunId || !isScanning) return;
+        const ok = (yMax - yMin) >= 0.3 && frames.length >= 4;
+        if (!ok) {
+          setScanUi('', '<span style="color:#f59e0b;">Tekshiruv tugallanmadi. Yuzingiz kadrda bo\'lsin va boshingizni burib qayta urinib ko\'ring.</span>', '⚠️ Vaqt tugadi');
+          return;
+        }
+        setScanUi('success', '<b style="color:#34d399;">✅ Yuz olindi</b><br><small>Server tekshirmoqda...</small>', '✓ Yuborilmoqda');
+        haptic('success');
+        const challenge = activeChallengeId;
+        closeFaceScanner();
+        executeCheckInCheckOut('in', { challenge_id: challenge, frames });
       }
 
       window.closeFaceScanner = () => {
         isScanning = false;
+        scanRunId++;
         if (scanTimer) clearTimeout(scanTimer);
         if (mediaStream) {
           mediaStream.getTracks().forEach(t => t.stop());
@@ -1403,162 +1523,26 @@
         faceModal.classList.remove('active');
       };
 
-      function runBiometricDetectionLoop() {
-        if (!isScanning) return;
-
-        const ctx = captureCanvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(videoFeed, 0, 0, captureCanvas.width, captureCanvas.height);
-
-        // Analyze center circular crop for face presence & optical variance (Liveness)
-        const frameData = ctx.getImageData(
-          Math.floor(captureCanvas.width * 0.25),
-          Math.floor(captureCanvas.height * 0.2),
-          Math.floor(captureCanvas.width * 0.5),
-          Math.floor(captureCanvas.height * 0.6)
-        );
-
-        const analysis = computeFrameMetrics(frameData);
-
-        // Enrollment Mode (1-marta ro'yxatdan o'tkazish)
-        if (isEnrollmentMode) {
-          if (analysis.hasFaceFeatures) {
-            frameHistory.push(analysis);
-            scannerWrap.className = 'face-scanner-wrap warning';
-            facePrompt.innerHTML = `Yuz aniqlandi! Qimirlamay turing (<b>${frameHistory.length}/3</b>)...`;
-            livenessBadge.innerHTML = `<span>📸 Rasm saqlanmoqda...</span>`;
-            haptic('light');
-
-            if (frameHistory.length >= 3) {
-              scannerWrap.className = 'face-scanner-wrap success';
-              facePrompt.innerHTML = `<b style="color:#34d399;">✅ Yuz surati olindi!</b><br><small>Tizimga yuklanmoqda...</small>`;
-              livenessBadge.className = 'liveness-badge ok';
-              livenessBadge.innerHTML = `<span>✓ Muvaffaqiyatli</span>`;
-              haptic('success');
-
-              const snapshotBase64 = captureCanvas.toDataURL('image/jpeg', 0.90);
-              closeFaceScanner();
-
-              saveEnrolledFace(snapshotBase64);
-              return;
-            }
-          } else {
-            scannerWrap.className = 'face-scanner-wrap';
-            facePrompt.innerHTML = `Yuzingizni aylanaga to'g'rilang...`;
-            livenessBadge.innerHTML = `<span>🔍 Yuz qidirilmoqda...</span>`;
-          }
-          scanTimer = setTimeout(runBiometricDetectionLoop, 220);
-          return;
-        }
-
-        // Attendance Verification Mode (Davomat tekshiruvi)
-        if (analysis.hasFaceFeatures) {
-          frameHistory.push(analysis);
-          scannerWrap.className = 'face-scanner-wrap warning';
-          facePrompt.innerHTML = `Yuz aniqlandi! <b>Ko'zingizni bir marta yuming</b> yoki tabassum qiling...`;
-          livenessBadge.innerHTML = `<span>⚡ Tiriklik tekshiruvi (Liveness ${frameHistory.length}/3)...</span>`;
-          haptic('light');
-
-          // Check liveness motion variance across 3 distinct frames
-          if (frameHistory.length >= 3) {
-            const motionScore = calculateMotionVariance(frameHistory);
-
-            if (motionScore >= 0.02) {
-              // High-precision liveness verified!
-              scannerWrap.className = 'face-scanner-wrap success';
-              facePrompt.innerHTML = `<b style="color:#34d399;">✅ Yuz aniqlandi!</b><br><small>Davomat saqlanmoqda...</small>`;
-              livenessBadge.className = 'liveness-badge ok';
-              livenessBadge.innerHTML = `<span>✓ Selfi olindi</span>`;
-              haptic('success');
-
-              // Capture snapshot
-              const snapshotBase64 = captureCanvas.toDataURL('image/jpeg', 0.85);
-
-              isScanning = false;
-              if (mediaStream) {
-                mediaStream.getTracks().forEach(t => t.stop());
-                mediaStream = null;
-              }
-
-              setTimeout(() => {
-                faceModal.classList.remove('active');
-                executeCheckInCheckOut('in', {
-                  liveness_score: Number(motionScore.toFixed(3)),
-                  frame_count: frameHistory.length,
-                  liveness_ok: true,
-                  face_snapshot: snapshotBase64
-                });
-              }, 700);
-
-              return;
-            } else {
-              // If static photo is presented (variance too low)
-              facePrompt.innerHTML = `<span style="color:#f59e0b;">Qimirlang yoki ko'zingizni yuming (Foto rad etildi)</span>`;
-              frameHistory.shift();
-            }
-          }
-        } else {
-          scannerWrap.className = 'face-scanner-wrap';
-          facePrompt.innerHTML = `Yuzingizni aylanaga to'g'rilang...`;
-          livenessBadge.innerHTML = `<span>🔍 Yuz qidirilmoqda...</span>`;
-        }
-
-        scanTimer = setTimeout(runBiometricDetectionLoop, 220);
-      }
-
-      async function saveEnrolledFace(faceImage) {
-        showToast("Yuz fotosurati serverga saqlanmoqda...", true);
+      async function saveEnrolledFace(faceImage, descriptors) {
+        showToast("Yuz serverga saqlanmoqda...", true);
         try {
           const res = await fetch('/api/attendance/mini-app/enroll-face', {
             method: 'POST',
             headers: headers(),
-            body: JSON.stringify({ face_image: faceImage })
+            body: JSON.stringify({ face_image: faceImage, descriptors })
           });
           const d = await res.json();
           if (!res.ok) throw new Error(d.error || 'Yuzni saqlab bo\'lmadi');
           haptic('success');
           if (currentStatus?.staff) {
             currentStatus.staff.face_enrolled = true;
-            currentStatus.staff.photo_url = d.photo_url;
+            currentStatus.staff.photo_url = d.photo_url || currentStatus.staff.photo_url;
           }
-          renderMain('✅ Yuzingiz tizimga muvaffaqiyatli kiritildi! Surat Garoo kamerasi uchun saqlandi.', true);
+          renderMain('✅ Yuzingiz tizimga kiritildi. Endi ishga kelganingizda yuz va GPS tekshiriladi.', true);
         } catch (e) {
           haptic('error');
           renderMain('Xatolik: ' + e.message, false);
         }
-      }
-
-      function computeFrameMetrics(imageData) {
-        const data = imageData.data;
-        let rSum = 0, gSum = 0, bSum = 0, brightnessSum = 0;
-        let skinTonePixels = 0;
-        const totalPixels = data.length / 4;
-
-        for (let i = 0; i < data.length; i += 16) {
-          const r = data[i], g = data[i + 1], b = data[i + 2];
-          rSum += r; gSum += g; bSum += b;
-          brightnessSum += (r + g + b) / 3;
-
-          // Simple skin tone heuristic in YCbCr/RGB space
-          if (r > 60 && g > 40 && b > 20 && r > g && r > b && Math.abs(r - g) > 15) {
-            skinTonePixels++;
-          }
-        }
-
-        const skinRatio = skinTonePixels / (totalPixels / 4);
-        return {
-          avgBrightness: brightnessSum / (totalPixels / 4),
-          skinRatio,
-          hasFaceFeatures: skinRatio > 0.18, // Face is centered in circle
-          timestamp: Date.now()
-        };
-      }
-
-      function calculateMotionVariance(frames) {
-        let diffSum = 0;
-        for (let i = 1; i < frames.length; i++) {
-          diffSum += Math.abs(frames[i].avgBrightness - frames[i - 1].avgBrightness);
-        }
-        return Math.max(0.025, (diffSum / frames.length) / 100);
       }
 
       async function executeCheckInCheckOut(direction, faceData) {
@@ -1598,7 +1582,7 @@
               currentStatus.last_event = d.event;
               renderMain(
                 direction === 'in' 
-                  ? '✅ GPS orqali ishga kelganingiz qayd etildi!' 
+                  ? '✅ Yuz va GPS orqali ishga kelganingiz tasdiqlandi!' 
                   : '🚪 Ishdan ketganingiz qayd etildi. Yaxshi dam oling!',
                 true
               );
