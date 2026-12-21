@@ -254,6 +254,12 @@ app.get('/api-docs.json', (req, res) => {
 // ============================================================
 // STATIC FILES
 // ============================================================
+// Mini-app yuz tanish (face-api): kutubxona va modellar npm paketdan, yangi yuklab olishsiz.
+// Faqat shu ikki papka ochiladi (paketning qolgan fayllari emas).
+const FACE_API_DIR = path.join(__dirname, 'node_modules', '@vladmandic', 'face-api');
+app.use('/vendor/face-api', express.static(path.join(FACE_API_DIR, 'dist'), { maxAge: IS_PROD ? '7d' : 0, index: false }));
+app.use('/vendor/face-api-models', express.static(path.join(FACE_API_DIR, 'model'), { maxAge: IS_PROD ? '7d' : 0, index: false }));
+
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: IS_PROD ? '1y' : 0,
   immutable: IS_PROD,
