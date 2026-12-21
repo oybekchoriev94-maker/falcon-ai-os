@@ -275,7 +275,7 @@ app.get('/', (req, res) => res.redirect('/login.html'));
 // ============================================================
 // TELEGRAM BOTS
 // ============================================================
-let patientBot = null, referralBot = null;
+let patientBot = null, referralBot = null, staffBot = null;
 
 // Klinika nomini bazadan olamiz — kodga yozib qo'yilsa, har bir klinika
 // uchun alohida o'zgartirish kerak bo'lardi (bu SaaS, bitta klinika emas).
@@ -478,6 +478,10 @@ function initBots() {
       patientBot.on('contact', async (ctx) => {
         const contact = ctx.message?.contact;
         if (!contact || !contact.phone_number) return;
+        // Faqat o'z kontakti: boshqa odamning (forward qilingan) raqami bilan hisob bog'lanmasin
+        if (contact.user_id && contact.user_id !== ctx.from?.id) {
+          return ctx.reply('Iltimos, faqat o‘zingizning raqamingizni yuboring (pastdagi tugma orqali).');
+        }
         const userId = ctx.from?.id;
         const rawPhone = String(contact.phone_number).replace(/\D/g, '');
         const last9 = rawPhone.slice(-9);
@@ -710,6 +714,86 @@ function initBots() {
       referralBot.launch().then(() => logger.info('[BOT] Referral bot ✅')).catch(e => logger.warn({ err: e }, '[BOT] Referral bot xato'));
     } catch (e) { logger.warn({ err: e }, '[BOT] Referral bot init xato'); }
   } else logger.warn('[BOT] TELEGRAM_TOKEN_REFERRAL not set');
+
+  initStaffBot(process.env.TELEGRAM_TOKEN_STAFF, baseUrl);
+}
+
+// Xodimlar boti (@oqtosh_hodimlaribot): faqat hisobni bog'lash, davomat va vazifalar.
+// Mini-app initData'sini SHU botning tokeni imzolaydi — backend/shared.js uni ham qabul qiladi.
+function initStaffBot(token, baseUrl) {
+  if (!token || token.length <= 10) { logger.warn('[BOT] TELEGRAM_TOKEN_STAFF not set'); return; }
+  try {
+    staffBot = new Telegraf(token);
+    const attendanceUrl = baseUrl ? baseUrl.replace(/\/+$/, '') + '/staff-attendance.html' : null;
+    const getStaff = (userId) => userId ? unsafeQuery.qGet(
+      `SELECT sm.id, sm.full_name, sm.role, t.name AS tenant_name
+         FROM staff_members sm JOIN tenants t ON t.id = sm.tenant_id
+        WHERE sm.telegram_id = $1 AND sm.is_active = true`, [userId]) : null;
+    const openButton = () => attendanceUrl
+      ? Markup.inlineKeyboard([[Markup.button.webApp('📍 Davomat va kunlik vazifalar', attendanceUrl)]]) : null;
+    const welcome = async (ctx, staff) => {
+      const kb = openButton();
+      return ctx.reply(
+        `Assalomu alaykum, ${staff.full_name}!\n📍 Davomat (GPS + yuz) va bugungi vazifalar uchun pastdagi tugmani bosing:`,
+        kb || undefined
+      );
+    };
+
+    staffBot.start(async (ctx) => {
+      const staff = await getStaff(ctx.from?.id);
+      if (staff) return welcome(ctx, staff);
+      return ctx.reply(
+        'Klinika xodimlari uchun bot. Hisobingizni bog‘lash uchun pastdagi tugma orqali telefon raqamingizni yuboring.',
+        Markup.keyboard([[Markup.button.contactRequest('📱 Telefon raqamni yuborish')]]).resize().oneTime()
+      );
+    });
+
+    staffBot.on('contact', async (ctx) => {
+      const contact = ctx.message?.contact;
+      if (!contact?.phone_number) return;
+      if (contact.user_id !== ctx.from?.id) {
+        return ctx.reply('Iltimos, faqat o‘zingizning raqamingizni yuboring (pastdagi tugma orqali).');
+      }
+      const last9 = String(contact.phone_number).replace(/\D/g, '').slice(-9);
+      try {
+        const matches = await unsafeQuery.q(
+          `SELECT id, full_name, telegram_id FROM staff_members
+            WHERE is_active = true AND RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 9) = $1`,
+          [last9]
+        );
+        if (matches.length === 0) {
+          return ctx.reply('Bu telefon raqam xodimlar reestrida topilmadi. Administratorga murojaat qiling.', Markup.removeKeyboard());
+        }
+        if (matches.length > 1) {
+          logger.warn({ count: matches.length }, '[STAFF BOT] bir raqamga bir nechta xodim mos keldi');
+          return ctx.reply('Bu raqam bir nechta xodimga yozilgan. Administratorga murojaat qiling.', Markup.removeKeyboard());
+        }
+        const m = matches[0];
+        if (m.telegram_id && String(m.telegram_id) !== String(ctx.from.id)) {
+          return ctx.reply('Bu xodim boshqa Telegram hisobiga bog‘langan. Administratorga murojaat qiling.', Markup.removeKeyboard());
+        }
+        await unsafeQuery.q('UPDATE staff_members SET telegram_id = $1 WHERE id = $2', [ctx.from.id, m.id]);
+        await ctx.reply(`✅ Hisob bog‘landi: ${m.full_name}`, Markup.removeKeyboard());
+        const staff = await getStaff(ctx.from.id);
+        return staff ? welcome(ctx, staff) : undefined;
+      } catch (e) {
+        logger.warn({ err: e }, '[STAFF BOT] kontakt xatosi');
+        return ctx.reply('Hisobni bog‘lashda xatolik. Keyinroq urinib ko‘ring.', Markup.removeKeyboard());
+      }
+    });
+
+    const openCmd = async (ctx) => {
+      const staff = await getStaff(ctx.from?.id);
+      if (!staff) return ctx.reply('Avval /start orqali telefon raqamingizni yuborib hisobni bog‘lang.');
+      return welcome(ctx, staff);
+    };
+    staffBot.command(['davomat', 'vazifalar'], openCmd);
+    staffBot.telegram.setMyCommands([
+      { command: 'davomat', description: 'Davomat (GPS + yuz)' },
+      { command: 'vazifalar', description: 'Bugungi vazifalar' },
+    ]).catch((e) => logger.warn({ err: e }, '[STAFF BOT] setMyCommands xato'));
+    staffBot.launch().then(() => logger.info('[BOT] Staff bot ✅')).catch((e) => logger.warn({ err: e }, '[BOT] Staff bot xato'));
+  } catch (e) { logger.warn({ err: e }, '[BOT] Staff bot init xato'); }
 }
 
 async function sendTelegram(chatId, text) {
@@ -1219,6 +1303,7 @@ cron.schedule('0 4 * * 0', async () => {
 function shutdown(signal) {
   console.log(`\n[${signal}] Server yopilmoqda...`);
   if (patientBot) patientBot.stop();
+  if (staffBot) staffBot.stop();
   if (referralBot) referralBot.stop();
   Promise.all([disconnectPg(), disconnectCache()]).then(() => {
     if (server) server.close(() => process.exit(0));

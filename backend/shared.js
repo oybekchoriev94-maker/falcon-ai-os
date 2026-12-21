@@ -256,9 +256,19 @@ export function verifyTelegramAuth(req, res, next) {
   const initData = req.headers['x-telegram-init-data'];
   if (!initData) return next();
   try {
-    const botToken = process.env.TELEGRAM_TOKEN_PATIENT || process.env.TELEGRAM_TOKEN_REFERRAL || '';
-    if (!botToken) return res.status(500).json({ success: false, error: 'BOT_TOKEN aniqlanmadi' });
-    const check = checkInitDataSignature(initData, botToken);
+    // Mini-appni qaysi bot ochgan bo'lsa, initData'ni shu botning tokeni imzolaydi:
+    // xodimlar boti (STAFF), bemorlar boti (PATIENT) yoki hamkor boti (REFERRAL).
+    const botTokens = [
+      process.env.TELEGRAM_TOKEN_STAFF,
+      process.env.TELEGRAM_TOKEN_PATIENT,
+      process.env.TELEGRAM_TOKEN_REFERRAL,
+    ].filter(Boolean);
+    if (!botTokens.length) return res.status(500).json({ success: false, error: 'BOT_TOKEN aniqlanmadi' });
+    let check = null;
+    for (const t of botTokens) {
+      check = checkInitDataSignature(initData, t);
+      if (check.ok) break;
+    }
     if (!check.ok) {
       if (check.debug) console.warn('[STAFF TMA AUTH] rad etildi:', JSON.stringify(check.debug));
       return res.status(403).json({ success: false, error: `Telegram autentifikatsiyasi muvaffaqiyatsiz: ${check.error}` });
@@ -327,9 +337,19 @@ export function verifyTelegramInitData(req, res, next) {
   }
 
   try {
-    const botToken = process.env.TELEGRAM_TOKEN_PATIENT || process.env.TELEGRAM_TOKEN_REFERRAL || '';
-    if (!botToken) return res.status(500).json({ success: false, error: 'BOT_TOKEN aniqlanmadi' });
-    const check = checkInitDataSignature(initData, botToken);
+    // Mini-appni qaysi bot ochgan bo'lsa, initData'ni shu botning tokeni imzolaydi:
+    // xodimlar boti (STAFF), bemorlar boti (PATIENT) yoki hamkor boti (REFERRAL).
+    const botTokens = [
+      process.env.TELEGRAM_TOKEN_STAFF,
+      process.env.TELEGRAM_TOKEN_PATIENT,
+      process.env.TELEGRAM_TOKEN_REFERRAL,
+    ].filter(Boolean);
+    if (!botTokens.length) return res.status(500).json({ success: false, error: 'BOT_TOKEN aniqlanmadi' });
+    let check = null;
+    for (const t of botTokens) {
+      check = checkInitDataSignature(initData, t);
+      if (check.ok) break;
+    }
     if (!check.ok) {
       console.warn('[TMA AUTH] initData rad etildi:', check.error,
         check.debug ? JSON.stringify(check.debug) : '');
