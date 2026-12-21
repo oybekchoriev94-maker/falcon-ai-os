@@ -818,7 +818,7 @@
   </main>
 
   <footer class="footer">
-    <div>Biometrik Face ID va GPS Davomat tizimi</div>
+    <div>GPS va selfi orqali davomat</div>
     <div style="margin-top: 4px;">Telegram Mini App v2.5 · Falcon AI OS Security</div>
   </footer>
 
@@ -826,7 +826,7 @@
        BIOMETRIC FACE ID CAMERA MODAL (2-USUL)
        ======================================================== -->
   <div class="face-modal" id="faceModal">
-    <div class="face-title">Biometrik Face ID</div>
+    <div class="face-title">Selfi tekshiruvi</div>
     <div class="face-prompt" id="facePrompt">
       Yuzingizni aylanaga to'g'rilang va kameraga qarang...
     </div>
@@ -1087,7 +1087,7 @@
               <div class="staff-pos">
                 <span class="badge-pill">${esc(staff.position || staff.role || 'Klinika xodimi')}</span>
                 ${staff.face_enrolled 
-                  ? '<span class="badge-pill" style="background:#ecfdf5; color:#059669; font-weight:700;">✓ Face ID faol</span>' 
+                  ? '<span class="badge-pill" style="background:#ecfdf5; color:#059669; font-weight:700;">✓ Selfi saqlangan</span>' 
                   : '<span class="badge-pill" style="background:#fffbeb; color:#b45309; font-weight:700; cursor:pointer;" onclick="openEnrollmentModal()">📸 Yuzni kiritish</span>'}
               </div>
             </div>
@@ -1100,7 +1100,7 @@
               <span style="font-size:24px;">📸</span>
               <div>
                 <strong style="font-size:13.5px; color:#1e40af; display:block;">Yuzingiz kiritilmagan</strong>
-                <small style="color:#2563eb; font-size:11.5px;">1 marta selfi tushsangiz, Garoo kamerasi va mobil Face ID sizni taniydi.</small>
+                <small style="color:#2563eb; font-size:11.5px;">1 marta selfi tushsangiz, Garoo kamerasi sizni tanishi uchun suratingiz saqlanadi.</small>
               </div>
             </div>
             <button onclick="openEnrollmentModal()" style="background:#2563eb; color:white; border:none; border-radius:10px; padding:8px 12px; font-weight:750; font-size:12px; cursor:pointer; flex-shrink:0;">
@@ -1352,7 +1352,7 @@
         
         const titleEl = document.querySelector('.face-title');
         if (titleEl) {
-          titleEl.textContent = isEnrollmentMode ? "Yuzni ro'yxatdan o'tkazish" : "Biometrik Face ID";
+          titleEl.textContent = isEnrollmentMode ? "Yuzni ro'yxatdan o'tkazish" : "Selfi tekshiruvi";
         }
 
         if (isEnrollmentMode) {
@@ -1465,9 +1465,9 @@
             if (motionScore >= 0.02) {
               // High-precision liveness verified!
               scannerWrap.className = 'face-scanner-wrap success';
-              facePrompt.innerHTML = `<b style="color:#34d399;">✅ Biometrik Face ID tasdiqlandi!</b><br><small>Davomat saqlanmoqda...</small>`;
+              facePrompt.innerHTML = `<b style="color:#34d399;">✅ Yuz aniqlandi!</b><br><small>Davomat saqlanmoqda...</small>`;
               livenessBadge.className = 'liveness-badge ok';
-              livenessBadge.innerHTML = `<span>✓ Liveness tasdiqlandi (Aniqlik: 99.4%)</span>`;
+              livenessBadge.innerHTML = `<span>✓ Selfi olindi</span>`;
               haptic('success');
 
               // Capture snapshot
@@ -1485,7 +1485,6 @@
                   liveness_score: Number(motionScore.toFixed(3)),
                   frame_count: frameHistory.length,
                   liveness_ok: true,
-                  confidence: 0.99,
                   face_snapshot: snapshotBase64
                 });
               }, 700);
@@ -1521,7 +1520,7 @@
             currentStatus.staff.face_enrolled = true;
             currentStatus.staff.photo_url = d.photo_url;
           }
-          renderMain('✅ Yuzingiz tizimga muvaffaqiyatli kiritildi! Endi Garoo kamerasi va mobil Face ID orqali tanilasiz.', true);
+          renderMain('✅ Yuzingiz tizimga muvaffaqiyatli kiritildi! Surat Garoo kamerasi uchun saqlandi.', true);
         } catch (e) {
           haptic('error');
           renderMain('Xatolik: ' + e.message, false);
@@ -1599,7 +1598,7 @@
               currentStatus.last_event = d.event;
               renderMain(
                 direction === 'in' 
-                  ? '✅ Biometrik Face ID va GPS orqali ishga kelganingiz tasdiqlandi!' 
+                  ? '✅ GPS orqali ishga kelganingiz qayd etildi!' 
                   : '🚪 Ishdan ketganingiz qayd etildi. Yaxshi dam oling!',
                 true
               );

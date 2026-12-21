@@ -268,11 +268,17 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
       return res.status(429).json({ success: false, error: 'Juda ko‘p urinish. Birozdan keyin qayta urinib ko‘ring.' });
     }
     const { direction, latitude, longitude, accuracy } = parsed.data;
-      const centers = await q(
-        'SELECT attendance_latitude AS latitude, attendance_longitude AS longitude FROM tenants WHERE id = $1',
-        [tenantId]
-      );
-      const center = centers[0];
+      let center;
+      try {
+        const centers = await q(
+          'SELECT attendance_latitude AS latitude, attendance_longitude AS longitude FROM tenants WHERE id = $1',
+          [tenantId]
+        );
+        center = centers[0];
+      } catch (e) {
+        console.error('[ATTENDANCE mini event geofence]', e);
+        return res.status(500).json({ success: false, error: 'Geozonani o\'qib bo\'lmadi' });
+      }
       if (center?.latitude == null || center?.longitude == null) {
         return res.status(409).json({ success: false, error: 'Klinika geozonasi sozlanmagan. Administrator bilan bog\'laning.' });
       }
@@ -313,10 +319,14 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
         await client.query('ROLLBACK');
         return res.status(409).json({ success: false, error: direction === 'in' ? 'Bugun ishga kelganingiz qayd qilingan' : 'Bugun ishdan ketganingiz qayd qilingan' });
       }
-      const livenessScore = parsed.data.liveness_score != null ? parsed.data.liveness_score : null;
-      const frameCount = parsed.data.frame_count != null ? parsed.data.frame_count : null;
-      const livenessOk = Boolean(parsed.data.liveness_ok);
-      const confidence = parsed.data.confidence != null ? parsed.data.confidence : (livenessOk ? 0.98 : null);
+      // Mini-app yuzni serverda TEKSHIRMAYDI: brauzer yuborgan liveness_ok /
+      // confidence qiymatlariga ishonib bo'lmaydi (osongina soxtalashtiriladi).
+      // Shuning uchun ularni "tasdiqlangan" deb yozmaymiz — hisobotda mini-app
+      // yozuvi yuz bilan tasdiqlanmagan (GPS + Telegram akkaunti) ko'rinadi.
+      const livenessScore = null;
+      const frameCount = null;
+      const livenessOk = false;
+      const confidence = null;
 
       const inserted = await client.query(
         `INSERT INTO attendance_events
@@ -431,7 +441,7 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
           WHERE tenant_id = $1 AND staff_member_id = $2
             AND (generated_for_date = (now() AT TIME ZONE 'Asia/Tashkent')::date
               OR (duty_template_id IS NULL AND (created_at AT TIME ZONE 'Asia/Tashkent')::date = (now() AT TIME ZONE 'Asia/Tashkent')::date)
-              OR (status <> 'done' AND due_at < now()))
+              OR (status <> 'done' AND due_at < now() AND due_at >= now() - interval '3 days'))
           ORDER BY (status = 'done') ASC, due_at ASC NULLS LAST, created_at ASC
           LIMIT 100`,
         [tenantId, staffId]
