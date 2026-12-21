@@ -1,6 +1,17 @@
 import { getPlatformPool } from '../backend/db.js';
 
-const TENANT_ID = '72c8cd62-c451-4f9b-af86-fb51777c2821';
+// Klinika (tenant) identifikatori QATTIQ YOZILMAYDI: har o'rnatishda boshqacha bo'lishi mumkin
+// (masalan, klinika serverida u 'default'). SEED_TENANT_ID berilsa o'sha, aks holda nomi bo'yicha topiladi.
+const TENANT_NAME = 'Oqtosh Klinikasi';
+
+async function resolveTenantId(pool) {
+  if (process.env.SEED_TENANT_ID) return process.env.SEED_TENANT_ID;
+  const r = await pool.query('SELECT id FROM tenants WHERE name = $1', [TENANT_NAME]);
+  if (r.rows.length !== 1) {
+    throw new Error(`"${TENANT_NAME}" nomli klinika ${r.rows.length} ta topildi (1 ta bo'lishi kerak). SEED_TENANT_ID bering.`);
+  }
+  return r.rows[0].id;
+}
 
 // 89 nafar xodim ro'yxati va ularning reglament vazifalari
 const STAFF_DATA = [
@@ -1254,6 +1265,8 @@ const STAFF_DATA = [
 
 export async function seedOqtoshStaff() {
   const pool = getPlatformPool();
+  const TENANT_ID = await resolveTenantId(pool);
+  console.log(`[SEED] Klinika: ${TENANT_ID}`);
   console.log(`[SEED] Oqtosh klinikasi uchun ${STAFF_DATA.length} nafar xodimni kiritish boshlandi...`);
 
   let addedStaff = 0;
