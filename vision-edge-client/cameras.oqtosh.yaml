@@ -1,0 +1,248 @@
+# Oqtosh klinikasi: 3 ta DVR (DS-7216HQHI-K1) va 1 ta IP kamera.
+# Zona nazorati uchun (odam bor/yo'q). Yuz tanilmaydi, video yuborilmaydi.
+#
+# MAXFIYLIK: palata va protsedura xonalari kameralari enabled: false.
+# Ularni yoqish uchun klinika rahbariyati roziligi kerak (bemorlar ko'rinadi).
+# Faqat kerak bo'lsa bitta qatorni enabled: true ga o'zgartiring.
+#
+# Vaqt: .102 DVR soati noto'g'ri (09-09-2026), hodisalar vaqti klient kompyuteri
+# soatiga qarab yoziladi, DVR soatiga emas.
+
+cameras:
+  - camera_id: dvr104-k01
+    nvr: "192.168.100.104"
+    channel: 1
+    zone_id: palata
+    display_name: "Palata (DVR 104, kanal 1)"
+    enabled: false
+
+  - camera_id: dvr104-k02
+    nvr: "192.168.100.104"
+    channel: 2
+    zone_id: palata
+    display_name: "Palata (DVR 104, kanal 2)"
+    enabled: false
+
+  - camera_id: dvr104-k03
+    nvr: "192.168.100.104"
+    channel: 3
+    zone_id: yolak
+    display_name: "Yo'lak (DVR 104, kanal 3)"
+    enabled: true
+
+  - camera_id: dvr104-k04
+    nvr: "192.168.100.104"
+    channel: 4
+    zone_id: palata
+    display_name: "Palata (DVR 104, kanal 4)"
+    enabled: false
+
+  - camera_id: dvr104-k05
+    nvr: "192.168.100.104"
+    channel: 5
+    zone_id: yolak
+    display_name: "Yo'lak (DVR 104, kanal 5)"
+    enabled: true
+
+  - camera_id: dvr104-k06
+    nvr: "192.168.100.104"
+    channel: 6
+    zone_id: palata
+    display_name: "Palata (DVR 104, kanal 6)"
+    enabled: false
+
+  - camera_id: dvr104-k07
+    nvr: "192.168.100.104"
+    channel: 7
+    zone_id: yolak
+    display_name: "Yo'lak (DVR 104, kanal 7)"
+    enabled: true
+
+  - camera_id: dvr104-k08
+    nvr: "192.168.100.104"
+    channel: 8
+    zone_id: palata
+    display_name: "Palata (DVR 104, kanal 8)"
+    enabled: false
+
+  - camera_id: dvr104-k09
+    nvr: "192.168.100.104"
+    channel: 9
+    zone_id: palata
+    display_name: "Palata (DVR 104, kanal 9)"
+    enabled: false
+
+  - camera_id: dvr104-k10
+    nvr: "192.168.100.104"
+    channel: 10
+    zone_id: palata
+    display_name: "Palata (DVR 104, kanal 10)"
+    enabled: false
+
+  - camera_id: dvr102-k01
+    nvr: "192.168.100.102"
+    channel: 1
+    zone_id: palata
+    display_name: "Palata (DVR 102, kanal 1)"
+    enabled: false
+
+  - camera_id: dvr102-k02
+    nvr: "192.168.100.102"
+    channel: 2
+    zone_id: palata
+    display_name: "Palata (DVR 102, kanal 2)"
+    enabled: false
+
+  - camera_id: dvr102-k03
+    nvr: "192.168.100.102"
+    channel: 3
+    zone_id: protsedura
+    display_name: "Protsedura xonasi (DVR 102, kanal 3)"
+    enabled: false
+
+  - camera_id: dvr102-k04
+    nvr: "192.168.100.102"
+    channel: 4
+    zone_id: palata
+    display_name: "Palata (DVR 102, kanal 4)"
+    enabled: false
+
+  - camera_id: dvr102-k05
+    nvr: "192.168.100.102"
+    channel: 5
+    zone_id: yolak
+    display_name: "Yo'lak (DVR 102, kanal 5)"
+    enabled: true
+
+  - camera_id: dvr102-k06
+    nvr: "192.168.100.102"
+    channel: 6
+    zone_id: protsedura
+    display_name: "Protsedura xonasi (DVR 102, kanal 6)"
+    enabled: false
+
+  - camera_id: dvr102-k07
+    nvr: "192.168.100.102"
+    channel: 7
+    zone_id: yolak
+    display_name: "Yo'lak (DVR 102, kanal 7)"
+    enabled: true
+
+  - camera_id: dvr102-k08
+    nvr: "192.168.100.102"
+    channel: 8
+    zone_id: palata
+    display_name: "Palata (DVR 102, kanal 8)"
+    enabled: false
+
+  - camera_id: dvr102-k09
+    nvr: "192.168.100.102"
+    channel: 9
+    zone_id: palata
+    display_name: "Palata (DVR 102, kanal 9)"
+    enabled: false
+
+  - camera_id: dvr102-k10
+    nvr: "192.168.100.102"
+    channel: 10
+    zone_id: yolak
+    display_name: "Yo'lak (qabulxona yaqini) (DVR 102, kanal 10)"
+    enabled: true
+
+  - camera_id: dvr103-k02
+    nvr: "192.168.100.103"
+    channel: 2
+    zone_id: palata
+    display_name: "Palata (DVR 103, kanal 2)"
+    enabled: false
+
+  - camera_id: dvr103-k03
+    nvr: "192.168.100.103"
+    channel: 3
+    zone_id: palata
+    display_name: "Palata (DVR 103, kanal 3)"
+    enabled: false
+
+  - camera_id: dvr103-k04
+    nvr: "192.168.100.103"
+    channel: 4
+    zone_id: yolak
+    display_name: "Yo'lak (DVR 103, kanal 4)"
+    enabled: true
+
+  - camera_id: dvr103-k05
+    nvr: "192.168.100.103"
+    channel: 5
+    zone_id: oshxona
+    display_name: "Oshxona (DVR 103, kanal 5)"
+    enabled: true
+
+  - camera_id: dvr103-k06
+    nvr: "192.168.100.103"
+    channel: 6
+    zone_id: hovli
+    display_name: "Hovli (DVR 103, kanal 6)"
+    enabled: true
+
+  - camera_id: dvr103-k07
+    nvr: "192.168.100.103"
+    channel: 7
+    zone_id: kutish
+    display_name: "Kutish zali (DVR 103, kanal 7)"
+    enabled: true
+
+  - camera_id: dvr103-k08
+    nvr: "192.168.100.103"
+    channel: 8
+    zone_id: kirish-tashqi
+    display_name: "Kirish zinapoyasi (tashqari) (DVR 103, kanal 8)"
+    enabled: true
+
+  - camera_id: dvr103-k09
+    nvr: "192.168.100.103"
+    channel: 9
+    zone_id: kirish
+    display_name: "Kirish koridori (DVR 103, kanal 9)"
+    enabled: true
+
+  - camera_id: dvr103-k10
+    nvr: "192.168.100.103"
+    channel: 10
+    zone_id: qabulxona
+    display_name: "Qabulxona stoli (DVR 103, kanal 10)"
+    enabled: true
+
+  - camera_id: dvr103-k11
+    nvr: "192.168.100.103"
+    channel: 11
+    zone_id: xona
+    display_name: "Xona (uskuna/mebel) (DVR 103, kanal 11)"
+    enabled: true
+
+  - camera_id: dvr103-k12
+    nvr: "192.168.100.103"
+    channel: 12
+    zone_id: kocha
+    display_name: "Bino yoni (tashqari) (DVR 103, kanal 12)"
+    enabled: true
+
+  - camera_id: dvr103-k13
+    nvr: "192.168.100.103"
+    channel: 13
+    zone_id: xona
+    display_name: "Xona (uskuna/mebel) (DVR 103, kanal 13)"
+    enabled: true
+
+  - camera_id: dvr103-k15
+    nvr: "192.168.100.103"
+    channel: 15
+    zone_id: kirish
+    display_name: "Kirish koridori 2 (DVR 103, kanal 15)"
+    enabled: true
+
+  - camera_id: ipcam-84
+    nvr: "192.168.100.84"
+    channel: 1
+    zone_id: ofis
+    display_name: "Ish xonasi (IP kamera .84)"
+    enabled: true
