@@ -58,7 +58,7 @@ def run() -> None:
 
     streams: dict[str, CameraStream] = {}
     for cam in cameras:
-        url = cam.rtsp_url(cfg.nvr_host, cfg.nvr_port, cfg.nvr_user, cfg.nvr_password)
+        url = cam.rtsp_url(cfg.nvr_host, cfg.nvr_port, cfg.nvr_user, cfg.nvr_password, cfg.nvr_stream)
         stream = CameraStream(cam.camera_id, url)
         stream.start()
         streams[cam.camera_id] = stream
