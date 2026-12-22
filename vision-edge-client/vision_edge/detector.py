@@ -9,12 +9,18 @@ sarflanmasin.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
+import requests
+from requests.auth import HTTPDigestAuth
+
+# RTSP rejimida UDP paket yo'qotishini oldini olish (TCP) va osilib qolmaslik (timeout)
+os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000")
 
 logger = logging.getLogger("vision_edge.detector")
 
@@ -57,6 +63,68 @@ class CameraStream:
             cap.release()
             if not self._stop.is_set():
                 time.sleep(RECONNECT_DELAY_SECONDS)
+
+    def latest_frame(self) -> np.ndarray | None:
+        with self._lock:
+            return None if self._frame is None else self._frame.copy()
+
+
+class SnapshotStream:
+    """Har bir kameradan vaqti-vaqti bilan bitta JPEG kadr oladi (ISAPI).
+
+    CameraStream bilan bir xil interfeys (start/stop/latest_frame). Doimiy
+    oqim ochmaydi, shuning uchun bitta DVR dan ko'p kanal o'qilganda ham
+    DVR ning RTSP chegarasiga tushmaydi.
+    """
+
+    def __init__(self, camera_id: str, url: str, user: str, password: str,
+                 interval: float, start_delay: float = 0.0):
+        self.camera_id = camera_id
+        self._url = url
+        self._auth = HTTPDigestAuth(user, password)
+        self._interval = interval
+        self._start_delay = start_delay
+        self._frame: np.ndarray | None = None
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._fail_logged = False
+        self._thread = threading.Thread(target=self._run, daemon=True, name=f"snap-{camera_id}")
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        # Kameralar bir vaqtda emas, ketma-ket so'rasin (DVR ga to'lqin bo'lmasin)
+        self._stop.wait(self._start_delay)
+        session = requests.Session()
+        session.auth = self._auth
+        while not self._stop.is_set():
+            try:
+                resp = session.get(self._url, timeout=8)
+                if resp.status_code == 200 and resp.content:
+                    img = cv2.imdecode(np.frombuffer(resp.content, np.uint8), cv2.IMREAD_COLOR)
+                    if img is not None:
+                        with self._lock:
+                            self._frame = img
+                        if self._fail_logged:
+                            logger.info("[%s] snapshot tiklandi", self.camera_id)
+                            self._fail_logged = False
+                    else:
+                        self._warn("JPEG o'qilmadi")
+                else:
+                    self._warn(f"HTTP {resp.status_code}")
+            except requests.RequestException as e:
+                self._warn(f"so'rov xatosi: {type(e).__name__}")
+            self._stop.wait(self._interval)
+
+    def _warn(self, reason: str) -> None:
+        # Har bir muvaffaqiyatsizlikni emas, faqat birinchisini yozadi (log to'lib ketmasin)
+        if not self._fail_logged:
+            logger.warning("[%s] snapshot olinmadi: %s", self.camera_id, reason)
+            self._fail_logged = True
 
     def latest_frame(self) -> np.ndarray | None:
         with self._lock:

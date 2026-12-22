@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .api_client import EdgeApiError, FalconEdgeClient
 from .config import load_config
-from .detector import CameraStream, PersonDetector
+from .detector import CameraStream, PersonDetector, SnapshotStream
 from .events import Detection
 from .queue_store import Outbox
 from .state import ChainState
@@ -57,12 +57,19 @@ def run() -> None:
     detector = PersonDetector(cfg.detector_model, cfg.detector_device, cfg.detector_conf_threshold)
 
     streams: dict[str, CameraStream] = {}
-    for cam in cameras:
-        url = cam.rtsp_url(cfg.nvr_host, cfg.nvr_port, cfg.nvr_user, cfg.nvr_password, cfg.nvr_stream)
-        stream = CameraStream(cam.camera_id, url)
+    for i, cam in enumerate(cameras):
+        if cfg.nvr_mode == "rtsp":
+            url = cam.rtsp_url(cfg.nvr_host, cfg.nvr_port, cfg.nvr_user, cfg.nvr_password, cfg.nvr_stream)
+            stream = CameraStream(cam.camera_id, url)
+        else:
+            stream = SnapshotStream(
+                cam.camera_id, cam.snapshot_url(cfg.nvr_host, cfg.nvr_http_port),
+                cfg.nvr_user, cfg.nvr_password, cfg.snapshot_interval,
+                start_delay=i * (cfg.snapshot_interval / max(1, len(cameras))),
+            )
         stream.start()
         streams[cam.camera_id] = stream
-    logger.info("%d ta kamera ishga tushdi", len(streams))
+    logger.info("%d ta kamera ishga tushdi (rejim: %s)", len(streams), cfg.nvr_mode)
 
     last_event_at: dict[str, float] = {}
 

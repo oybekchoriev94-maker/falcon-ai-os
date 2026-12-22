@@ -25,6 +25,13 @@ class Camera:
     enabled: bool = True
     nvr: str = ""  # bo'sh bo'lsa NVR_HOST ishlatiladi (bir nechta DVR uchun)
 
+    def snapshot_url(self, nvr_host: str, http_port: int) -> str:
+        # Hikvision ISAPI: bitta JPEG kadr. Doimiy RTSP oqimi emas, shuning
+        # uchun DVR ning bir vaqtdagi oqimlar chegarasiga tushmaydi.
+        host = self.nvr or nvr_host
+        port = "" if http_port == 80 else f":{http_port}"
+        return f"http://{host}{port}/ISAPI/Streaming/channels/{self.channel}01/picture"
+
     def rtsp_url(self, nvr_host: str, nvr_port: int, user: str, password: str,
                  stream: str = "sub") -> str:
         # Hikvision RTSP yo'li: kanal + "01" (asosiy oqim) yoki "02" (substream).
@@ -51,6 +58,9 @@ class Config:
     nvr_user: str
     nvr_password: str
     nvr_stream: str
+    nvr_mode: str  # "snapshot" (tavsiya) yoki "rtsp"
+    nvr_http_port: int
+    snapshot_interval: float
 
     detector_model: str
     detector_device: str
@@ -142,6 +152,9 @@ def load_config(base_dir: Path | None = None) -> Config:
         nvr_port=int(os.environ.get("NVR_PORT", "554")),
         nvr_user=os.environ.get("NVR_USER", ""),
         nvr_password=os.environ.get("NVR_PASSWORD", ""),
+        nvr_mode="rtsp" if os.environ.get("NVR_MODE", "snapshot").lower() == "rtsp" else "snapshot",
+        nvr_http_port=int(os.environ.get("NVR_HTTP_PORT", "80")),
+        snapshot_interval=max(1.0, float(os.environ.get("SNAPSHOT_INTERVAL_SECONDS", "4"))),
         nvr_stream="main" if os.environ.get("NVR_STREAM", "sub").lower() == "main" else "sub",
         detector_model=os.environ.get("DETECTOR_MODEL", "yolov8n.pt"),
         detector_device=os.environ.get("DETECTOR_DEVICE", "cuda:0"),
