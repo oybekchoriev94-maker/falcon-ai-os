@@ -166,7 +166,10 @@ function Stat({ icon: Icon, label, value, sub, tone }: {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 const LIVE_REFRESH_MS = 4000;
-const MAX_WALL = 6;
+// Ko'p kamera bir vaqtda ochilganda DVR ni ortiqcha yuklamaslik uchun sekinroq
+const LIVE_REFRESH_SLOW_MS = 10000;
+const SLOW_AFTER = 6;
+const MAX_WALL = 18;
 // "Asosiy joylar": kutish zali, kirish koridori/zinapoyasi, qabulxona
 const PRESET_ZONES = ["kutish", "kirish", "kirish-tashqi", "qabulxona"];
 
@@ -183,7 +186,7 @@ function readAuth(): { token: string | null; tenant: string | null } {
  * Jonli kadr: har 4 soniyada DVRdan bitta JPEG (so'rov bo'yicha, saqlanmaydi).
  * Rasm Authorization sarlavhasi bilan olinadi (<img src> token yubora olmaydi).
  */
-function LiveTile({ cam, onClose }: { cam: CameraRow; onClose: () => void }) {
+function LiveTile({ cam, refreshMs, onClose }: { cam: CameraRow; refreshMs: number; onClose: () => void }) {
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -219,7 +222,7 @@ function LiveTile({ cam, onClose }: { cam: CameraRow; onClose: () => void }) {
       } catch (e) {
         if (!stopped) setError(e instanceof Error ? e.message : "Kadr olinmadi");
       } finally {
-        if (!stopped) timer = setTimeout(load, LIVE_REFRESH_MS);
+        if (!stopped) timer = setTimeout(load, refreshMs);
       }
     };
     load();
@@ -229,7 +232,7 @@ function LiveTile({ cam, onClose }: { cam: CameraRow; onClose: () => void }) {
       if (timer) clearTimeout(timer);
       if (current) URL.revokeObjectURL(current);
     };
-  }, [cam.camera_id]);
+  }, [cam.camera_id, refreshMs]);
 
   return (
     <div className="overflow-hidden rounded-lg border bg-black">
@@ -339,6 +342,8 @@ export function CamerasTab() {
     .filter((c): c is CameraRow => Boolean(c));
   const toggleWall = (id: string) =>
     setWall((w) => (w.includes(id) ? w.filter((x) => x !== id) : w.length >= MAX_WALL ? w : [...w, id]));
+  const refreshMs = wallCams.length > SLOW_AFTER ? LIVE_REFRESH_SLOW_MS : LIVE_REFRESH_MS;
+  const allWall = () => setWall(viewable.slice(0, MAX_WALL).map((c) => c.camera_id));
   const presetWall = () =>
     setWall(viewable.filter((c) => PRESET_ZONES.includes(c.zone_id)).slice(0, MAX_WALL).map((c) => c.camera_id));
 
@@ -399,12 +404,15 @@ export function CamerasTab() {
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Video className="size-4" /> Jonli ko&apos;rinish
             <span className="text-xs font-normal text-muted-foreground">
-              (har {LIVE_REFRESH_MS / 1000} soniyada yangilanadi · saqlanmaydi · har ko&apos;rish auditga yoziladi)
+              (har {refreshMs / 1000} soniyada yangilanadi · saqlanmaydi · har ko&apos;rish auditga yoziladi)
             </span>
           </h2>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={presetWall} disabled={!node.online}>
               Asosiy joylar
+            </Button>
+            <Button size="sm" variant="outline" onClick={allWall} disabled={!node.online}>
+              Hammasi ({viewable.length})
             </Button>
             {wall.length > 0 && (
               <Button size="sm" variant="ghost" onClick={() => setWall([])}>Tozalash</Button>
@@ -416,13 +424,13 @@ export function CamerasTab() {
             <CardContent className="py-10 text-center text-sm text-muted-foreground">
               <Eye className="mx-auto mb-2 size-8 opacity-50" />
               Kamerani tanlang: pastdagi ro&apos;yxatda &laquo;Ko&apos;rish&raquo; tugmasini bosing yoki
-              &laquo;Asosiy joylar&raquo; ni bosing (kutish zali, kirish, qabulxona). Bir vaqtda {MAX_WALL} tagacha.
+              &laquo;Asosiy joylar&raquo; ni bosing (kutish zali, kirish, qabulxona). Barcha kameralarni ko&apos;rish uchun &laquo;Hammasi&raquo;.
             </CardContent>
           </Card>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {wallCams.map((c) => (
-              <LiveTile key={c.camera_id} cam={c} onClose={() => toggleWall(c.camera_id)} />
+              <LiveTile key={c.camera_id} cam={c} refreshMs={refreshMs} onClose={() => toggleWall(c.camera_id)} />
             ))}
           </div>
         )}
