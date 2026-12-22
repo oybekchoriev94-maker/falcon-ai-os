@@ -94,6 +94,11 @@ describe('validateFaceEvent', () => {
     expect(r.flag).toBe('low_confidence');
   });
 
+  it('0.57 rad etiladi, 0.58 (agent chegarasi) qabul qilinadi', () => {
+    expect(validateFaceEvent({ frame_count: 5, liveness_score: 0.1, confidence: 0.57 }).flag).toBe('low_confidence');
+    expect(validateFaceEvent({ frame_count: 5, liveness_score: 0.1, confidence: 0.58 }).ok).toBe(true);
+  });
+
   it('yetarli confidence (haqiqiy xodim yuzi) qabul qilinadi', () => {
     const r = validateFaceEvent({ frame_count: 5, liveness_score: 0.1, confidence: 0.72, liveness_ok: true });
     expect(r.ok).toBe(true);
