@@ -42,7 +42,9 @@ export const MIN_CONFIRM_FRAMES = 3;
 export const MIN_LIVENESS_SCORE = 0.02;
 // Yuz tanish qat'iy ishonch chegarasi (SFace kosinus >= 0.55).
 // 0.55 dan past ballar (bemorlar, noaniq yuzlar) qat'iyan rad etiladi.
-export const MIN_CONFIDENCE = 0.55;
+// Agentning cosine_threshold'i (0.58) bilan bir xil: ochiq klinikada 0.40-0.46 oralig'idagi ballar
+// bemorni xodimga o'xshatib qo'yadi.
+export const MIN_CONFIDENCE = 0.58;
 
 /**
  * Agentdan kelgan hodisa metadata'sini qayta tekshiradi.

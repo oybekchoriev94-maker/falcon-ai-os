@@ -669,6 +669,10 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
           )).rows[0]?.id || null;
         }
 
+        // Eski agent (tiriklik/ishonch ma'lumotisiz) xodim hodisasi tasdiqlanmagan: dalil sifatida
+        // saqlanadi, lekin 'rejected_*' bayrog'i bilan kunlik hisobotga kirmaydi.
+        const storedFlag = check.flag || (check.legacy && subjectType === 'staff' ? 'rejected_legacy' : null);
+
         await client.query(
           `INSERT INTO attendance_events
              (tenant_id, person_name, doctor_id, patient_id, direction, occurred_at,
@@ -679,7 +683,7 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
           [tenantId, personName, doctorId, patientId, ev.direction,
            when.toISOString(), req.device.id, ev.confidence ?? null,
            subjectType, ev.frame_count ?? null,
-           ev.liveness_score ?? null, ev.liveness_ok ?? false, check.flag]
+           ev.liveness_score ?? null, ev.liveness_ok ?? false, storedFlag]
         );
         accepted += 1;
 
