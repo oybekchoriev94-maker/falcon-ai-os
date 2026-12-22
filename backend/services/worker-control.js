@@ -302,6 +302,8 @@ export function buildCameraOverview({
       zone_id: c.zone_id,
       channel: c.channel,
       enabled: c.enabled !== false,
+      // Jonli kadr faqat DVR manzili ma'lum va kamera yoqilgan bo'lsa
+      viewable: c.enabled !== false && Boolean(c.source_host),
       health: cameraHealth(c, nodeOnline),
       last_frame_at: c.last_frame_at || null,
       events: s ? Number(s.events) : 0,

@@ -18,6 +18,7 @@ import {
   buildCameraOverview, buildDailyReport, buildZonePresence, detectPresenceAlerts,
   detectZoneAlerts, staffSubjectRef,
 } from '../services/worker-control.js';
+import { DvrSnapshotError, fetchDvrSnapshot } from '../services/dvr-snapshot.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -46,6 +47,38 @@ function dateParam(req, res) {
     return null;
   }
   return date;
+}
+
+// ─── Jonli kadr yordamchilari ───────────────────────────────────────────────
+const SNAPSHOT_TTL_MS = 2000;       // bir nechta ko'ruvchi bitta DVR so'roviga ulashadi
+const AUDIT_VIEW_WINDOW_MS = 10 * 60 * 1000;
+const snapshotCache = new Map();    // key -> { at, promise }
+const auditSeen = new Map();        // key -> epoch ms
+
+function shouldAuditView(tenant, userId, cameraId) {
+  const key = `${tenant}:${userId}:${cameraId}`;
+  const now = Date.now();
+  const last = auditSeen.get(key);
+  if (last && now - last < AUDIT_VIEW_WINDOW_MS) return false;
+  auditSeen.set(key, now);
+  if (auditSeen.size > 5000) {
+    for (const [k, t] of auditSeen) if (now - t > AUDIT_VIEW_WINDOW_MS) auditSeen.delete(k);
+  }
+  return true;
+}
+
+function forgetAuditView(tenant, userId, cameraId) {
+  auditSeen.delete(`${tenant}:${userId}:${cameraId}`);
+}
+
+function getSnapshot(key, loader) {
+  const now = Date.now();
+  const hit = snapshotCache.get(key);
+  if (hit && now - hit.at < SNAPSHOT_TTL_MS) return hit.promise;
+  const promise = loader();
+  snapshotCache.set(key, { at: now, promise });
+  promise.catch(() => snapshotCache.delete(key)); // xato keshlanmaydi
+  return promise;
 }
 
 export default function workerControlRoutes() {
@@ -164,6 +197,67 @@ export default function workerControlRoutes() {
       });
     } catch (e) {
       serverFail(res, e, 'Kamera nazorati ma\'lumotini olib bo\'lmadi');
+    }
+  });
+
+  // GET /api/v1/workers/cameras/:cameraId/snapshot — jonli kadr (rahbar: ceo/admin).
+  // Kadr DVR dan so'rov bo'yicha olinadi, SAQLANMAYDI. Ko'rish auditga yoziladi.
+  router.get('/cameras/:cameraId/snapshot', authMiddleware, requirePermission('staff.manage'), async (req, res) => {
+    const cameraId = String(req.params.cameraId || '');
+    if (!/^[a-z0-9][a-z0-9_-]{2,63}$/.test(cameraId)) {
+      return res.status(400).json({ success: false, error: 'camera_id yaroqsiz' });
+    }
+    const user = process.env.DVR_USER;
+    const password = process.env.DVR_PASSWORD;
+    if (!user || !password) {
+      return res.status(503).json({
+        success: false, code: 'DVR_NOT_CONFIGURED',
+        error: 'Jonli ko\'rish sozlanmagan (DVR_USER/DVR_PASSWORD)',
+      });
+    }
+    const tenant = req.user.tenant_id;
+    try {
+      const [node] = await q(
+        `SELECT cameras FROM edge_nodes WHERE tenant_id = $1
+         ORDER BY (status = 'active') DESC, last_seen_at DESC NULLS LAST LIMIT 1`, [tenant]
+      );
+      const cam = (Array.isArray(node?.cameras) ? node.cameras : []).find((c) => c.camera_id === cameraId);
+      if (!cam || cam.enabled === false || !cam.source_host) {
+        return res.status(404).json({ success: false, error: 'Kamera topilmadi yoki ko\'rish mumkin emas' });
+      }
+
+      // Audit: har ko'rish sessiyasi (foydalanuvchi + kamera, 10 daqiqada bir marta). Yozib bo'lmasa ko'rsatmaymiz.
+      const viewerId = req.user.id || req.user.staff_id;
+      if (shouldAuditView(tenant, viewerId, cameraId)) {
+        try {
+          await q(
+            `INSERT INTO audit_logs (tenant_id, user_id, user_name, action, resource, details, ip_address, created_at)
+             VALUES ($1, $2, $3, 'VIEW camera.snapshot', $4, $5, $6, NOW())`,
+            [
+              tenant,
+              req.user.id || req.user.staff_id || 'unknown',
+              req.user.name || req.user.username || 'unknown',
+              `camera:${cameraId}`,
+              JSON.stringify({ zone_id: cam.zone_id, camera_id: cameraId }),
+              req.ip || req.headers['x-forwarded-for'] || null,
+            ]
+          );
+        } catch (auditErr) {
+          forgetAuditView(tenant, viewerId, cameraId); // audit yozilmasa ko'rsatmaymiz
+          throw auditErr;
+        }
+      }
+
+      const jpeg = await getSnapshot(`${tenant}:${cameraId}`, () => fetchDvrSnapshot({
+        host: cam.source_host, channel: cam.channel, user, password,
+      }));
+      res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store, private' });
+      return res.send(jpeg);
+    } catch (e) {
+      if (e instanceof DvrSnapshotError) {
+        return res.status(e.status).json({ success: false, code: e.code, error: e.message });
+      }
+      return serverFail(res, e, 'Kamera kadrini olib bo\'lmadi');
     }
   });
 
