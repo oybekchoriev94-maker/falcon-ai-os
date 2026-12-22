@@ -28,6 +28,8 @@ from .state import ChainState
 DETECT_INTERVAL_SECONDS = 2
 SEND_INTERVAL_SECONDS = 5
 SEND_BATCH_SIZE = 20
+HEARTBEAT_FIRST_SECONDS = 20
+HEARTBEAT_SECONDS = 60
 
 logging.basicConfig(
     level=logging.INFO,
@@ -145,7 +147,29 @@ def run() -> None:
                 logger.exception("Kutilmagan xato yuborish tsiklida")
                 backoff_until = time.monotonic() + 30
 
+    def health_snapshot() -> dict:
+        # Kamera "ok": oxirgi kadr 3 ta so'rov oralig'idan (kamida 30 s) yangi
+        now = time.time()
+        stale = max(30.0, 3 * cfg.snapshot_interval)
+        out = {}
+        for cam in cameras:
+            ts = streams[cam.camera_id].last_ok_at
+            out[cam.camera_id] = ("ok" if ts is not None and now - ts <= stale else "no_signal", ts)
+        return out
+
+    def heartbeat_loop() -> None:
+        # Hodisa bo'lmagan jim vaqtda ham node "online" ko'rinishi va uzilgan
+        # kamera darhol ma'lum bo'lishi uchun har daqiqada salomatlik yuboriladi.
+        time.sleep(HEARTBEAT_FIRST_SECONDS)
+        while True:
+            try:
+                client.register(cameras, health_snapshot())
+            except Exception as e:  # noqa: BLE001 — heartbeat xatosi asosiy ishni to'xtatmasin
+                logger.warning("Heartbeat yuborilmadi: %s", e)
+            time.sleep(HEARTBEAT_SECONDS)
+
     threading.Thread(target=detect_loop, daemon=True, name="detect").start()
+    threading.Thread(target=heartbeat_loop, daemon=True, name="heartbeat").start()
     threading.Thread(target=send_loop, daemon=True, name="send").start()
 
     logger.info("Falcon Vision Edge ishga tushdi (node=%s)", cfg.node_id)

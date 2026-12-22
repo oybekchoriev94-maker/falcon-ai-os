@@ -19,6 +19,9 @@ const cameraSchema = z.object({
   display_name: z.string().min(1).max(120),
   enabled: z.boolean(),
   vendor: z.literal('hikvision'),
+  // Edge heartbeat: kamera kadr berayotganmi (nazorat paneli uchun). Ixtiyoriy — eski klientlar yubormaydi.
+  health: z.enum(['ok', 'no_signal']).optional(),
+  last_frame_at: z.iso.datetime({ offset: true }).nullable().optional(),
   created_at: z.iso.datetime({ offset: true }),
   updated_at: z.iso.datetime({ offset: true }),
 }).strict();

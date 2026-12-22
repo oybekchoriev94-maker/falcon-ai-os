@@ -15,7 +15,7 @@ import { authMiddleware, validate } from '../shared.js';
 import { requirePermission } from '../rbac.js';
 import { serverFail } from '../services/safe-error.js';
 import {
-  buildDailyReport, buildZonePresence, detectPresenceAlerts,
+  buildCameraOverview, buildDailyReport, buildZonePresence, detectPresenceAlerts,
   detectZoneAlerts, staffSubjectRef,
 } from '../services/worker-control.js';
 
@@ -111,6 +111,59 @@ export default function workerControlRoutes() {
       res.json({ success: true, date, total: alerts.length, alerts });
     } catch (e) {
       serverFail(res, e, 'Signallarni olib bo\'lmadi');
+    }
+  });
+
+  // GET /api/v1/workers/cameras?hours=24 — Vision Edge nazorat paneli:
+  // node holati, kamera salomatligi, zonalar faolligi, signallar, so'nggi hodisalar
+  router.get('/cameras', authMiddleware, requirePermission('staff.read'), async (req, res) => {
+    const hours = Math.min(72, Math.max(1, Number.parseInt(req.query.hours, 10) || 24));
+    const now = new Date();
+    const since = new Date(now.getTime() - hours * 3600 * 1000).toISOString();
+    const tenant = req.user.tenant_id;
+    try {
+      const [nodes, cameraRows, hourlyRows, recent, rules] = await Promise.all([
+        q(`SELECT node_id, status, software_version, cameras, last_seen_at
+           FROM edge_nodes WHERE tenant_id = $1
+           ORDER BY (status = 'active') DESC, last_seen_at DESC NULLS LAST LIMIT 1`, [tenant]),
+        q(`SELECT camera_id, zone_id, count(*)::int AS events, max(occurred_at) AS last_event_at
+           FROM vision_events WHERE tenant_id = $1 AND occurred_at >= $2
+           GROUP BY camera_id, zone_id`, [tenant, since]),
+        q(`SELECT zone_id, date_trunc('hour', occurred_at) AS hour, count(*)::int AS count
+           FROM vision_events WHERE tenant_id = $1 AND occurred_at >= $2
+           GROUP BY zone_id, date_trunc('hour', occurred_at)`, [tenant, since]),
+        q(`SELECT camera_id, zone_id, event_type, confidence, occurred_at
+           FROM vision_events WHERE tenant_id = $1 AND occurred_at >= $2
+           ORDER BY occurred_at DESC, id DESC LIMIT 30`, [tenant, since]),
+        q(`SELECT zone_id, rule_type, allowed_start, allowed_end, severity, enabled
+           FROM vision_zone_rules WHERE tenant_id = $1 AND enabled = true`, [tenant]),
+      ]);
+
+      // Signal faqat after_hours/restricted qoidali zonalar uchun hisoblanadi
+      const alertZones = [...new Set(
+        rules.filter((r) => r.rule_type !== 'presence_required').map((r) => r.zone_id)
+      )];
+      const alertEvents = alertZones.length
+        ? await q(
+          `SELECT id, zone_id, subject_ref, camera_id, occurred_at
+           FROM vision_events
+           WHERE tenant_id = $1 AND occurred_at >= $2 AND zone_id = ANY($3::text[])
+           ORDER BY occurred_at DESC LIMIT 2000`,
+          [tenant, since, alertZones]
+        )
+        : [];
+      const alerts = detectZoneAlerts(alertEvents, rules).slice(0, 30);
+
+      res.json({
+        success: true,
+        hours,
+        generated_at: now.toISOString(),
+        ...buildCameraOverview({
+          node: nodes[0] ?? null, cameraRows, hourlyRows, recent, rules, alerts, now, hours,
+        }),
+      });
+    } catch (e) {
+      serverFail(res, e, 'Kamera nazorati ma\'lumotini olib bo\'lmadi');
     }
   });
 
