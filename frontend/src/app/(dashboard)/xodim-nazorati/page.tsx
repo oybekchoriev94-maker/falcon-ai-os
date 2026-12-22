@@ -15,7 +15,7 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   UserCheck, UserX, Clock, Camera, Plus, Trash2, AlertTriangle,
-  CalendarDays, MapPin, ShieldAlert, CircleCheck, CircleX,
+  CalendarDays, MapPin, ShieldAlert, CircleCheck, CircleX, Video,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +32,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { CamerasTab } from "./cameras-tab";
 
 type ShiftStatus = "present" | "late" | "early_leave" | "absent";
 
@@ -132,6 +133,9 @@ export default function XodimNazoratiPage() {
             <TabsTrigger value="alerts" className="gap-1.5">
               <ShieldAlert className="size-4" /> Signallar
             </TabsTrigger>
+            <TabsTrigger value="cameras" className="gap-1.5">
+              <Video className="size-4" /> Kameralar
+            </TabsTrigger>
             <TabsTrigger value="shifts" className="gap-1.5">
               <CalendarDays className="size-4" /> Smenalar
             </TabsTrigger>
@@ -142,6 +146,7 @@ export default function XodimNazoratiPage() {
 
           <TabsContent value="attendance"><AttendanceTab /></TabsContent>
           <TabsContent value="alerts"><AlertsTab /></TabsContent>
+          <TabsContent value="cameras"><CamerasTab /></TabsContent>
           <TabsContent value="shifts"><ShiftsTab /></TabsContent>
           <TabsContent value="zones"><ZonesTab /></TabsContent>
         </Tabs>

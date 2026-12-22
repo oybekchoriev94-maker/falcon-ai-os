@@ -202,6 +202,8 @@ services:
       DATABASE_URL: postgresql://falcon_app:${APP_DATABASE_PASSWORD:?APP_DATABASE_PASSWORD required}@db:5432/falcon_ai_os
       PLATFORM_DATABASE_URL: postgresql://falcon:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}@db:5432/falcon_ai_os
       RLS_ENFORCE_APP_ROLE: "true"
+      # Klinika vaqti: zona qoidalari ("ish vaqtidan tashqari") shu zonada hisoblanadi
+      TZ: ${TZ:-Asia/Tashkent}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
       INTERNAL_SECRET: ${INTERNAL_SECRET:?INTERNAL_SECRET required}
       EDGE_INGEST_ENABLED: "${EDGE_INGEST_ENABLED:-false}"

@@ -35,6 +35,7 @@ class CameraStream:
         self.camera_id = camera_id
         self._rtsp_url = rtsp_url
         self._frame: np.ndarray | None = None
+        self.last_ok_at: float | None = None  # oxirgi muvaffaqiyatli kadr (time.time())
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True, name=f"cam-{camera_id}")
@@ -60,6 +61,7 @@ class CameraStream:
                     break
                 with self._lock:
                     self._frame = frame
+                self.last_ok_at = time.time()
             cap.release()
             if not self._stop.is_set():
                 time.sleep(RECONNECT_DELAY_SECONDS)
@@ -85,6 +87,7 @@ class SnapshotStream:
         self._interval = interval
         self._start_delay = start_delay
         self._frame: np.ndarray | None = None
+        self.last_ok_at: float | None = None  # oxirgi muvaffaqiyatli kadr (time.time())
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._fail_logged = False
@@ -109,6 +112,7 @@ class SnapshotStream:
                     if img is not None:
                         with self._lock:
                             self._frame = img
+                        self.last_ok_at = time.time()
                         if self._fail_logged:
                             logger.info("[%s] snapshot tiklandi", self.camera_id)
                             self._fail_logged = False

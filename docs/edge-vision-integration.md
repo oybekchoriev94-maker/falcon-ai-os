@@ -83,6 +83,24 @@ HMAC secret sifatida bir martalik `signing_key` ishlatiladi. Edge klient JSON'ni
 sorted key va bo'shliqsiz canonical formatda yuboradi; server imzoni aynan kelgan
 raw body bo'yicha tekshiradi.
 
+## Heartbeat va kamera salomatligi
+
+Edge klient har 60 soniyada `POST /api/edge/v1/nodes/register` ni qayta yuboradi. Har bir
+kamera uchun ixtiyoriy `health` (`ok` | `no_signal`) va `last_frame_at` maydonlari qo'shiladi.
+Natija: hodisa bo'lmagan jim vaqtda ham node `last_seen_at` yangilanadi, uzilgan kamera
+darhol ma'lum bo'ladi. Node 5 daqiqa jim bo'lsa panelda "Offline" ko'rinadi va eski
+kamera holatlariga ishonilmaydi ("Noma'lum"). Eski klientlar maydonlarni yubormasa ham ishlaydi.
+
+## Nazorat paneli
+
+Rahbar paneli: **Xodim nazorati -> Kameralar** (`GET /api/v1/workers/cameras?hours=24`,
+`staff.read` huquqi). Ko'rsatadi: node holati, kamera salomatligi, zonalar bo'yicha soatlik
+faollik, zona qoidalari va ularning buzilishi (signal), so'nggi hodisalar. Kamera shaxsni
+tanimaydi; panel faqat "zonada odam bor edi" dalilini ko'rsatadi.
+
+Vaqt zonasi: `after_hours` qoidalari server vaqtida hisoblanadi, shuning uchun app
+konteynerida `TZ=Asia/Tashkent` (docker-compose, `TZ` bilan o'zgartiriladi) o'rnatilgan.
+
 ## Privacy chegarasi
 
 Bu API xodim faoliyati va ombor xavfsizligi uchun event metadata qabul qiladi,
