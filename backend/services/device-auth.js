@@ -78,8 +78,9 @@ export function makeDeviceAuth(pool, allowKinds = null, lookupPool = pool) {
       req.deviceTenantId = dev.tenant_id;
       req.tenant_id = dev.tenant_id;
 
-      // last_seen — javobni kutkuzmaymiz
-      pool.query(
+      // last_seen — javobni kutkuzmaymiz. RLS'ni chetlab o'tadigan pool bilan: oddiy
+      // `pool` tenant kontekstisiz 0 qatorni yangilardi va agent doim "oflayn" ko'rinardi.
+      lookupPool.query(
         `UPDATE kiosk_devices SET last_seen_at = NOW(), last_seen_ip = $1::inet WHERE id = $2`,
         [ip || null, dev.id]
       ).catch(() => {});
