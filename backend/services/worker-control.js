@@ -254,3 +254,128 @@ export function detectPresenceAlerts(shifts = [], rules = [], presence = []) {
   }
   return alerts;
 }
+
+// ============================================================
+// Kamera nazorati paneli — Edge node, kameralar va zonalar umumiy ko'rinishi
+//
+// SOF funksiya (DB'siz): route SQL natijalarini panel formatiga yig'adi.
+// Kamera shaxsni tanimaydi: faqat "zonada odam bor edi" dalili.
+// ============================================================
+
+const NODE_ONLINE_MS = 5 * 60 * 1000; // heartbeat har 60 s; 5 daqiqa jim = offline
+const HOUR_MS = 3600 * 1000;
+
+/** Kamera holati: disabled | unknown | ok | no_signal */
+function cameraHealth(cam, nodeOnline) {
+  if (cam.enabled === false) return 'disabled';
+  if (!nodeOnline) return 'unknown';
+  return cam.health === 'ok' || cam.health === 'no_signal' ? cam.health : 'unknown';
+}
+
+/**
+ * @param {object} p
+ * @param {object|null} p.node        edge_nodes qatori (cameras — massiv)
+ * @param {Array} p.cameraRows        [{camera_id, zone_id, events, last_event_at}]
+ * @param {Array} p.hourlyRows        [{zone_id, hour, count}]
+ * @param {Array} p.recent            so'nggi hodisalar
+ * @param {Array} p.rules             vision_zone_rules (enabled bo'lganlari)
+ * @param {Array} p.alerts            detectZoneAlerts natijasi
+ * @param {Date}  p.now
+ * @param {number} p.hours            oyna (soat)
+ */
+export function buildCameraOverview({
+  node = null, cameraRows = [], hourlyRows = [], recent = [], rules = [],
+  alerts = [], now = new Date(), hours = 24,
+} = {}) {
+  const nowMs = now.getTime();
+  const lastSeen = node?.last_seen_at ? new Date(node.last_seen_at).getTime() : null;
+  const nodeOnline = lastSeen !== null && nowMs - lastSeen <= NODE_ONLINE_MS;
+
+  const stats = new Map(cameraRows.map((r) => [r.camera_id, r]));
+  const registered = Array.isArray(node?.cameras) ? node.cameras : [];
+
+  const cameras = registered.map((c) => {
+    const s = stats.get(c.camera_id);
+    return {
+      camera_id: c.camera_id,
+      display_name: c.display_name || c.camera_id,
+      zone_id: c.zone_id,
+      channel: c.channel,
+      enabled: c.enabled !== false,
+      health: cameraHealth(c, nodeOnline),
+      last_frame_at: c.last_frame_at || null,
+      events: s ? Number(s.events) : 0,
+      last_event_at: s?.last_event_at ? new Date(s.last_event_at).toISOString() : null,
+    };
+  });
+
+  // Soatlik chelaklar: oxirgi `hours` soat, eng eskisi birinchi
+  const topHour = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+  const hourKeys = Array.from({ length: hours }, (_, i) => topHour - (hours - 1 - i) * HOUR_MS);
+  const hourlyByZone = new Map();
+  for (const r of hourlyRows) {
+    const key = new Date(r.hour).getTime();
+    if (!hourlyByZone.has(r.zone_id)) hourlyByZone.set(r.zone_id, new Map());
+    hourlyByZone.get(r.zone_id).set(key, Number(r.count));
+  }
+
+  const zoneIds = new Set([
+    ...cameras.map((c) => c.zone_id),
+    ...cameraRows.map((r) => r.zone_id),
+    ...rules.map((r) => r.zone_id),
+  ]);
+
+  const zones = [...zoneIds].map((zone_id) => {
+    const zc = cameras.filter((c) => c.zone_id === zone_id);
+    const events = cameraRows
+      .filter((r) => r.zone_id === zone_id)
+      .reduce((sum, r) => sum + Number(r.events), 0);
+    const lastTimes = cameraRows
+      .filter((r) => r.zone_id === zone_id && r.last_event_at)
+      .map((r) => new Date(r.last_event_at).getTime());
+    const buckets = hourlyByZone.get(zone_id);
+    return {
+      zone_id,
+      cameras: zc.length,
+      cameras_enabled: zc.filter((c) => c.enabled).length,
+      events,
+      last_event_at: lastTimes.length ? new Date(Math.max(...lastTimes)).toISOString() : null,
+      rules: rules
+        .filter((r) => r.zone_id === zone_id)
+        .map((r) => ({
+          rule_type: r.rule_type,
+          allowed_start: r.allowed_start ?? null,
+          allowed_end: r.allowed_end ?? null,
+          severity: r.severity,
+        })),
+      hourly: hourKeys.map((h) => ({
+        hour: new Date(h).toISOString(),
+        count: buckets?.get(h) ?? 0,
+      })),
+    };
+  }).sort((a, b) => b.events - a.events || a.zone_id.localeCompare(b.zone_id));
+
+  const enabled = cameras.filter((c) => c.enabled);
+  return {
+    node: node ? {
+      node_id: node.node_id,
+      status: node.status,
+      software_version: node.software_version ?? null,
+      last_seen_at: node.last_seen_at ? new Date(node.last_seen_at).toISOString() : null,
+      online: nodeOnline,
+    } : null,
+    summary: {
+      cameras_total: cameras.length,
+      cameras_enabled: enabled.length,
+      cameras_ok: enabled.filter((c) => c.health === 'ok').length,
+      cameras_no_signal: enabled.filter((c) => c.health === 'no_signal').length,
+      cameras_unknown: enabled.filter((c) => c.health === 'unknown').length,
+      events: zones.reduce((sum, z) => sum + z.events, 0),
+      alerts: alerts.length,
+    },
+    cameras,
+    zones,
+    recent,
+    alerts,
+  };
+}

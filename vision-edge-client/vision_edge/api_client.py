@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime, timezone
 
 import requests
 
@@ -81,7 +82,10 @@ class FalconEdgeClient:
             raise last_error
         raise EdgeApiError(f"Tarmoq xatosi: {last_error}") from last_error
 
-    def register(self, cameras: list) -> None:
+    def register(self, cameras: list, health: dict | None = None) -> None:
+        """Node va kameralarni ro'yxatdan o'tkazadi. `health` berilsa
+        ({camera_id: (holat, oxirgi_kadr_epoch)}) bu heartbeat: server kamera
+        salomatligini va node last_seen_at ni yangilaydi."""
         ts = now_iso()
         payload = {
             "tenant_id": self._cfg.tenant_id,
@@ -99,12 +103,25 @@ class FalconEdgeClient:
                     "vendor": "hikvision",
                     "created_at": ts,
                     "updated_at": ts,
+                    **self._health_fields(health, c.camera_id),
                 }
                 for c in cameras
             ],
         }
         self._post_with_retry(REGISTER_PATH, payload)
-        logger.info("Node ro'yxatdan o'tdi: %s (%d kamera)", self._cfg.node_id, len(cameras))
+        log = logger.debug if health is not None else logger.info
+        log("Node ro'yxatdan o'tdi: %s (%d kamera)", self._cfg.node_id, len(cameras))
+
+    @staticmethod
+    def _health_fields(health: dict | None, camera_id: str) -> dict:
+        if health is None or camera_id not in health:
+            return {}
+        state, last_ok = health[camera_id]
+        last_frame_at = (
+            datetime.fromtimestamp(last_ok, timezone.utc).isoformat(timespec="milliseconds")
+            if last_ok else None
+        )
+        return {"health": state, "last_frame_at": last_frame_at}
 
     def send_batch(self, events: list) -> None:
         self._post_with_retry(BATCH_PATH, {"events": events})
