@@ -20,6 +20,8 @@ const cameraSchema = z.object({
   enabled: z.boolean(),
   vendor: z.literal('hikvision'),
   // Edge heartbeat: kamera kadr berayotganmi (nazorat paneli uchun). Ixtiyoriy — eski klientlar yubormaydi.
+  // DVR ichki manzili: nazorat paneli jonli kadrni shu manzildan so'rov bo'yicha oladi
+  source_host: z.string().regex(/^\d{1,3}(\.\d{1,3}){3}$/).optional(),
   health: z.enum(['ok', 'no_signal']).optional(),
   last_frame_at: z.iso.datetime({ offset: true }).nullable().optional(),
   created_at: z.iso.datetime({ offset: true }),
