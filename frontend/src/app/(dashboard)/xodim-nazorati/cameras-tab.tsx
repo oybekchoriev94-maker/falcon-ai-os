@@ -7,15 +7,16 @@
 // faqat "zonada odam bor edi" dalili. Qaror rahbarda.
 // ============================================================
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
-  Activity, AlertTriangle, Camera, CircleCheck, EyeOff, MapPin, Radio, ServerCrash, WifiOff,
+  Activity, AlertTriangle, Camera, CircleCheck, Eye, EyeOff, MapPin, Radio, ServerCrash, Video, WifiOff, X,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -31,6 +32,7 @@ interface CameraRow {
   zone_id: string;
   channel: number;
   enabled: boolean;
+  viewable: boolean;
   health: Health;
   last_frame_at: string | null;
   events: number;
@@ -162,6 +164,106 @@ function Stat({ icon: Icon, label, value, sub, tone }: {
   );
 }
 
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+const LIVE_REFRESH_MS = 4000;
+const MAX_WALL = 6;
+// "Asosiy joylar": kutish zali, kirish koridori/zinapoyasi, qabulxona
+const PRESET_ZONES = ["kutish", "kirish", "kirish-tashqi", "qabulxona"];
+
+function readAuth(): { token: string | null; tenant: string | null } {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("auth-storage") || "{}");
+    return { token: parsed?.state?.token ?? null, tenant: parsed?.state?.tenant_id ?? null };
+  } catch {
+    return { token: null, tenant: null };
+  }
+}
+
+/**
+ * Jonli kadr: har 4 soniyada DVRdan bitta JPEG (so'rov bo'yicha, saqlanmaydi).
+ * Rasm Authorization sarlavhasi bilan olinadi (<img src> token yubora olmaydi).
+ */
+function LiveTile({ cam, onClose }: { cam: CameraRow; onClose: () => void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let current: string | null = null;
+
+    const load = async () => {
+      if (document.visibilityState !== "visible") {
+        timer = setTimeout(load, 1500); // yashirin tabda DVR ni bezovta qilmaymiz
+        return;
+      }
+      try {
+        const { token, tenant } = readAuth();
+        const headers: Record<string, string> = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        if (tenant) headers["x-tenant-id"] = tenant;
+        const res = await fetch(
+          `${API_BASE}/api/v1/workers/cameras/${encodeURIComponent(cam.camera_id)}/snapshot`,
+          { headers, cache: "no-store" },
+        );
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body?.error || `HTTP ${res.status}`);
+        }
+        const url = URL.createObjectURL(await res.blob());
+        if (stopped) { URL.revokeObjectURL(url); return; }
+        if (current) URL.revokeObjectURL(current);
+        current = url;
+        setSrc(url);
+        setError(null);
+      } catch (e) {
+        if (!stopped) setError(e instanceof Error ? e.message : "Kadr olinmadi");
+      } finally {
+        if (!stopped) timer = setTimeout(load, LIVE_REFRESH_MS);
+      }
+    };
+    load();
+
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      if (current) URL.revokeObjectURL(current);
+    };
+  }, [cam.camera_id]);
+
+  return (
+    <div className="overflow-hidden rounded-lg border bg-black">
+      <div className="flex items-center gap-2 bg-card px-3 py-1.5 text-xs">
+        <span className="relative flex size-2">
+          <span className={cn(
+            "absolute inline-flex size-full rounded-full opacity-75",
+            error ? "bg-red-500" : "animate-ping bg-emerald-500"
+          )} />
+          <span className={cn("relative inline-flex size-2 rounded-full", error ? "bg-red-500" : "bg-emerald-500")} />
+        </span>
+        <span className="min-w-0 flex-1 truncate font-medium">
+          {zoneName(cam.zone_id)} <span className="font-normal text-muted-foreground">· {cam.camera_id}</span>
+        </span>
+        <Button variant="ghost" size="icon" className="size-6" onClick={onClose} aria-label="Yopish">
+          <X className="size-3.5" />
+        </Button>
+      </div>
+      <div className="relative aspect-[4/3] w-full">
+        {src && (
+          // eslint-disable-next-line @next/next/no-img-element -- blob URL, next/image kerak emas
+          <img src={src} alt={`${cam.display_name} — jonli kadr`} className="size-full object-contain" />
+        )}
+        {!src && !error && <Skeleton className="absolute inset-0 rounded-none" />}
+        {error && (
+          <div className="absolute inset-x-0 bottom-0 bg-red-950/80 px-3 py-1.5 text-xs text-red-200">
+            {error}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function HourlyBars({ data }: { data: { hour: string; count: number }[] }) {
   const max = Math.max(1, ...data.map((d) => d.count));
   return (
@@ -180,6 +282,7 @@ function HourlyBars({ data }: { data: { hour: string; count: number }[] }) {
 
 export function CamerasTab() {
   const [hours, setHours] = useState("24");
+  const [wall, setWall] = useState<string[]>([]);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["workers-cameras", hours],
@@ -230,6 +333,14 @@ export function CamerasTab() {
   }
 
   const camsProblem = summary.cameras_no_signal > 0;
+  const viewable = cameras.filter((c) => c.viewable);
+  const wallCams = wall
+    .map((id) => viewable.find((c) => c.camera_id === id))
+    .filter((c): c is CameraRow => Boolean(c));
+  const toggleWall = (id: string) =>
+    setWall((w) => (w.includes(id) ? w.filter((x) => x !== id) : w.length >= MAX_WALL ? w : [...w, id]));
+  const presetWall = () =>
+    setWall(viewable.filter((c) => PRESET_ZONES.includes(c.zone_id)).slice(0, MAX_WALL).map((c) => c.camera_id));
 
   return (
     <div className="space-y-5">
@@ -281,6 +392,41 @@ export function CamerasTab() {
           </CardContent>
         </Card>
       )}
+
+      {/* Jonli ko'rinish */}
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <Video className="size-4" /> Jonli ko&apos;rinish
+            <span className="text-xs font-normal text-muted-foreground">
+              (har {LIVE_REFRESH_MS / 1000} soniyada yangilanadi · saqlanmaydi · har ko&apos;rish auditga yoziladi)
+            </span>
+          </h2>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={presetWall} disabled={!node.online}>
+              Asosiy joylar
+            </Button>
+            {wall.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={() => setWall([])}>Tozalash</Button>
+            )}
+          </div>
+        </div>
+        {wallCams.length === 0 ? (
+          <Card>
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              <Eye className="mx-auto mb-2 size-8 opacity-50" />
+              Kamerani tanlang: pastdagi ro&apos;yxatda &laquo;Ko&apos;rish&raquo; tugmasini bosing yoki
+              &laquo;Asosiy joylar&raquo; ni bosing (kutish zali, kirish, qabulxona). Bir vaqtda {MAX_WALL} tagacha.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {wallCams.map((c) => (
+              <LiveTile key={c.camera_id} cam={c} onClose={() => toggleWall(c.camera_id)} />
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Zonalar */}
       <section className="space-y-2">
@@ -381,6 +527,17 @@ export function CamerasTab() {
                       {zoneName(c.zone_id)} · {c.events} hodisa · oxirgi: {ago(c.last_event_at, ref)}
                     </div>
                   </div>
+                  {c.viewable && (
+                    <Button
+                      size="sm"
+                      variant={wall.includes(c.camera_id) ? "secondary" : "outline"}
+                      className="h-7 shrink-0 gap-1 px-2 text-xs"
+                      onClick={() => toggleWall(c.camera_id)}
+                      disabled={!wall.includes(c.camera_id) && wall.length >= MAX_WALL}
+                    >
+                      <Eye className="size-3.5" /> {wall.includes(c.camera_id) ? "Yopish" : "Ko'rish"}
+                    </Button>
+                  )}
                   <Badge variant="outline" className={cn("shrink-0 text-xs", HEALTH_CFG[c.health].cls)}>
                     {HEALTH_CFG[c.health].label}
                   </Badge>

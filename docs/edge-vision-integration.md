@@ -101,6 +101,16 @@ tanimaydi; panel faqat "zonada odam bor edi" dalilini ko'rsatadi.
 Vaqt zonasi: `after_hours` qoidalari server vaqtida hisoblanadi, shuning uchun app
 konteynerida `TZ=Asia/Tashkent` (docker-compose, `TZ` bilan o'zgartiriladi) o'rnatilgan.
 
+## Jonli ko'rinish (snapshot)
+
+Kameralar paneli (Xodim nazorati → Kameralar) da "Jonli ko'rinish" devori bor: bir vaqtda 6 tagacha kamera, har 4 soniyada bitta JPEG kadr.
+
+- Backend `GET /api/v1/workers/cameras/:cameraId/snapshot` DVR dan ISAPI `/ISAPI/Streaming/channels/<ch>01/picture` (Digest auth) orqali kadr oladi. Faqat **ceo/admin** (`staff.manage`).
+- `.env` da `DVR_USER` va `DVR_PASSWORD` kerak (barcha DVR da bir xil). Yo'q bo'lsa 503 `DVR_NOT_CONFIGURED`.
+- Kadr **saqlanmaydi** (`Cache-Control: no-store`), 2 soniya umumiy kesh. Har ko'rish `audit_logs` ga yoziladi (`VIEW camera.snapshot`, foydalanuvchi+kamera uchun 10 daqiqada bir marta); audit yozilmasa kadr berilmaydi.
+- Faqat lokal tarmoq manzillari (10/8, 172.16/12, 192.168/16) — SSRF himoyasi. Manzil Edge ro'yxatdan o'tganda `source_host` sifatida yuboriladi, shuning uchun Edge klientni yangilab qayta ishga tushirish kerak.
+- Palata (`palata`, `protsedura`) kameralari o'chirilgan (`enabled: false`) — ko'rsatilmaydi.
+
 ## Privacy chegarasi
 
 Bu API xodim faoliyati va ombor xavfsizligi uchun event metadata qabul qiladi,

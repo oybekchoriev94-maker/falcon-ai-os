@@ -101,6 +101,7 @@ class FalconEdgeClient:
                     "display_name": c.display_name,
                     "enabled": c.enabled,
                     "vendor": "hikvision",
+                    "source_host": c.nvr or self._cfg.nvr_host,
                     "created_at": ts,
                     "updated_at": ts,
                     **self._health_fields(health, c.camera_id),

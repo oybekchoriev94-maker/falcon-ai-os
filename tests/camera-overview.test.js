@@ -52,6 +52,17 @@ describe('buildCameraOverview — kamera salomatligi', () => {
     expect(k08.health).toBe('unknown');
   });
 
+  it('viewable: yoqilgan va DVR manzili bor kamera', () => {
+    const withHost = [
+      { camera_id: 'a-cam-1', zone_id: 'kirish', enabled: true, source_host: '192.168.100.103', channel: 9 },
+      { camera_id: 'b-cam-2', zone_id: 'kirish', enabled: true, channel: 15 }, // eski klient: manzil yo'q
+      { camera_id: 'c-cam-3', zone_id: 'palata', enabled: false, source_host: '192.168.100.104', channel: 1 },
+    ];
+    const o = buildCameraOverview({ node: node(1, { cameras: withHost }), now: NOW });
+    const v = Object.fromEntries(o.cameras.map((c) => [c.camera_id, c.viewable]));
+    expect(v).toEqual({ 'a-cam-1': true, 'b-cam-2': false, 'c-cam-3': false });
+  });
+
   it('summary faqat yoqilgan kameralarni sanaydi', () => {
     const o = buildCameraOverview({ node: node(1), now: NOW });
     expect(o.summary).toMatchObject({

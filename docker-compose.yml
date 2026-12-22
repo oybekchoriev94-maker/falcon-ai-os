@@ -204,6 +204,9 @@ services:
       RLS_ENFORCE_APP_ROLE: "true"
       # Klinika vaqti: zona qoidalari ("ish vaqtidan tashqari") shu zonada hisoblanadi
       TZ: ${TZ:-Asia/Tashkent}
+      # Nazorat paneli jonli kadri: DVR ga so'rov bo'yicha ulanish (kadr saqlanmaydi)
+      DVR_USER: ${DVR_USER:-}
+      DVR_PASSWORD: ${DVR_PASSWORD:-}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
       INTERNAL_SECRET: ${INTERNAL_SECRET:?INTERNAL_SECRET required}
       EDGE_INGEST_ENABLED: "${EDGE_INGEST_ENABLED:-false}"
