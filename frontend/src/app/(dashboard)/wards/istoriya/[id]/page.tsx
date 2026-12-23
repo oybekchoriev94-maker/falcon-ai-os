@@ -33,7 +33,7 @@ interface DraftData {
   checks: Checks;
 }
 interface Draft { id: string; section: string; data_json: DraftData; raw_text: string; created_by_name?: string; created_at?: string }
-interface FieldDef { key: string; label: string; type: "text" | "choice" | "yesno"; options?: { value: string; label: string }[] }
+interface FieldDef { key: string; label: string; type: "text" | "choice" | "yesno"; options?: { value: string; label: string }[]; group?: string }
 type SectionData = Record<string, string | boolean | null | undefined>;
 interface Section {
   key: string; title: string; who: string; voice: boolean; count: number; drafts: number;
@@ -75,8 +75,8 @@ export default function HistoryPage() {
     },
   });
 
-  async function print003() {
-    const res = await fetch(`/api/inpatient/admissions/${id}/print/003`, {
+  async function printForm(form: "003" | "096") {
+    const res = await fetch(`/api/inpatient/admissions/${id}/print/${form}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) { toast.error("PDF olishda xatolik"); return; }
@@ -103,7 +103,8 @@ export default function HistoryPage() {
             {[data.admission.medical_record_number, data.admission.diagnosis_initial].filter(Boolean).join(" · ")}
           </p>
         </div>
-        <Button variant="outline" onClick={print003}><Printer className="size-4" /> 003-forma</Button>
+        <Button variant="outline" onClick={() => printForm("003")}><Printer className="size-4" /> 003-forma</Button>
+        <Button variant="outline" onClick={() => printForm("096")}><Printer className="size-4" /> 096-forma</Button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
@@ -247,9 +248,22 @@ function FormSection({ admissionId, data, section }: { admissionId: string; data
   const refresh = () => qc.invalidateQueries({ queryKey: ["history", admissionId] });
   const fields = section.fields ?? [];
   const drafts = data.drafts.filter((d) => d.section === section.key);
+  const manual = useMutation({
+    mutationFn: async () => {
+      const fd = new FormData();
+      fd.append("manual", "1");
+      const res = await api.upload(`/api/inpatient/admissions/${admissionId}/history/${section.key}/voice`, fd);
+      if (!res.success) throw new Error(res.error);
+    },
+    onSuccess: refresh,
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   return (
     <div className="space-y-4">
+      {section.key === "birth" && data.admission.status !== "discharged" && !drafts.length && (
+        <Button variant="outline" disabled={manual.isPending} onClick={() => manual.mutate()}>Qo&apos;lda to&apos;ldirish</Button>
+      )}
       {data.admission.status !== "discharged" && (
         <Dictation admissionId={admissionId} section={section.key} button="Aytib yozdirish" onDone={refresh}
           hint={section.key === "epi"
@@ -302,8 +316,9 @@ function SectionDraft({ draft, fields, onDone }: { draft: Draft; fields: FieldDe
             Maydonga tushmagan matn: {String(form.unassigned)}
           </p>
         ) : null}
-        {fields.map((f) => (
+        {fields.map((f, i) => (
           <div key={f.key} className="space-y-1">
+            {f.group && f.group !== fields[i - 1]?.group && <p className="pt-2 text-sm font-semibold">{f.group}</p>}
             <Label className="text-xs">
               {f.label}
               {f.type === "yesno" && form[f.key] === null && <span className="ml-2 text-amber-600">so&apos;ralmagan</span>}
