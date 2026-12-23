@@ -44,6 +44,7 @@ import {
   doctorsForService,
   type PickedDoctor,
 } from "@/components/kiosk/booking-flow";
+import { VoiceBooking, type VoiceOption, type VoiceResult } from "@/components/kiosk/voice-booking";
 import { PricesScreen, DoctorsScreen, QueueScreen, TicketScreen } from "@/components/kiosk/info-screens";
 import { CartScreen, type CartVisit } from "@/components/kiosk/cart-screen";
 import { InpatientScreen } from "@/components/kiosk/inpatient-screen";
@@ -129,6 +130,8 @@ function Kiosk({
   const [doctor, setDoctor] = useState<PickedDoctor | null>(null);
   const days = useMemo(() => nextDays(7), []);
   const [day, setDay] = useState(() => new Date().toLocaleDateString("en-CA"));
+  // Ovozda aytilgan vaqt ("10:00") — faqat ajratib ko'rsatiladi, bemor o'zi bosadi
+  const [wantedTime, setWantedTime] = useState<string | null>(null);
   const [slots, setSlots] = useState<KioskSlot[]>([]);
 
   // Savat — bir kelishda bir nechta shifokorga yozilish
@@ -175,7 +178,7 @@ function Kiosk({
     setKnown(null); setIdentity("unknown");
     setTicket(null); setError(""); setCat(null);
     setWardId(null); setAdmDone(false); setAdmSending(false);
-    setDay(new Date().toLocaleDateString("en-CA"));
+    setDay(new Date().toLocaleDateString("en-CA")); setWantedTime(null);
     setCheckinCode(""); setCheckinResult(null); setCheckinError(""); setCheckinLoading(false);
   }, []);
 
@@ -429,8 +432,25 @@ function Kiosk({
 
   const goHome = () => { setScreen("home"); setStep(1); setError(""); };
 
+  /* ── Ovozdan taklif tanlandi ── */
+  const pickVoice = async (o: VoiceOption, r: VoiceResult) => {
+    const k = r.date && days.some((d) => d.key === r.date) ? r.date : day;
+    setDay(k);
+    setWantedTime(r.time);
+    setService(o.service);
+    await loadDepartments();
+    if (!o.doctor) {
+      setDoctor(null);
+      setStep(2);
+      return;
+    }
+    setDoctor({ id: o.doctor.id, name: o.doctor.name, department: o.doctor.specialty });
+    setStep(3);
+    await loadSlots(o.doctor.id, k);
+  };
+
   const pickService = async (s: KioskService) => {
-    setService(s); setDoctor(null);
+    setService(s); setDoctor(null); setWantedTime(null);
     await loadDepartments();
     setStep(2);
   };
@@ -650,6 +670,7 @@ function Kiosk({
             <StepBar step={step} labels={[t.stService, t.stDoctor, t.stTime, t.cart, t.stData, t.stConfirm]} />
             {error && <ErrorBanner msg={error} />}
 
+            {step === 1 && <VoiceBooking lang={lang} onPick={pickVoice} />}
             {step === 1 && (
               <StepService t={t} services={services} loading={loading} activeCat={cat} onCat={setCat} onPick={pickService} doctorCounts={doctorCounts} />
             )}
@@ -665,6 +686,7 @@ function Kiosk({
                 slots={slots}
                 loading={loading}
                 doctorName={doctor?.name}
+                wanted={wantedTime}
                 onPick={pickSlot}
               />
             )}

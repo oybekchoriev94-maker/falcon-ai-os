@@ -405,6 +405,7 @@ export function StepTime({
   slots,
   loading,
   doctorName,
+  wanted,
   onPick,
 }: {
   t: KioskT;
@@ -414,6 +415,7 @@ export function StepTime({
   slots: KioskSlot[];
   loading: boolean;
   doctorName?: string;
+  wanted?: string | null;
   onPick: (iso: string) => void;
 }) {
   return (
@@ -480,8 +482,8 @@ export function StepTime({
                   ...HEAD,
                   fontSize: 21,
                   border: "2px solid var(--k-accent-300)",
-                  background: "var(--k-bg)",
-                  color: "var(--k-accent-800)",
+                  background: s.time === wanted ? "var(--k-accent)" : "var(--k-bg)",
+                  color: s.time === wanted ? "var(--k-bg)" : "var(--k-accent-800)",
                 }}
               >
                 <Clock size={16} strokeWidth={2.2} style={{ opacity: 0.55 }} />
