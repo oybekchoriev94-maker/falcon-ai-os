@@ -28,6 +28,7 @@ import { createPayment } from '../services/payment-gateway.js';
 import { checkInAppointment } from '../services/appointment-checkin.js';
 import { dedupeKey, buildCallAnnouncement } from '../services/queue-service.js';
 import { isTtsEnabled, synthesize, concatWavBuffers } from '../services/tts-client.js';
+import { loadClips } from '../services/announce-clips.js';
 import { listConsultations } from '../services/consultation-catalog.js';
 import { makeDeviceAuth } from '../services/device-auth.js';
 
@@ -962,30 +963,33 @@ export default function kioskRoutes(pool, authMiddleware, checkRole, platformPoo
     }
   });
 
-  // GET /api/kiosk/queue/announce/audio — tayyor WAV (24kHz mono).
-  // Barcha chaqiruvlar bitta audioga birlashtiriladi. TTS o'chiq
-  // bo'lsa 503 + TTS_DISABLED — TV shunda ham matnni ko'rsatadi.
+  // GET /api/kiosk/queue/announce/audio?codes=N3,N4 — tayyor WAV (24kHz mono).
+  // Avval oldindan tayyorlangan bo'laklar (announce-clips) — darhol chalinadi;
+  // ular yo'q bo'lsa jonli sintez. `codes` — faqat yangi chaqirilganlar.
   router.get('/queue/announce/audio', deviceAuth, async (req, res) => {
-    if (!isTtsEnabled()) {
-      return res.status(503).json({ success: false, code: 'TTS_DISABLED', error: 'TTS xizmati ulanmagan (TTS_URL)' });
-    }
     try {
-      const calls = await fetchAnnouncementCalls(req.kioskTenantId);
+      const wanted = String(req.query.codes || '').split(',').filter(Boolean);
+      let calls = await fetchAnnouncementCalls(req.kioskTenantId);
+      if (wanted.length) calls = calls.filter((c) => wanted.includes(String(c.code)));
       if (calls.length === 0) {
         return res.status(404).json({ success: false, code: 'NO_CALLS', error: 'Hozircha chaqiruv yo\'q' });
       }
-      const bufs = [];
-      for (const c of calls) {
-        const b = await synthesize(c.text, { voice: process.env.TTS_VOICE || undefined });
-        if (b) bufs.push(b);
+      let bufs = await loadClips(calls.map((c) => c.code));
+      if (bufs.length === 0) {
+        if (!isTtsEnabled()) {
+          return res.status(503).json({ success: false, code: 'TTS_DISABLED', error: 'TTS xizmati ulanmagan (TTS_URL)' });
+        }
+        for (const c of calls) {
+          const b = await synthesize(c.text, { voice: process.env.TTS_VOICE || undefined });
+          if (b) bufs.push(b);
+        }
       }
       if (bufs.length === 0) {
         return res.status(502).json({ success: false, code: 'TTS_UNAVAILABLE', error: 'TTS xizmatiga ulanib bo\'lmadi' });
       }
-      const wav = concatWavBuffers(bufs);
       res.setHeader('Content-Type', 'audio/wav');
       res.setHeader('Cache-Control', 'no-store');
-      res.send(wav);
+      res.send(concatWavBuffers(bufs));
     } catch (e) {
       res.status(500).json({ success: false, error: e.message });
     }

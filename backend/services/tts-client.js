@@ -74,7 +74,7 @@ export async function synthesize(text, opts = {}) {
       body: JSON.stringify({ text: t, voice: opts.voice || null, language: opts.language || 'uz' }),
       // Navbat e'loni qisqa — GPU'da 1-2 soniya. Zaxira CPU sekinroq
       // bo'lishi mumkin, lekin TV'ni 30 soniyadan ko'p kuttirmaymiz.
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(opts.timeoutMs || 30000),
     });
     if (!res.ok) {
       console.warn(`[TTS] Sintez xatosi: HTTP ${res.status}`);

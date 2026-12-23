@@ -40,6 +40,11 @@ function QueueBoard({ clinicName }: { clinicName: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   // Ilk yuklanishda ekranda allaqachon turgan bemorlarni o'qimaymiz
   const firstLoadRef = useRef(true);
+  // Ovoz chiqmasa jim turmaymiz: "blocked" — brauzer bosishni kutyapti, "failed" — ovoz kelmadi
+  const [sound, setSound] = useState<"ok" | "blocked" | "failed">("ok");
+
+  const play = (audio: HTMLAudioElement) =>
+    audio.play().then(() => setSound("ok")).catch(() => setSound("blocked"));
 
   useEffect(() => {
     let dead = false;
@@ -58,9 +63,8 @@ function QueueBoard({ clinicName }: { clinicName: string }) {
   const serving = useMemo(() => queue.filter((q) => q.status === "in_progress"), [queue]);
   const waiting = useMemo(() => queue.filter((q) => q.status !== "in_progress"), [queue]);
 
-  // Yangi chaqiruv paydo bo'lsa — TTS audio'ni chalamiz. TTS o'chiq
-  // bo'lsa (503) yoki brauzer autoplay'ni bloklasa jim o'tamiz —
-  // ekran baribir ishlayveradi.
+  // Yangi chaqiruv paydo bo'lsa — faqat o'shalarning audiosini chalamiz.
+  // Ovoz bo'lmasa ham ekran ishlayveradi, lekin ogohlantirish ko'rsatiladi.
   useEffect(() => {
     if (!loaded) return;
     if (firstLoadRef.current) {
@@ -74,15 +78,15 @@ function QueueBoard({ clinicName }: { clinicName: string }) {
     if (fresh.length === 0) return;
     for (const q of fresh) announcedRef.current.add(q.code);
     kioskApi
-      .getAudio("/api/kiosk/queue/announce/audio")
+      .getAudio(`/api/kiosk/queue/announce/audio?codes=${encodeURIComponent(fresh.map((q) => q.code).join(","))}`)
       .then((blob) => {
-        if (!blob) return;
+        if (!blob) { setSound("failed"); return; }
         if (audioRef.current) { audioRef.current.pause(); URL.revokeObjectURL(audioRef.current.src); }
         const audio = new Audio(URL.createObjectURL(blob));
         audioRef.current = audio;
-        audio.play().catch(() => { /* autoplay bloklangan — jim */ });
+        play(audio);
       })
-      .catch(() => { /* ovoz yo'q — ekran ishlayveradi */ });
+      .catch(() => setSound("failed"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, serving]);
 
@@ -113,6 +117,16 @@ function QueueBoard({ clinicName }: { clinicName: string }) {
           <div style={{ ...KICKER, color: "var(--k-n-600)", marginTop: 2 }}>{fmtDateFull(now)}</div>
         </div>
       </div>
+
+      {sound !== "ok" && (
+        <button
+          type="button"
+          onClick={() => { if (audioRef.current) play(audioRef.current); else setSound("ok"); }}
+          style={{ flex: "none", border: "none", cursor: "pointer", padding: "14px 40px", background: "var(--k-accent-100)", color: "var(--k-accent-800)", ...HEAD, fontSize: 24 }}
+        >
+          {sound === "blocked" ? "Ovozni yoqish uchun shu yerga bosing" : "Ovozli chaqiruv ishlamayapti — registraturaga xabar bering"}
+        </button>
+      )}
 
       {/* HOZIR QABULDA — eng katta zona */}
       <div
