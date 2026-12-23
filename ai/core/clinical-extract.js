@@ -18,7 +18,7 @@ const MONTH_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|
 /** Qon bosimi: "bosim 128/80", "bosim 160 ga 100" -> "160/100". Mantiqsiz qiymat -> null */
 export function extractBP(text) {
   const t = String(text || '').toLowerCase();
-  const re = /(?:bosim\w*|давлен\w*|\bад\b|\bad\b|\baqb\b|\bqb\b)[^\d]{0,25}(\d{2,3})\s*(?:\/|ga|дo|на|\\|-|:|,)?\s*(\d{2,3})/g;
+  const re = /(?:bosim\w*|davleni\w*|давлен\w*|\bад\b|\bad\b|\baqb\b|\bqb\b)[^\d]{0,25}(\d{2,3})\s*(?:\/|ga|дo|на|\\|-|:|,)?\s*(\d{2,3})/g;
   let m;
   while ((m = re.exec(t))) {
     const s = Number(m[1]), d = Number(m[2]);
@@ -207,6 +207,27 @@ export function anchoredDiagnosis(text, drugNames = []) {
 
 // ── Hayotiy ko'rsatkichlar (obhod/hamshira): harorat, puls, nafas, SpO2 ──────
 const inRange = (n, lo, hi) => Number.isFinite(n) && n >= lo && n <= hi;
+// Homila yurak urishi (110–160) ona pulsi bo'lib yozilsa xavfli. Shubhali bo'lsa BO'SH qoldiriladi.
+const FETAL = /homila(?!dor)|плод(?!н)|сердцебиен|сердебиен/;
+// raqamdan keyin "ga 80" / "на 80" kelsa — bu qon bosimi, puls emas
+const PULSE_NUM = String.raw`[^\d]{0,15}(\d{2,3})(?!\d|\s+\d|\s*(?:ga|на|\/|\\)\s*\d)`;
+
+/** Ona pulsi: "puls"/"tomir urishi" ustun; "yurak urishi" faqat yaqinida homila tilga olinmagan bo'lsa */
+function maternalPulse(t) {
+  const sources = [
+    { kw: String.raw`(?:puls\w*|tomir ur\w*|ps\b|пульс\w*)`, lookBack: 20 },
+    { kw: String.raw`yurak urish\w*`, lookBack: 80 },
+  ];
+  for (const { kw, lookBack } of sources) {
+    for (const m of t.matchAll(new RegExp(kw + PULSE_NUM, 'g'))) {
+      if (FETAL.test(t.slice(Math.max(0, m.index - lookBack), m.index))) continue;
+      const n = Number(m[1]);
+      if (inRange(n, 30, 220)) return n;
+    }
+  }
+  return undefined;
+}
+
 /** Diktantdan qoida bilan: {temperature, pulse, respiration, saturation} (topilmaganlari yo'q). */
 export function extractVitals(text) {
   const t = String(text ?? '').toLowerCase().replace(/[’‘`ʻʼ´]/g, "'")
@@ -219,7 +240,7 @@ export function extractVitals(text) {
     return inRange(n, lo, hi) ? (dec ? n : Math.round(n)) : undefined;
   };
   const temp = grab(/(?:harorat\w*|temp\w*|t°|температур\w*)[^\d]{0,15}(\d{2}(?:[.,]\d)?)/, 34, 42, true);
-  const pulse = grab(/(?:puls\w*|yurak urish\w*|ps\b|пульс\w*)[^\d]{0,15}(\d{2,3})(?!\d|\s+\d)/, 30, 220, false);
+  const pulse = maternalPulse(t);
   // "nafas 18" — raqam bevosita kelsa; "nafas mashqlari 10 marta" olinmaydi
   const resp = grab(/(?:(?:nafas\s+(?:olish\s+)?soni|nafas olish|chdd|respirats\w*|частота дыхания)[^\d]{0,15}|\bnafas\s*[:—-]?\s*)(\d{1,2})(?!\d|\s+\d)/, 6, 60, false);
   const spo2 = grab(/(?:saturatsiya\w*|spo2|so2|kislorod\w*\s+to'yin\w*|сатурац\w*)[^\d]{0,15}(\d{2,3})(?!\d|\s+\d)/, 50, 100, false);
