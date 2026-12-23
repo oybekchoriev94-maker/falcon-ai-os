@@ -220,7 +220,8 @@ export function extractVitals(text) {
   };
   const temp = grab(/(?:harorat\w*|temp\w*|t°|температур\w*)[^\d]{0,15}(\d{2}(?:[.,]\d)?)/, 34, 42, true);
   const pulse = grab(/(?:puls\w*|yurak urish\w*|ps\b|пульс\w*)[^\d]{0,15}(\d{2,3})(?!\d|\s+\d)/, 30, 220, false);
-  const resp = grab(/(?:nafas\s+(?:olish\s+)?soni|nafas olish|chdd|respirats\w*|частота дыхания)[^\d]{0,15}(\d{1,2})(?!\d|\s+\d)/, 6, 60, false);
+  // "nafas 18" — raqam bevosita kelsa; "nafas mashqlari 10 marta" olinmaydi
+  const resp = grab(/(?:(?:nafas\s+(?:olish\s+)?soni|nafas olish|chdd|respirats\w*|частота дыхания)[^\d]{0,15}|\bnafas\s*[:—-]?\s*)(\d{1,2})(?!\d|\s+\d)/, 6, 60, false);
   const spo2 = grab(/(?:saturatsiya\w*|spo2|so2|kislorod\w*\s+to'yin\w*|сатурац\w*)[^\d]{0,15}(\d{2,3})(?!\d|\s+\d)/, 50, 100, false);
   if (temp !== undefined) out.temperature = temp;
   if (pulse !== undefined) out.pulse = pulse;
