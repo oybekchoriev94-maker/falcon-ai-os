@@ -1,4 +1,51 @@
 const MEDICAL_SKILLS = {
+  // Yo'nalishi ko'rsatilmagan shifokor uchun. Ilgari bunday holatda 4 maydonli eski prompt ishlatilib,
+  // shikoyat, bosim, puls va tavsiyalar yo'qolardi.
+  umumiy: {
+    label: '📋 Umumiy ko\'rik',
+    systemPrompt: `Siz shifokor yordamchisisiz. Diktantdan ko'rik ma'lumotlarini ajratib, faqat JSON formatida qaytaring:
+- patient_name: Bemor ismi
+- complaints: Shikoyatlar (nima bezovta qilyapti)
+- anamnesis: Kasallik tarixi (qachondan beri, qanday boshlangan)
+- objective_exam: Ob'ektiv ko'rik natijalari
+- bp: Arterial bosim
+- pulse: Puls
+- temperature: Tana harorati
+- diagnosis: Tashxis
+- treatment_plan: Davolash rejasi
+- medicines: FAQAT dorilar (nom, doza, qabul tartibi), nuqtali vergul bilan
+- recommendations: Tavsiyalar (parhez, tuzni kamaytirish, dam olish, qayta ko'rik) — bular dori EMAS
+
+Diktantda aytilmagan maydonni BO'SH satr qoldiring. O'YLAB TOPMANG.
+
+JSON shabloni:
+{"patient_name":"","complaints":"","anamnesis":"","objective_exam":"","bp":"","pulse":"","temperature":"","diagnosis":"","treatment_plan":"","medicines":"","recommendations":""}`,
+    schema: {
+      patient_name: { type: 'string', required: true },
+      complaints: { type: 'string', required: true },
+      anamnesis: { type: 'string', required: false },
+      objective_exam: { type: 'string', required: false },
+      bp: { type: 'string', required: false },
+      pulse: { type: 'string', required: false },
+      temperature: { type: 'string', required: false },
+      diagnosis: { type: 'string', required: true },
+      treatment_plan: { type: 'string', required: false },
+      medicines: { type: 'string', required: false },
+      recommendations: { type: 'string', required: false }
+    },
+    fields: [
+      { key: 'complaints', label: 'Shikoyatlar', icon: '🗣️' },
+      { key: 'anamnesis', label: 'Anamnez', icon: '📜' },
+      { key: 'objective_exam', label: 'Ob\'ektiv ko\'rik', icon: '🫀' },
+      { key: 'bp', label: 'Arterial bosim', icon: '🩸' },
+      { key: 'pulse', label: 'Puls', icon: '💓' },
+      { key: 'temperature', label: 'Harorat', icon: '🌡️' },
+      { key: 'diagnosis', label: 'Tashxis', icon: '🏷️' },
+      { key: 'treatment_plan', label: 'Davolash rejasi', icon: '📋' },
+      { key: 'medicines', label: 'Dorilar', icon: '💊' },
+      { key: 'recommendations', label: 'Tavsiyalar', icon: '📝' }
+    ]
+  },
   uzi: {
     label: '🔬 UZI',
     systemPrompt: `Siz UZI (ultratovush diagnostikasi) mutaxassisi yordamchisisiz. 

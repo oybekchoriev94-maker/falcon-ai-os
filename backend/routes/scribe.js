@@ -181,7 +181,7 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
     } catch (e) { serverError(res, e); }
   });
 
-  router.post('/upload', authMiddleware, upload.single('audio'), async (req, res) => {
+  router.post('/upload', authMiddleware, checkRole('ceo', 'admin', 'doctor'), upload.single('audio'), async (req, res) => {
     try {
       // Audio yoki tayyor matn (shifokor diktantni yozib kiritishi yoki
       // transkriptni tahrirlab qayta yuborishi mumkin — shablon baribir qo'llanadi)
@@ -203,9 +203,8 @@ export default function scribeRoutes(pool, authMiddleware, checkRole, upload, se
       const specialization =
         resolveSpecialization(req.body?.specialty) ||
         resolveSpecialization(req.user?.specialization) ||
-        'doctor';
-      const prompt = (MEDICAL_SKILLS[specialization]?.systemPrompt) ||
-        "Siz shifokor yordamchisisiz. Ovozli matndan: bemor ismi, tashxis, muolaja nomi, buyurilgan dorilarni ajratib, faqat JSON qaytaring: {\"patient_name\":\"...\",\"diagnosis\":\"...\",\"procedure\":\"...\",\"medicines\":\"...\"}";
+        'umumiy';
+      const prompt = MEDICAL_SKILLS[specialization].systemPrompt;
       let text, sttLanguage = null;
       let rec = null;
       if (req.file) {

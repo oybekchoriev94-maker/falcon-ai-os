@@ -14,7 +14,10 @@ COPY public/ ./public/
 COPY ai/ ./ai/
 COPY migrations/ ./migrations/
 COPY scripts/ ./scripts/
-RUN mkdir -p /backup /logs && \
+# Volume ulanadigan papkalar imijda BO'LISHI shart: aks holda Docker ularni root nomidan yaratadi va
+# `app` foydalanuvchisi yoza olmaydi (ovozli diktantlar jimgina saqlanmay qolgan edi).
+RUN mkdir -p /backup /logs /app/logs /app/voice-recordings /app/ocr-documents \
+      /app/public/uploads /app/public/reports && \
     addgroup -S app && adduser -S app -G app && \
     chown -R app:app /app /backup /logs
 USER app

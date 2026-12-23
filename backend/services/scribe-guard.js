@@ -18,6 +18,8 @@
 
 import { normalizeNumbersInText } from './itn-normalizer.js';
 import { nameSpoken, toLatin, norm } from './voice-register-rules.js';
+import { extractVitals } from '../../ai/core/clinical-extract.js';
+import { normalizeUzbekNumbers } from '../../ai/core/uz-numbers.js';
 
 const HAS_CYR = /[а-яёўқғҳ]/i;
 // Raqam tekshiruvidan ozod maydonlar (ICD kodi va h.k.)
@@ -150,6 +152,72 @@ export function groundScribeResult(result, transcript) {
   return { data, removed };
 }
 
+// ── Diktantda ANIQ aytilgan, lekin model o'tkazib yuborgan ma'lumotlar ───────
+const SURNAME_RE = /^(.{2,}?(?:ov|ev|yev|ova|eva|yeva|zoda))(?:ning|ga|ni|dan|da)?$/i;
+const NOT_NAME = /^(shifokor|doktor|vrach|akusher|ginekolog|hamshira|laborant|bemor)/i;
+
+/**
+ * "Bemor Sinov Testov, 45 yosh" -> "Sinov Testov". Faqat "bemor" so'zidan keyin darhol kelgan, bosh harfli
+ * va kamida bittasi familiya qo'shimchali (-ov/-ova/...) so'zlar. Shubhali bo'lsa ''.
+ */
+export function nameFromDictation(transcript) {
+  const m = String(transcript ?? '').match(/(?:^|[\s,.])bemor(?:ning)?(?:\s+ismi)?[\s:,]+([^,.;:\d]+)/i);
+  if (!m) return '';
+  const out = [];
+  let hasSurname = false;
+  for (const w of m[1].trim().split(/\s+/).slice(0, 3)) {
+    if (!/^\p{Lu}/u.test(w) || NOT_NAME.test(w)) break;
+    const s = w.match(SURNAME_RE);
+    if (s) hasSurname = true;
+    out.push(s ? s[1] : w);
+  }
+  return hasSurname && out.length >= 2 ? out.join(' ') : '';
+}
+
+const VITAL_KEYS = { bp: 'blood_pressure', blood_pressure: 'blood_pressure', pulse: 'pulse', temperature: 'temperature' };
+
+// "Tuz iste'molini kamaytirish" — maslahat, dori emas. Kalit so'z ibora BOSHIDA va dozasiz bo'lsagina.
+const ADVICE_RE = /^(?:\S+\s+){0,2}(?:tuz(?:ni|li)?\s+(?:iste'?mol|kam|chekla)|parhez|dieta|yotoq rejim|dam olish|jismoniy|sayr|piyoda|qayta (?:ko'?rik|kel)|nazoratga kel|chekish|spirtli)/i;
+const DOSED_RE = /\d+(?:[.,]\d+)?\s*(?:mg|mkg|g|gr|ml|milli|mikro|gramm|tabletka|kapsula|tomchi|birlik|iu)/i;
+const isAdvice = (s) => ADVICE_RE.test(norm(s)) && !DOSED_RE.test(s);
+
+/** Dorilar ichiga tushib qolgan maslahatlarni "recommendations" ga ko'chiradi (matn yo'qolmaydi). */
+function moveAdvice(data) {
+  const advice = [];
+  if (typeof data.medicines === 'string') {
+    data.medicines = data.medicines.split(/;|\n/).map((part) => {
+      const pieces = part.split(/,\s+/).map((x) => x.trim()).filter(Boolean);
+      const drugs = pieces.filter((p) => !isAdvice(p));
+      advice.push(...pieces.filter(isAdvice));
+      return drugs.join(', ');
+    }).filter(Boolean).join('; ');
+  }
+  if (Array.isArray(data.medications)) {
+    data.medications = data.medications.filter((m) => {
+      const s = m && typeof m === 'object' ? [m.name, m.dose].filter(Boolean).join(' ') : String(m ?? '');
+      if (!isAdvice(s)) return true;
+      advice.push(s);
+      return false;
+    });
+  }
+  if (!advice.length) return;
+  const have = typeof data.recommendations === 'string' ? data.recommendations.trim() : '';
+  const fresh = [...new Set(advice)].filter((a) => !flatWord(have).includes(flatWord(a)));
+  data.recommendations = [have, ...fresh].filter(Boolean).join('; ');
+}
+
+/** Tekshirilgan natijani diktantdagi aniq ma'lumot bilan to'ldiradi (model emas, qoida). */
+export function fillSpokenFacts(data, transcript) {
+  const out = { ...data };
+  if ('patient_name' in out && isEmptyLeaf(out.patient_name)) out.patient_name = nameFromDictation(transcript);
+  const vitals = extractVitals(normalizeUzbekNumbers(String(transcript ?? '')));
+  for (const [key, kind] of Object.entries(VITAL_KEYS)) {
+    if (key in out && vitals[kind] !== undefined) out[key] = String(vitals[kind]);
+  }
+  moveAdvice(out);
+  return out;
+}
+
 /** Foydalanuvchiga ko'rsatiladigan qisqa ogohlantirish matnlari */
 export function groundingWarnings(removed) {
   if (!removed.length) return [];
@@ -170,7 +238,10 @@ export function prepareScribeResult(result, transcript) {
       error: "AI diktantni maydonlarga ajrata olmadi (javob tuzilmasiz). Diktant matni saqlandi — yo'nalishni tekshirib, qaytadan urinib ko'ring yoki matnni tahrirlab yuboring.",
     };
   }
-  const { data, removed } = groundScribeResult(result, transcript);
+  const grounded = groundScribeResult(result, transcript);
+  const data = fillSpokenFacts(grounded.data, transcript);
+  // Qoida qayta to'ldirgan maydon "olib tashlandi" deb ko'rsatilmasin
+  const removed = grounded.removed.filter((p) => isEmptyLeaf(data[p]) || /[.[]/.test(p) || DRUG_KEYS.has(p));
   if (!hasContent(data)) {
     return {
       ok: false,
