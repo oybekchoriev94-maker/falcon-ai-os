@@ -13,8 +13,23 @@ import { normalizeUzbekOrthography } from '../core/uz-orthography.js';
 const t = (key, label, head, extra = {}) => ({ key, label, type: 'text', head, ...extra });
 const yn = (key, label, topic, detail) => ({ key, label, type: 'yesno', topic, detail });
 
+// Shifokorning haqiqiy iboralari: maydon nomini aytmaydi, ko'rsatkichning o'zini aytadi.
+// keep — ibora qiymatda qoladi.
+const VITALS = "arterial (?:qon )?(?:davleniya|bosim)(?:si|i)?|qon bosimi|tomir urishi|temperatura(?:si)?|(?:tana )?harorati|(?:bemorning )?(?:og'irligi|vazni)|артериальное давление";
+const HISTORY = "oxirgi hayzi?|(?:\\p{L}+chi )?homiladorligi|homila(?=[^.]{0,30}qimirla)";
+const ALLERGY = "dorilarga allergiya(?:si)?|allergiya(?:si)?|allergik anamnez(?:i)?";
+const OBSTETRIC = "homila(?:ning)? joylashuvi|homilaning (?:oldinda|oldin) kelgan qismi|положение плода|status obstetricus|акушерский статус";
+const said = (key, label, head) => t(key, label, head, { keep: true, alias: true });
+// Ma'muriy gaplar (manzil, telefon, ish joyi ...) tibbiy maydonga tushmasin — "maydonga tushmagan"ga boradi
+const ADMIN = said('unassigned', '', "kim tomonidan (?:jo'natilgan|yuborilgan)|adresi|manzili|telefon (?:nomeri|raqami)|lavozimi|ish joyi|erining|(?:doimiy )?poliklinikaga|shifokor|qabul qilingan vaqti|pasport");
+
 export const SECTION_FIELDS = {
   intake: [
+    ADMIN,
+    said('status_praesens', 'Status praesens', VITALS),
+    said('anamnesis_morbi', 'Anamnez morbi', HISTORY),
+    said('anamnesis_vitae', 'Anamnez vitae', ALLERGY),
+    said('status_localis', 'Status localis', OBSTETRIC),
     {
       key: 'brought_by', label: 'Keltirilishi', type: 'choice',
       options: [
@@ -27,13 +42,14 @@ export const SECTION_FIELDS = {
     t('complaint_pain_location', "Og'riq joylashuvi", "og'riq(?:ning)? (?:joylashuvi|joyi)|joylashuvi|локализация"),
     t('complaint_pain_character', "Og'riq xususiyati", "og'riq(?:ning)? xususiyati|xususiyati|характер боли"),
     t('complaint_pain_onset', 'Xuruj boshlanishi', "(?:og'riqli )?(?:xuruj|og'riq)(?:ning)? boshlanishi|начало (?:боли|приступа)"),
-    t('complaint_other', 'Boshqa shikoyatlar', "boshqa shikoyat(?:i|lari)?|другие жалобы"),
+    // "другие жалобы не предъявляет" — sarlavha emas, gapning o'zi
+    t('complaint_other', 'Boshqa shikoyatlar', "boshqa shikoyat(?:i|lari)?|другие жалобы(?!\\s+(?:не |нет|отсутств))"),
     t('anamnesis_morbi', 'Anamnez morbi', "anamnez(?:i)? morbi|kasallik (?:tarixi|anamnezi)|анамнез (?:заболевания|морби)"),
     t('anamnesis_vitae', 'Anamnez vitae', "anamnez(?:i)? vitae|hayot (?:anamnezi|tarixi)|анамнез жизни"),
     t('status_praesens', 'Status praesens', "status (?:praesens|presens|prezens)|статус презенс|объективно"),
     t('status_praesens', 'Status praesens', "umumiy (?:ahvoli|holati)|общее состояние", { keep: true, alias: true }),
     t('status_localis', 'Status localis', "status (?:lokalis|localis)|mahalliy holat|локальный статус"),
-    t('preliminary_diagnosis', 'Taxminiy tashxis', "(?:taxminiy|dastlabki) tashxisi?|предварительный диагноз|tashxisi?|диагноз"),
+    t('preliminary_diagnosis', 'Taxminiy tashxis', "(?:taxminiy|dastlabki|oxirgi vaqtdagi) tashxisi?|предварительный диагноз|tashxisi?|диагноз"),
   ],
   epi: [
     yn('infection_contact', 'Infeksion bemor bilan kontakt', /kontakt|muloqot|контакт/, 'infection_contact_details'),
@@ -48,14 +64,17 @@ export const SECTION_FIELDS = {
     t('management_plan', 'Olib borish tartibi', "olib borish (?:tartibi|rejasi)|план ведения"),
   ],
   doctor_exam: [
+    ADMIN,
+    said('objective_status', "Ob'ektiv ko'rik", `${VITALS}|${OBSTETRIC}`),
+    said('anamnesis', 'Anamnez', `${HISTORY}|${ALLERGY}`),
     t('complaints', 'Shikoyati', "shikoyat(?:i|lari)?|жалоб[ыа](?: на)?"),
     t('anamnesis', 'Anamnez', "anamnez(?:i)?(?: morbi| vitae)?|анамнез(?: заболевания| жизни)?"),
     t('objective_status', "Ob'ektiv ko'rik", "ob'?ektiv (?:ko'rik|holat)|status (?:praesens|presens|prezens)|объективно"),
     t('objective_status', "Ob'ektiv ko'rik", "umumiy (?:ahvoli|holati)|общее состояние", { keep: true, alias: true }),
     t('status_genitalis', 'Status genitalis', "status genitalis|tashqi jinsiy a'zolar|наружные половые органы"),
     t('speculum', "Ko'zguda ko'rik", "ko'zgu(?:da|lar yordamida)?(?: ko'rik| ko'rilganda)?|в зеркалах"),
-    t('vaginal_exam', 'Qin orqali ko\'rik (PV)', "qin orqali(?: ko'rik)?|bimanual(?: ko'rik)?|pe ?ve\\b|влагалищное исследование|бимануально"),
-    t('clinical_diagnosis', 'Klinik tashxis', "(?:klinik )?tashxisi?(?! asos)|(?:клинический )?диагноз"),
+    t('vaginal_exam', 'Qin orqali ko\'rik (PV)', "qin orqali(?: ko'rik)?|bimanual(?: ko'rik)?|pe ?ve\\b|влагалищное исследование|вагинальн(?:ый|ое) (?:статус|исследование)|бимануально"),
+    t('clinical_diagnosis', 'Klinik tashxis', "(?:(?:klinik|oxirgi vaqtdagi) )?tashxisi?(?! asos)|(?:клинический )?диагноз"),
     t('diagnosis_basis', 'Tashxis asosi', "tashxis(?:i)? asos(?:i|lash)|обоснование диагноза"),
     t('preop_epicrisis', 'Operatsiya oldi epikrizi', "operatsiya ?oldi epikriz(?:i)?|предоперационный эпикриз"),
     t('planned_operation', 'Rejalashtirilgan operatsiya', "rejalashtirilgan operatsiya|планируемая операция"),
@@ -93,7 +112,9 @@ function splitByHeadings(text, fields) {
       .replace(/^[\s:,.;—-]+|[\s,.;:—-]+$/g, '');
     if (value) values[m.f.key] = [values[m.f.key], value].filter(Boolean).join(' ');
   });
-  return { values, unassigned: text.slice(0, picked[0]?.at ?? text.length).replace(/[\s,;:—-]+$/, '') };
+  const lead = text.slice(0, picked[0]?.at ?? text.length).replace(/[\s,;:—-]+$/, '');
+  const { unassigned: admin, ...rest } = values;
+  return { values: rest, unassigned: [lead, admin].filter(Boolean).join(' ') };
 }
 
 const NO = /yo'q|\bemas\b|rad et|inkor|\p{L}+(?:magan|maydi|magani)(?!\p{L})|(?<!\p{L})(?:не|нет)(?!\p{L})|отрица/u;
