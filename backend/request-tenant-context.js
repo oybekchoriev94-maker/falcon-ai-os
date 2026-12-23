@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
+import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks';
 
 const tenantStorage = new AsyncLocalStorage();
 
@@ -49,6 +49,18 @@ async function cleanupStore(store) {
   } finally {
     client.release();
   }
+}
+
+/**
+ * Multer (multipart o'qish) keyingi handlerga o'tishda async kontekstni YO'QOTADI: tenant kontekstisiz
+ * RLS hech narsa qaytarmaydi ("Yotqizish topilmadi"). `next` chaqirilgan paytdagi kontekstga bog'lanadi.
+ */
+export function keepUploadContext(uploader) {
+  const wrap = (name) => (...args) => {
+    const middleware = uploader[name](...args);
+    return (req, res, next) => middleware(req, res, AsyncResource.bind(next));
+  };
+  return { single: wrap('single'), array: wrap('array'), fields: wrap('fields') };
 }
 
 /** Express middleware ichida tenant contextni keyingi handlerlarga bog'laydi. */
