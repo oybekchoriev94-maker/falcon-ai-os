@@ -13,10 +13,10 @@ import { normalizeUzbekOrthography } from '../core/uz-orthography.js';
 /** Bo'limlar qog'ozdagi tartibda. `voice` — ovozli to'ldirish ulangan bo'limlar. */
 export const SECTIONS = [
   { key: 'cover', title: 'Muqova', who: 'Qabulxona, shifokor' },
-  { key: 'intake', title: "Qabul bo'limidagi birlamchi ko'rik", who: 'Qabul shifokori', table: 'patient_intake_examinations' },
-  { key: 'epi', title: 'SanPIN epid-anamnez', who: 'Qabul shifokori', table: 'patient_epi_anamnesis' },
-  { key: 'doctor_exam', title: "Davolovchi vrach ko'rigi", who: 'Davolovchi shifokor', table: 'clinical_diagnoses' },
-  { key: 'head_review', title: "Bo'lim shifokori ko'rigi", who: "Bo'lim mudiri" },
+  { key: 'intake', title: "Qabul bo'limidagi birlamchi ko'rik", who: 'Qabul shifokori', table: 'patient_intake_examinations', voice: true },
+  { key: 'epi', title: 'SanPIN epid-anamnez', who: 'Qabul shifokori', table: 'patient_epi_anamnesis', voice: true },
+  { key: 'doctor_exam', title: "Davolovchi vrach ko'rigi", who: 'Davolovchi shifokor', table: 'clinical_diagnoses', voice: true },
+  { key: 'head_review', title: "Bo'lim shifokori ko'rigi", who: "Bo'lim mudiri", voice: true },
   { key: 'kundalik', title: "Kundalik (vrach ko'rigi)", who: 'Davolovchi shifokor', table: 'daily_notes', voice: true },
   { key: 'operation', title: "Operatsiya va tug'ruq bayonnomasi", who: 'Jarroh, akusher', table: 'operation_protocols' },
   { key: 'labs', title: 'Tekshiruv rejasi', who: 'Shifokor', table: 'lab_orders' },

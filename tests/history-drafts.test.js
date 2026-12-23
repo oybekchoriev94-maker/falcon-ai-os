@@ -95,7 +95,7 @@ describe('buildKundalikDraft', () => {
 
 describe('qoralama marshrutlari', () => {
   const draft = {
-    id: 'd1', admission_id: 'a1', patient_id: 'p1', raw_text: FULL, created_at: '2026-12-23T03:00:00Z',
+    id: 'd1', admission_id: 'a1', patient_id: 'p1', section: 'kundalik', raw_text: FULL, created_at: '2026-12-23T03:00:00Z',
     admission_status: 'active',
     data_json: { temperature: 36.6, checks: { general: 'qoniqarli' }, complaints: '', objective_note: '', treatment_plan: '' },
   };
@@ -143,7 +143,7 @@ describe('qoralama marshrutlari', () => {
     expect(calls.some((c) => /SET status = 'draft'/.test(c.sql))).toBe(true);
   });
   it('ovozi yo\'q bo\'limga diktant qabul qilinmaydi', async () => {
-    const r = await request(makeApp().app).post('/api/inpatient/admissions/a1/history/epi/voice').send({ raw_text: 'x' });
+    const r = await request(makeApp().app).post('/api/inpatient/admissions/a1/history/labs/voice').send({ raw_text: 'x' });
     expect(r.status).toBe(400);
   });
 });

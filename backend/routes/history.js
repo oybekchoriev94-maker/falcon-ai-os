@@ -9,6 +9,10 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   SECTIONS, parseKundalikChecks, extractExamText, sanitizeChecks, composeChecks, publicChecks, OBJECTIVE_KEYS,
 } from '../../ai/protocols/form003-sections.js';
+import {
+  SECTION_FIELDS, parseSection, sanitizeSection, confirmError, publicFields,
+} from '../../ai/protocols/form003-fields.js';
+import { writeSectionRecord } from '../services/history-records.js';
 import { normalizeUzbekNumbers } from '../../ai/core/uz-numbers.js';
 import { extractVitals } from '../../ai/core/clinical-extract.js';
 import { restoreUzbekApostrophes } from '../../ai/core/uz-medical-orthography.js';
@@ -86,7 +90,18 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
           count = Number(r?.n || 0);
         } else if (s.key === 'cover') count = 1;
         else if (s.key === 'head_review') count = adm.head_reviewed_at || adm.treatment_plan ? 1 : 0;
-        sections.push({ key: s.key, title: s.title, who: s.who, voice: !!s.voice, count, drafts: 0 });
+        let records = [];
+        if (SECTION_FIELDS[s.key]) {
+          if (s.table) {
+            records = await rows(
+              `SELECT * FROM ${s.table} WHERE tenant_id = $1 AND admission_id = $2 ORDER BY created_at DESC LIMIT 20`,
+              [tenantId, adm.id]);
+          } else if (count) records = [{ id: adm.id, treatment_plan: adm.treatment_plan, created_at: adm.head_reviewed_at }];
+        }
+        sections.push({
+          key: s.key, title: s.title, who: s.who, voice: !!s.voice, count, drafts: 0,
+          ...(SECTION_FIELDS[s.key] ? { fields: publicFields(s.key), records } : {}),
+        });
       }
 
       const drafts = (await rows(
@@ -131,7 +146,7 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
         if (req.file) {
           // AVVAL DISKKA — keyingi qadam yiqilsa ham diktant yo'qolmasin
           rec = await saveRecording(pool, {
-            tenantId, userId: req.user.id, source: 'obhod', refId: adm.id, patientId: adm.patient_id,
+            tenantId, userId: req.user.id, source: section.key === 'kundalik' ? 'obhod' : 'scribe', refId: adm.id, patientId: adm.patient_id,
             buffer: req.file.buffer, mime: req.file.mimetype, originalName: req.file.originalname, language,
           });
           const stt = await transcribe(req.file.buffer, req.file.originalname || 'audio.webm', { language });
@@ -147,8 +162,13 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
           await runWithTenantDbContext(tenantId, () => markTranscribed(pool, rec?.id, text));
         }
 
-        const run = await executeAgent('obhod-scribe', { text, language }, { tenantId, user: req.user });
-        const { data, aiFailed } = await buildKundalikDraft(text, run);
+        // Boshqa bo'limlar sarlavha bo'yicha so'zma-so'z taqsimlanadi — model chaqirilmaydi
+        let data;
+        let aiFailed = false;
+        if (section.key === 'kundalik') {
+          const run = await executeAgent('obhod-scribe', { text, language }, { tenantId, user: req.user });
+          ({ data, aiFailed } = await buildKundalikDraft(text, run));
+        } else data = parseSection(section.key, text);
 
         const id = uuidv4();
         // STT/LLM fetch()'laridan keyin tenant konteksti yo'qolishi mumkin
@@ -159,7 +179,7 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
           [id, tenantId, adm.id, adm.patient_id, section.key, JSON.stringify(data), text, req.user.id || null, userName(req)]
         ));
         // Xavfli ko'rsatkich tasdiqlashni kutmasdan ko'rsatiladi (ogohlantirish bazaga tasdiqlashda yoziladi)
-        const alerts = vitalAnomaly.handler(data)?.alerts || [];
+        const alerts = section.key === 'kundalik' ? vitalAnomaly.handler(data)?.alerts || [] : [];
         res.json({
           success: true, draft: { id, section: section.key, data_json: data, raw_text: text },
           ai_failed: aiFailed, alerts, recording_saved: req.file ? !!rec : null,
@@ -171,7 +191,8 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
     try {
       const tenantId = req.user.tenant_id;
       const draft = await one(
-        `SELECT d.id, d.admission_id, d.patient_id, d.data_json, d.raw_text, d.created_at, a.status AS admission_status
+        `SELECT d.id, d.admission_id, d.patient_id, d.section, d.data_json, d.raw_text, d.created_at,
+                a.status AS admission_status
            FROM history_drafts d JOIN admissions a ON a.id = d.admission_id AND a.tenant_id = d.tenant_id
           WHERE d.id = $1 AND d.tenant_id = $2 AND d.status = 'draft'`,
         [req.params.draftId, tenantId]
@@ -180,6 +201,37 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
       if (draft.admission_status === 'discharged') return res.status(409).json({ success: false, error: 'Bemor chiqarilgan' });
 
       const original = parseData(draft.data_json);
+
+      // Avval qoralamani band qilamiz: ikki marta bosilsa ikkita yozuv paydo bo'lmasin
+      const claim = async (recordId) => (await pool.query(
+        `UPDATE history_drafts SET status = 'confirmed', confirmed_by = $1, confirmed_by_name = $2,
+                confirmed_at = NOW(), record_id = $3
+          WHERE id = $4 AND tenant_id = $5 AND status = 'draft'`,
+        [req.user.id || null, userName(req), recordId, draft.id, tenantId]
+      )).rowCount;
+      const release = () => pool.query(
+        `UPDATE history_drafts SET status = 'draft', confirmed_by = NULL, confirmed_by_name = NULL,
+                confirmed_at = NULL, record_id = NULL WHERE id = $1 AND tenant_id = $2`,
+        [draft.id, tenantId]
+      );
+
+      if (draft.section !== 'kundalik') {
+        const section = SECTION_FIELDS[draft.section] && draft.section;
+        if (!section) return res.status(400).json({ success: false, error: "Noma'lum bo'lim" });
+        const data = sanitizeSection(section, { ...original, ...(req.body || {}) });
+        const problem = confirmError(section, data);
+        if (problem) return res.status(400).json({ success: false, error: problem });
+        const recordId = uuidv4();
+        if (!await claim(recordId)) return res.status(409).json({ success: false, error: 'Allaqachon tasdiqlangan' });
+        try {
+          await writeSectionRecord(pool, section, data, {
+            recordId, tenantId, admissionId: draft.admission_id, patientId: draft.patient_id,
+            userId: req.user.id || null, userName: userName(req), rawText: draft.raw_text, draftId: draft.id,
+          });
+        } catch (e) { await release(); throw e; }
+        return res.json({ success: true, data: { id: recordId }, alerts: [] });
+      }
+
       const data = draftFields({ ...original, ...(req.body || {}) });
       const vit = validateManualVitals(data);
       if (vit.error) return res.status(400).json({ success: false, error: vit.error });
@@ -190,15 +242,8 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
         return res.status(400).json({ success: false, error: "Qoralama bo'sh — tasdiqlanadigan ma'lumot yo'q" });
       }
 
-      // Avval qoralamani band qilamiz: ikki marta bosilsa ikkita yozuv paydo bo'lmasin
       const noteId = uuidv4();
-      const claimed = await pool.query(
-        `UPDATE history_drafts SET status = 'confirmed', confirmed_by = $1, confirmed_by_name = $2,
-                confirmed_at = NOW(), record_id = $3
-          WHERE id = $4 AND tenant_id = $5 AND status = 'draft'`,
-        [req.user.id || null, userName(req), noteId, draft.id, tenantId]
-      );
-      if (!claimed.rowCount) return res.status(409).json({ success: false, error: 'Allaqachon tasdiqlangan' });
+      if (!await claim(noteId)) return res.status(409).json({ success: false, error: 'Allaqachon tasdiqlangan' });
 
       try {
         await pool.query(
@@ -212,14 +257,7 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
             vit.values.saturation, complaints || null, objective || null, data.treatment_plan || null,
             draft.raw_text, JSON.stringify({ ...data, draft_id: draft.id, dictated: original })]
         );
-      } catch (e) {
-        await pool.query(
-          `UPDATE history_drafts SET status = 'draft', confirmed_by = NULL, confirmed_by_name = NULL,
-                  confirmed_at = NULL, record_id = NULL WHERE id = $1 AND tenant_id = $2`,
-          [draft.id, tenantId]
-        );
-        throw e;
-      }
+      } catch (e) { await release(); throw e; }
 
       const alerts = vitalAnomaly.handler(vit.values)?.alerts || [];
       if (alerts.length) {

@@ -163,10 +163,16 @@ export async function generateForm003Pdf(payload) {
         for (const it of intakes) {
           y = label(doc, y, 'Sana', fmtDateTime(it.examined_at));
           y = label(doc, y, 'Shifokor', it.doctor_name);
-          y = label(doc, y, 'Keltirilishi', it.brought_by);
+          y = label(doc, y, 'Keltirilishi', { ozi_kelgan: "O'zi kelgan", ttyo: 'Tez tibbiy yordam', boshqa_dpm: 'Boshqa muassasadan' }[it.brought_by] || it.brought_by);
           if (it.complaint_pain) y = para(doc, y, `Shikoyat: ${it.complaint_pain}`);
+          if (it.complaint_pain_location) y = para(doc, y, `Og'riq joylashuvi: ${it.complaint_pain_location}`);
+          if (it.complaint_pain_character) y = para(doc, y, `Og'riq xususiyati: ${it.complaint_pain_character}`);
+          if (it.complaint_pain_onset) y = para(doc, y, `Xuruj boshlanishi: ${it.complaint_pain_onset}`);
+          if (it.complaint_other) y = para(doc, y, `Boshqa shikoyatlar: ${it.complaint_other}`);
           if (it.anamnesis_morbi) y = para(doc, y, `Anamnez morbi: ${it.anamnesis_morbi}`);
+          if (it.anamnesis_vitae) y = para(doc, y, `Anamnez vitae: ${it.anamnesis_vitae}`);
           if (it.status_praesens) y = para(doc, y, `Status praesens: ${it.status_praesens}`);
+          if (it.status_localis) y = para(doc, y, `Status localis: ${it.status_localis}`);
           if (it.preliminary_diagnosis) y = label(doc, y, 'Taxminiy tashxis', it.preliminary_diagnosis);
           y += 4;
         }
@@ -184,7 +190,13 @@ export async function generateForm003Pdf(payload) {
           if (ep.had_surgery_6mo) flags.push('6oy jarrohlik');
           if (ep.parenteral_procedures) flags.push('parenteral');
           if (ep.cosmetic_services) flags.push('maishiy xizmat');
-          if (flags.length > 0) y = label(doc, y, 'Risklar', flags.join(', '));
+          if (ep.had_hospitalization) flags.push('kasalxonada davolangan');
+          y = label(doc, y, 'Risklar', flags.length ? flags.join(', ') : 'aniqlanmadi');
+          for (const [name, value] of [['Kontakt', ep.infection_contact_details], ['Safar', ep.travel_details],
+            ["O'tkazgan kasalliklar", ep.past_infections], ['Davolanish', ep.hospitalization_details],
+            ['Parenteral', ep.parenteral_details], ['Maishiy xizmat', ep.cosmetic_details]]) {
+            y = label(doc, y, name, value);
+          }
           if (ep.epi_diagnosis) y = label(doc, y, 'Tashxis', ep.epi_diagnosis);
           if (ep.management_plan) y = label(doc, y, 'Reja', ep.management_plan);
           y += 4;
