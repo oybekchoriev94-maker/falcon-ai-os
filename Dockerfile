@@ -5,7 +5,8 @@ RUN npm ci --production
 
 FROM node:22-alpine3.22
 WORKDIR /app
-RUN apk add --no-cache tini curl postgresql16-client gzip
+RUN apk add --no-cache tini curl postgresql16-client gzip font-dejavu \
+  && test -f /usr/share/fonts/dejavu/DejaVuSans-Bold.ttf
 COPY --from=builder /app/node_modules ./node_modules
 COPY server.js package.json knexfile.js ./
 COPY backend/ ./backend/

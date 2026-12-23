@@ -4,6 +4,8 @@ import express from 'express';
 import request from 'supertest';
 import { parseKundalikChecks, extractExamText, sanitizeChecks, composeChecks, OBJECTIVE_KEYS } from '../ai/protocols/form003-sections.js';
 import historyRoutes, { buildKundalikDraft } from '../backend/routes/history.js';
+import { extractVitals } from '../ai/core/clinical-extract.js';
+import { generateForm003Pdf } from '../backend/services/form003Generator.js';
 
 const FULL = "Shikoyati darmonsizlik, bosh aylanishi. Umumiy ahvoli qoniqarli. Teri va shilliq qavatlari och pushti. " +
   "Qorni yumshoq, og'riqsiz. Ichak peristaltikasi eshitiladi. Jigar va taloq kattalashmagan. " +
@@ -36,6 +38,20 @@ describe('parseKundalikChecks', () => {
   });
   it("STT apostrofni tushirsa ham ishlaydi", () => {
     expect(parseKundalikChecks('Qorni yumshoq, ogriqli')).toEqual({ abdomen: ['yumshoq', "og'riqli"] });
+  });
+});
+
+describe('nafas soni va 003 PDF shrifti', () => {
+  it('"nafas 18" o\'qiladi, mashqlar soni emas', () => {
+    expect(extractVitals('pulsi 72, nafas 18, saturatsiya 98%').respiration).toBe(18);
+    expect(extractVitals('nafas mashqlari 10 marta').respiration).toBeUndefined();
+  });
+  it('kirill matnli PDF TTF shrift bilan yig\'iladi', async () => {
+    const pdf = await generateForm003Pdf({
+      patient: { first_name: 'Синов', medical_record_number: '1' }, admission: {},
+      daily_notes: [{ date: '2026-12-23', objective_status: 'Состояние удовлетворительное' }],
+    });
+    expect(pdf.toString('latin1')).toContain('/FontFile2');
   });
 });
 
