@@ -13,7 +13,19 @@ import { vitalAnomaly, drugInteraction } from '../../ai/agents/safety-agents.js'
 import { runWithTenantDbContext } from '../request-tenant-context.js';
 import { normalizeUzbekNumbers } from '../../ai/core/uz-numbers.js';
 import { extractBP, extractVitals } from '../../ai/core/clinical-extract.js';
+import { groundScribeResult, groundingWarnings, isStructuredResult } from '../services/scribe-guard.js';
 import { sanitizeTemperature, sanitizePulse, sanitizeSaturation, sanitizeRespiration, sanitizeBloodPressure } from '../../ai/utils/medical-values.js';
+
+/** Smena — klinika vaqti bo'yicha (ilgari kechqurungi ovozli obhod ham "ertalab" deb yozilardi) */
+export function shiftNow(now = new Date()) {
+  const h = Number(new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit', hourCycle: 'h23', timeZone: process.env.TZ || 'Asia/Tashkent',
+  }).format(now));
+  if (h >= 5 && h < 12) return 'ertalab';
+  if (h >= 12 && h < 17) return 'kunduz';
+  if (h >= 17 && h < 22) return 'kechqurun';
+  return 'tun';
+}
 
 // Qo'lda kiritilgan hayotiy ko'rsatkichlar: mantiqsiz qiymat jim qabul qilinmaydi (xato qaytadi).
 // Ovozdan kelganda "375 -> 37.5" tuzatish bor, qo'lda yozilganda esa taxmin qilinmaydi.
@@ -537,7 +549,7 @@ export default function(pool, authMiddleware, checkRole, upload) {
          req.user?.id || null, req.user?.name || null,
          null, null,
          date || new Date().toISOString().split('T')[0],
-         shift || 'ertalab',
+         shift || shiftNow(),
          vit.values.temperature, vit.values.blood_pressure,
          vit.values.pulse, vit.values.respiration, vit.values.saturation,
          complaints || null, objective_status || null,
@@ -567,6 +579,61 @@ export default function(pool, authMiddleware, checkRole, upload) {
       }
 
       res.json({ success: true, data: { id }, message: 'Kuzatuv qo\'shildi' });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // PUT /api/inpatient/daily-notes/:id — ovozli obhodni shifokor tuzatishi.
+  // Ilgari tuzatish YANGI yozuv qo'shardi, AI ning tekshirilmagan yozuvi esa kartada qolib ketardi.
+  // Faqat yozgan shifokorning o'zi va faqat shu kuni. Asl diktant (raw_text) va AI ajratgani
+  // (data_json) o'zgarmaydi — nima aytilgani va nima tuzatilgani keyin ham ko'rinadi.
+  router.put('/inpatient/daily-notes/:id', authMiddleware, checkRole('ceo', 'admin', 'doctor'), async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const note = await qGet(
+        `SELECT n.id, n.doctor_id, n.patient_id, n.admission_id, a.status, (n.date = CURRENT_DATE) AS is_today
+           FROM daily_notes n JOIN admissions a ON a.id = n.admission_id AND a.tenant_id = n.tenant_id
+          WHERE n.id = $1 AND n.tenant_id = $2`,
+        [req.params.id, tenantId]
+      );
+      if (!note) return res.status(404).json({ success: false, error: 'Kuzatuv topilmadi' });
+      if (!note.doctor_id || String(note.doctor_id) !== String(req.user?.id)) {
+        return res.status(403).json({ success: false, error: 'Kuzatuvni faqat uni yozgan shifokor tuzata oladi' });
+      }
+      if (note.status === 'discharged' || !note.is_today) {
+        return res.status(409).json({ success: false, error: "Eski kuzatuvni o'zgartirib bo'lmaydi — yangi yozuv qo'shing" });
+      }
+      const b = req.body || {};
+      const vit = validateManualVitals(b);
+      if (vit.error) return res.status(400).json({ success: false, error: vit.error });
+
+      // Faqat yuborilgan maydonlar yangilanadi: ekranda ko'rinmagan qiymat jimgina o'chib ketmasin
+      const sets = [];
+      const params = [];
+      const setCol = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };
+      for (const k of ['temperature', 'blood_pressure', 'pulse', 'respiration', 'saturation']) {
+        if (b[k] !== undefined) setCol(k, vit.values[k]);
+      }
+      for (const k of ['complaints', 'objective_status', 'treatment_plan', 'notes', 'ai_summary']) {
+        if (b[k] !== undefined) setCol(k, b[k] || null);
+      }
+      if (!sets.length) return res.status(400).json({ success: false, error: "O'zgartirish yuborilmadi" });
+      params.push(note.id, tenantId);
+      await q(
+        `UPDATE daily_notes SET ${sets.join(', ')} WHERE id = $${params.length - 1} AND tenant_id = $${params.length}`,
+        params
+      );
+
+      // Tuzatilgan ko'rsatkich ham xavfsizlik tekshiruvidan o'tadi
+      const va = vitalAnomaly.handler(vit.values);
+      if (va?.alerts?.length) {
+        saveAlerts(pool, {
+          tenantId, patientId: note.patient_id, admissionId: note.admission_id,
+          sourceKind: 'daily_note', sourceId: note.id, agentName: 'vital-anomaly',
+        }, va.alerts).catch(() => {});
+      }
+      res.json({ success: true, data: { id: note.id }, message: 'Kuzatuv tuzatildi' });
     } catch (e) {
       res.status(500).json({ success: false, error: e.message });
     }
@@ -1271,7 +1338,7 @@ export default function(pool, authMiddleware, checkRole, upload) {
            VALUES ($1,$2,$3,$4,$5,$6,CURRENT_DATE,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
           [id, tenantId, admission_id, adm.patient_id,
            req.user?.id || null, req.user?.name || req.user?.username || null,
-           'ertalab',
+           shiftNow(),
            parsed.temperature ?? null, parsed.blood_pressure || null,
            parsed.pulse ?? null, parsed.respiration ?? null, parsed.saturation ?? null,
            parsed.complaints || null, parsed.objective_status || null, parsed.treatment_plan || null,
@@ -1836,6 +1903,8 @@ export default function(pool, authMiddleware, checkRole, upload) {
       for (const k of ['temperature', 'pulse', 'saturation']) { if (vit[k] !== undefined) { extracted[k] = vit[k]; ruleNumeric[k] = vit[k]; } }
 
       // LLM orqali chuqur tahlil qilishga urinish (agar tayyor bo'lsa)
+      let structured = false;
+      let warnings = [];
       try {
         const { llm } = await import('../../ai/engines/llm.js');
         const schemaHint = template_type === 'operation_protocol'
@@ -1848,17 +1917,27 @@ export default function(pool, authMiddleware, checkRole, upload) {
 
         const sysPrompt = `Siz tibbiyot bo'yicha sun'iy intellekt assistantsiz. Shifokor diktanti matnidan quyidagi JSON strukturada ma'lumotlarni ajratib bering. Faqat toza JSON formatida javob bering, hech qanday qo'shimcha so'zsiz.\nNamuna: ${schemaHint}`;
         const llmResult = await llm(sysPrompt, text, { temperature: 0.1 });
-        if (llmResult && typeof llmResult === 'object') {
-          Object.assign(extracted, llmResult, ruleNumeric);
+        if (isStructuredResult(llmResult)) {
+          // Diktantda yo'q qiymat tushmasin; modelning bo'sh/0 qiymati qoida topganini o'chirmasin.
+          const { data, removed } = groundScribeResult(llmResult, text);
+          for (const [k, v] of Object.entries(data)) {
+            if (v !== null && v !== undefined && v !== '' && v !== 0) extracted[k] = v;
+          }
+          Object.assign(extracted, ruleNumeric);
+          warnings = groundingWarnings(removed);
+          structured = true;
         }
       } catch (e) {
-        // Fallback qoidalari extract qilib beradi
+        // Fallback qoidalari extract qilib beradi; mijoz buni `structured: false` dan biladi
+        console.warn('[AI-HISTORY-FILL] LLM xatosi:', e.message);
       }
 
       res.json({
         success: true,
         template_type,
         data: extracted,
+        structured,
+        grounding_warnings: warnings,
         raw_text: text
       });
     } catch (e) {

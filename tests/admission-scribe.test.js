@@ -18,7 +18,12 @@ const { handler } = await import('../ai/agents/admission-scribe.js');
 
 const run = (fake) => {
   llmJson.mockResolvedValueOnce(fake);
-  return handler({ text: 'diktant matni' });
+  // Agent endi javobni diktantga tekshiradi, shuning uchun qiymatlar "aytilgan" bo'lishi kerak
+  return handler({ text: `diktant matni. ${Object.values(fake).join('. ')}` });
+};
+const runSpoken = (text, fake) => {
+  llmJson.mockResolvedValueOnce(fake);
+  return handler({ text });
 };
 
 beforeEach(() => llmJson.mockReset());

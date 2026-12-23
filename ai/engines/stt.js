@@ -12,6 +12,7 @@
 // ============================================================
 
 import { normalizeNumbersInText } from '../../backend/services/itn-normalizer.js';
+import { restoreUzbekApostrophes } from '../core/uz-medical-orthography.js';
 
 // ASOSIY STT — klinika kompyuteridagi GPU (SSH reverse tunnel orqali).
 // O'lchangan farq: 25s audio GPU'da 1.2s, VPS protsessorida ~9.4s (8x).
@@ -192,6 +193,12 @@ async function postToWhisper(audioBuffer, filename, opts) {
   }
 }
 
+/** Raqamlar + (o'zbekcha bo'lsa) tibbiy so'zlardagi tushib qolgan apostroflar. Asl matn `raw_text` da qoladi. */
+function cleanTranscript(rawText, language) {
+  const text = normalizeNumbersInText(rawText);
+  return language === 'uz' ? restoreUzbekApostrophes(text) : text;
+}
+
 export async function transcribe(audioBuffer, filename = 'audio.webm', opts = {}) {
   // Til siyosati: faqat o'zbek va rus. Boshqa til so'ralsa — aniq xato.
   const langCheck = validateLanguage(opts.language);
@@ -218,7 +225,7 @@ export async function transcribe(audioBuffer, filename = 'audio.webm', opts = {}
       }
       const data = await res.json();
       const rawText = data.text || '';
-      const text = normalizeNumbersInText(rawText);
+      const text = cleanTranscript(rawText, opts.language);
       return { text, raw_text: rawText, segments: data.segments || null, language: normalizeLanguage(opts.language), error: null };
     } catch (e) {
       // Lokal STT ishlamadi. Maxfiylik: cloud fallback faqat aniq ruxsat berilgan bo'lsa.
@@ -244,7 +251,7 @@ export async function transcribe(audioBuffer, filename = 'audio.webm', opts = {}
     });
     const data = await res.json();
     const rawText = data.text || '';
-    const text = normalizeNumbersInText(rawText);
+    const text = cleanTranscript(rawText, opts.language);
     return { text, raw_text: rawText, segments: data.segments || null, language: normalizeLanguage(opts.language), error: data.error?.message || null };
   } catch (e) {
     return { text: '', error: e.message };

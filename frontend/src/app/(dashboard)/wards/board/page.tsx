@@ -400,6 +400,8 @@ function ObhodDialog({ bed, onClose }: { bed: Bed | null; onClose: () => void })
   // o'qib, ma'nosiz matn chiqarardi (ai/engines/stt.js izohiga qarang).
   // O'sha matn keyin vitalAnomaly xavfsizlik agentiga tushardi.
   const [lang, setLang] = useState<"uz" | "ru">("uz");
+  // Ovozdan yaratilgan yozuv. Tuzatish SHU yozuvni yangilaydi, ikkinchisini yaratmaydi.
+  const [noteId, setNoteId] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [aiSummary, setAiSummary] = useState("");
   const [temp, setTemp] = useState("");
@@ -413,7 +415,7 @@ function ObhodDialog({ bed, onClose }: { bed: Bed | null; onClose: () => void })
   const streamRef = useRef<MediaStream | null>(null);
 
   function reset() {
-    setText(""); setAiSummary(""); setTemp(""); setBp(""); setPulse("");
+    setNoteId(null); setText(""); setAiSummary(""); setTemp(""); setBp(""); setPulse("");
     setComplaints(""); setPlan("");
   }
 
@@ -443,6 +445,7 @@ function ObhodDialog({ bed, onClose }: { bed: Bed | null; onClose: () => void })
           fd.append("language", lang);
           const res = await api.upload<{
             data: {
+              id: string;
               transcription: string;
               extracted: {
                 temperature?: number | null; blood_pressure?: string | null;
@@ -453,6 +456,7 @@ function ObhodDialog({ bed, onClose }: { bed: Bed | null; onClose: () => void })
           }>("/api/inpatient/daily-notes/voice", fd);
           if (!res.success) throw new Error(res.error);
           const ex = res.data.extracted;
+          setNoteId(res.data.id);
           setText(res.data.transcription || "");
           setAiSummary(ex.ai_summary || "");
           setTemp(ex.temperature != null ? String(ex.temperature) : "");
@@ -481,16 +485,19 @@ function ObhodDialog({ bed, onClose }: { bed: Bed | null; onClose: () => void })
   const saveEdits = useMutation({
     mutationFn: async () => {
       if (!bed?.admission_id) throw new Error("Yotqizish topilmadi");
-      const res = await api.post("/api/inpatient/daily-notes", {
-        admission_id: bed.admission_id,
+      const fields = {
         temperature: temp ? parseFloat(temp) : null,
         blood_pressure: bp || null,
         pulse: pulse ? parseInt(pulse, 10) : null,
         complaints: complaints || null,
         treatment_plan: plan || null,
         ai_summary: aiSummary || null,
-        raw_text: text || null,
-      });
+      };
+      const res = noteId
+        ? await api.put(`/api/inpatient/daily-notes/${noteId}`, fields)
+        : await api.post("/api/inpatient/daily-notes", {
+            ...fields, admission_id: bed.admission_id, raw_text: text || null,
+          });
       if (!res.success) throw new Error(res.error);
       return res;
     },

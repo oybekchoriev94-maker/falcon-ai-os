@@ -316,6 +316,9 @@ Bo'lim: **buxgalteriya**. Shartnoma davomi — haqiqatda ko'rsatilgan xizmatlar 
 
 ## Xulosa: TIZIMGA QO'SHILISHI KERAK BO'LGAN BO'LIMLAR
 
+> **Eskirgan (2026-12).** Quyidagi jadval va A–G bosqichlari tarix uchun qoldirilgan: ulardagi jadvallarning
+> ko'pi allaqachon qurilgan. Amaldagi holat va reja: [istoriya-003-reja.md](istoriya-003-reja.md).
+
 Yashilda — bor, sariqda — kengaytirish kerak, qizilda — yo'q va qo'shish kerak.
 
 | # | Bo'lim | Holat | Qo'shish rejasi |
