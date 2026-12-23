@@ -255,11 +255,11 @@ export async function generateForm003Pdf(payload) {
           if (n.pulse != null) vitals.push(`PS ${n.pulse}`);
           if (n.saturation != null) vitals.push(`SpO2 ${n.saturation}%`);
           if (vitals.length > 0) y = para(doc, y, vitals.join('  ·  '));
-          if (n.ai_summary) y = tinyPara(doc, y, n.ai_summary);
-          else {
-            if (n.complaints) y = tinyPara(doc, y, `Shikoyat: ${n.complaints}`);
-            if (n.treatment_plan) y = tinyPara(doc, y, `Reja: ${n.treatment_plan}`);
-          }
+          // Ilgari ob'ektiv ko'rik umuman chop etilmasdi, AI xulosasi esa qolgan hammasini almashtirardi
+          if (n.complaints) y = tinyPara(doc, y, `Shikoyat: ${n.complaints}`);
+          if (n.objective_status) y = tinyPara(doc, y, `Ko'rik: ${n.objective_status}`);
+          if (n.treatment_plan) y = tinyPara(doc, y, `Reja: ${n.treatment_plan}`);
+          if (!n.complaints && !n.objective_status && !n.treatment_plan && n.ai_summary) y = tinyPara(doc, y, n.ai_summary);
           y += 4;
         }
       }

@@ -216,9 +216,14 @@ const COMPLAINT_CLAUSE_RE = /shikoyat(?:i|lari)\s*[:,—-]?\s*(.+?)(?=;|\.(?!\d)
 function fixComplaints(data, transcript) {
   if (typeof data.complaints !== 'string') return;
   const name = new Set(wordsOf(nameFromDictation(transcript) || data.patient_name || ''));
-  const words = wordsOf(data.complaints);
-  const onlyName = words.length > 0 && words.every((w) => name.has(w) || w === 'bemor');
-  if (words.length && !onlyName) return;
+  // "Sinov testov, bosh og'rig'i" -> "bosh og'rig'i": boshidagi "bemor" va ism so'zlari shikoyat emas
+  let rest = data.complaints;
+  for (let m; (m = rest.match(/^\s*([\p{L}'’ʻʼ‘`]+)[\s,.:;—-]*/u));) {
+    const w = flatWord(m[1]);
+    if (w !== 'bemor' && !name.has(w)) break;
+    rest = rest.slice(m[0].length);
+  }
+  if (rest.trim()) { data.complaints = rest.trim(); return; }
   data.complaints = String(transcript ?? '').match(COMPLAINT_CLAUSE_RE)?.[1]?.trim() || '';
 }
 

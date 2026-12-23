@@ -188,6 +188,29 @@ describe('4. Yotqizish', () => {
       expect(r.status).toBe(400);
     });
 
+    it('istoriya qoralamasi tasdiqlanmaguncha kundalikka tushmaydi', async () => {
+      const count = async () => {
+        const r = await unsafeQuery.q('SELECT COUNT(*) AS n FROM daily_notes WHERE admission_id = $1', [admissionId]);
+        return Number((r.rows || r)[0].n);
+      };
+      const before = await count();
+      const d = await request(app).post(`/api/inpatient/admissions/${admissionId}/history/kundalik/voice`).set(as('doctor'))
+        .send({ raw_text: "Umumiy ahvoli qoniqarli. Qorni yumshoq. Harorati 36.7.", language: 'uz' });
+      expect(d.status).toBe(200);
+      expect(d.body.draft.data_json.checks.general).toBe('qoniqarli');
+      expect(await count()).toBe(before);
+
+      const c = await request(app).post(`/api/inpatient/history-drafts/${d.body.draft.id}/confirm`).set(as('doctor')).send({});
+      expect(c.status).toBe(200);
+      expect(await count()).toBe(before + 1);
+      const again = await request(app).post(`/api/inpatient/history-drafts/${d.body.draft.id}/confirm`).set(as('doctor')).send({});
+      expect(again.status).toBe(404);
+
+      const h = await request(app).get(`/api/inpatient/admissions/${admissionId}/history`).set(as('doctor'));
+      expect(h.status).toBe(200);
+      expect(h.body.sections.find((s) => s.key === 'kundalik').count).toBe(before + 1);
+    });
+
     it('dori tayinlanadi', async () => {
       const r = await request(app).post('/api/inpatient/prescriptions').set(as('doctor'))
         .send({ admission_id: admissionId, medicine_name: 'Oksitotsin', dosage: '5 birlik', route: 'tomir ichiga', frequency: '1 marta' });

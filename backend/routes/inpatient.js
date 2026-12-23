@@ -29,7 +29,7 @@ export function shiftNow(now = new Date()) {
 
 // Qo'lda kiritilgan hayotiy ko'rsatkichlar: mantiqsiz qiymat jim qabul qilinmaydi (xato qaytadi).
 // Ovozdan kelganda "375 -> 37.5" tuzatish bor, qo'lda yozilganda esa taxmin qilinmaydi.
-function validateManualVitals(b) {
+export function validateManualVitals(b) {
   const out = {};
   const spec = [
     ['temperature', sanitizeTemperature, 'Harorat (34–42 °C)', (v) => Number(v) >= 34 && Number(v) <= 42],
