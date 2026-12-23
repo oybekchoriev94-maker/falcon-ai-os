@@ -18,7 +18,7 @@
 
 import { normalizeNumbersInText } from './itn-normalizer.js';
 import { nameSpoken, toLatin, norm } from './voice-register-rules.js';
-import { extractVitals } from '../../ai/core/clinical-extract.js';
+import { extractVitals, pulseMayBeFetal } from '../../ai/core/clinical-extract.js';
 import { normalizeUzbekNumbers } from '../../ai/core/uz-numbers.js';
 
 const HAS_CYR = /[а-яёўқғҳ]/i;
@@ -235,6 +235,7 @@ export function fillSpokenFacts(data, transcript) {
   for (const [key, kind] of Object.entries(VITAL_KEYS)) {
     if (key in out && vitals[kind] !== undefined) out[key] = String(vitals[kind]);
   }
+  if ('pulse' in out && pulseMayBeFetal(transcript)) out.pulse = '';
   fixComplaints(out, transcript);
   moveAdvice(out);
   return out;
