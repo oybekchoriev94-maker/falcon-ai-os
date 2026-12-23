@@ -67,7 +67,10 @@ Operatsiya va tug'ruq bayonnomasi hamda tug'ruqdan keyingi istoriya qog'ozi 18 s
 - Birinchi ulanadigan bo'lim — kundalik, qog'ozdagi tayyor variantlar bilan: umumiy ahvol, teri, qorin, jigar-taloq, Pasternatskiy, ich kelishi, peshob, jarohat.
 - **Qabul:** obhod aytiladi, shablon belgilanadi, tasdiqlanmaguncha 003 PDF da ko'rinmaydi.
 
-### 3-bosqich. Ovozsiz bo'limlar
+### 3-bosqich. Ovozsiz bo'limlar — kod tayyor (operatsiya bayonnomasidan tashqari)
+
+Bu bo'limlarda model ishlatilmaydi: shifokor sarlavhani aytadi, gap so'zma-so'z shu maydonga tushadi
+(`ai/protocols/form003-fields.js`). Operatsiya va tug'ruq bayonnomasi qog'oz namunasi kelgach qo'shiladi.
 
 Tartib: birlamchi ko'rik → epid-anamnez → davolovchi vrach ko'rigi (Status genitalis, ko'zgu, PV) → bo'lim shifokori ko'rigi → operatsiya va tug'ruq bayonnomasi.
 

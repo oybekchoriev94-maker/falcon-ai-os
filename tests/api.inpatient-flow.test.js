@@ -211,6 +211,26 @@ describe('4. Yotqizish', () => {
       expect(h.body.sections.find((s) => s.key === 'kundalik').count).toBe(before + 1);
     });
 
+    it("bo'lim qoralamalari tasdiqlangach 003 jadvallariga yoziladi", async () => {
+      const dictations = {
+        intake: "O'zi keldi. Shikoyati: og'riq. Anamnez morbi: ikki kun. Taxminiy tashxis: homiladorlik",
+        epi: "Kontakt bo'lmagan. Sayohatga bormagan. Kasalxonada yotmagan. Qon quyilmagan. Operatsiya bo'lmagan. Ukol olmagan. Manikyur qildirmagan.",
+        doctor_exam: "Shikoyati: og'riq. Status genitalis: me'yorda. Klinik tashxis: homiladorlik",
+        head_review: 'Davolash rejasi: kuzatuv',
+      };
+      const url = `/api/inpatient/admissions/${admissionId}/history`;
+      for (const [section, raw_text] of Object.entries(dictations)) {
+        const d = await request(app).post(`${url}/${section}/voice`).set(as('doctor')).send({ raw_text });
+        expect(d.status).toBe(200);
+        const c = await request(app).post(`/api/inpatient/history-drafts/${d.body.draft.id}/confirm`).set(as('doctor')).send({});
+        expect(c.status).toBe(200);
+      }
+      const h = await request(app).get(url).set(as('doctor'));
+      for (const section of Object.keys(dictations)) {
+        expect(h.body.sections.find((s) => s.key === section).records.length).toBeGreaterThan(0);
+      }
+    });
+
     it('dori tayinlanadi', async () => {
       const r = await request(app).post('/api/inpatient/prescriptions').set(as('doctor'))
         .send({ admission_id: admissionId, medicine_name: 'Oksitotsin', dosage: '5 birlik', route: 'tomir ichiga', frequency: '1 marta' });
