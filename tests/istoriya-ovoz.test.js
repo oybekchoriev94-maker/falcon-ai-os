@@ -75,6 +75,25 @@ describe('nameFromDictation', () => {
   ])('%s -> "%s"', (t, e) => expect(nameFromDictation(t)).toBe(e));
 });
 
+describe('jonli ovoz sinovi (STT kichik harf va vergul bilan yozadi)', () => {
+  const t = "Bemor sinov testov, shikoyati, bosh og'rig'i va holsizlik 3 kundan beri, qon bosimi 130, 90, puls 90, tashxis arterial gipertenziya.";
+
+  it('ism, shikoyat va bosim to\'g\'ri chiqadi', () => {
+    const r = prepareScribeResult({ patient_name: '', complaints: 'Sinov testov', bp: '130, 90', pulse: '90', diagnosis: 'Arterial gipertenziya' }, t);
+    expect(r.data).toMatchObject({
+      patient_name: 'Sinov Testov', complaints: "bosh og'rig'i va holsizlik 3 kundan beri", bp: '130/90', pulse: '90',
+    });
+  });
+  it('to\'g\'ri shikoyatga tegilmaydi', () => {
+    expect(prepareScribeResult({ complaints: "bosh og'rig'i" }, t).data.complaints).toBe("bosh og'rig'i");
+  });
+  it("og'rigi -> og'rig'i", () => expect(fix("og'rigi va ogriq")).toBe("og'rig'i va og'riq"));
+  it('model haroratni tashlasa ham aytilgani olinadi', async () => {
+    llmJson.mockResolvedValueOnce({ complaints: "og'riq" });
+    expect((await admission({ text: "Tana harorati 36.8. Og'riq." })).fields.temperature_on_admission).toBe(36.8);
+  });
+});
+
 describe('admission-scribe: 003-forma muqovasi', () => {
   const text = "Bemor Sinova Testova. 2 soatdan beri qorin pastida tutqanoqli og'riq. Tashxis muddatidagi homiladorlik.";
 
