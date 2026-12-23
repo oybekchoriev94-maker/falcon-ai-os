@@ -997,6 +997,7 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
     scribeRoutes(pool, authMiddleware, checkRole, upload, serverError, logger));
   targetApp.use('/api/doctor', doctorViewRoutes(pool, authMiddleware, checkRole, upload));
   targetApp.use('/api/b2b', b2bRoutes(pool, authMiddleware, checkRole, validate, schemas, serverError, getPlatformPool()));
+  targetApp.use('/api/tma/voice-booking', aiLimiter);
   targetApp.use('/api/tma', tmaRoutes(pool, createBookingCore(pool, serverError), getPlatformPool()));
 
   function mountRoutes(prefix) {
