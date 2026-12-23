@@ -37,5 +37,7 @@ export function restoreUzbekApostrophes(text) {
       if (Object.hasOwn(EXACT, low)) return withCase(w, EXACT[low]);
       const hit = STEMS.find(([bad]) => low.startsWith(bad));
       return hit ? withCase(w, hit[1]) + w.slice(hit[0].length) : w;
-    });
+    })
+    // Ikkinchi g' alohida tushib qoladi: "og'rigi" -> "og'rig'i" ("og'riq" ga tegmaydi)
+    .replace(/([Oo]g'ri)g(?=[ia])/g, "$1g'");
 }

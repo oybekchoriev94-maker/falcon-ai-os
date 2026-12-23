@@ -18,7 +18,7 @@ const MONTH_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|
 /** Qon bosimi: "bosim 128/80", "bosim 160 ga 100" -> "160/100". Mantiqsiz qiymat -> null */
 export function extractBP(text) {
   const t = String(text || '').toLowerCase();
-  const re = /(?:bosim\w*|давлен\w*|\bад\b|\bad\b|\baqb\b|\bqb\b)[^\d]{0,25}(\d{2,3})\s*(?:\/|ga|дo|на|\\|-|:)?\s*(\d{2,3})/g;
+  const re = /(?:bosim\w*|давлен\w*|\bад\b|\bad\b|\baqb\b|\bqb\b)[^\d]{0,25}(\d{2,3})\s*(?:\/|ga|дo|на|\\|-|:|,)?\s*(\d{2,3})/g;
   let m;
   while ((m = re.exec(t))) {
     const s = Number(m[1]), d = Number(m[2]);
