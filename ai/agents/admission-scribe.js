@@ -20,6 +20,8 @@
 import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
 import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
+import { restoreUzbekApostrophes } from '../core/uz-medical-orthography.js';
+import { groundScribeResult } from '../../backend/services/scribe-guard.js';
 import {
   sanitizeTemperature, sanitizeHeight, sanitizeWeight, sanitizePhone,
 } from '../utils/medical-values.js';
@@ -85,6 +87,8 @@ const PROMPT =
   "• referring_clinic — FAQAT tashkilot nomi (\"Termiz shahar poliklinikasi\").\n" +
   "  DIQQAT: parhez stoli (\"birinchi stol\") bu maydonga TUSHMASIN — u ovqat " +
   "tartibi, muassasa emas.\n" +
+  "• complaints — bemorni NIMA bezovta qilyapti (og'riq, qon ketish, isitma, " +
+  "ko'ngil aynishi). Shikoyat HECH QACHON notes ga yozilmaydi.\n" +
   "\nTAKRORLAMANG: har bir gap FAQAT BITTA maydonga tushsin. Shikoyatni " +
   "complaints ga yozgan bo'lsangiz, uni anamnesis yoki notes ga QAYTA " +
   "yozmang. notes — faqat boshqa hech qaysi maydonga sig'magan ma'lumot " +
@@ -151,6 +155,34 @@ function takeNew(text, seen) {
   return out.join(' ');
 }
 
+const COMPLAINT_RE = /shikoyat|og'ri|tutqanoq|to'lg'oq|qon ket|ajralma|isitma|ko'ngl?i|qus(?:ish|moqda)|qayt qil|bosh(?:i)? aylan|holsiz|darmonsiz|nafas qis|yo'tal|shishgan|жалоб|бол(?:ь|и|ит)|тошнот|рвот|кровотеч/i;
+const NOT_COMPLAINT_RE = /tashxis|diagnoz|диагноз|parhez|reja|telefon/i;
+const isComplaint = (s) => COMPLAINT_RE.test(s) && !NOT_COMPLAINT_RE.test(s);
+
+/** Model shikoyatni bo'sh qoldirsa — uni o'zi yozgan izohdan, bo'lmasa diktantning o'zidan olamiz. */
+function rescueComplaints(result, text) {
+  const cur = String(result.complaints ?? '').trim();
+  if (cur) return { complaints: cur, notes: result.notes };
+  const notes = sentences(result.notes);
+  const moved = notes.filter(isComplaint);
+  if (moved.length) {
+    return { complaints: moved.join(' '), notes: notes.filter((s) => !isComplaint(s)).join(' ') };
+  }
+  if (isComplaint(String(result.anamnesis ?? ''))) return { complaints: '', notes: result.notes };
+  const spoken = sentences(text).filter((s) => s.length <= 200 && isComplaint(s));
+  return { complaints: spoken.join(' '), notes: result.notes };
+}
+
+/** "2 soatdan beri og'riq" -> "2 soat" (003-forma: kasallik boshlangandan o'tgan vaqt) */
+function onsetFrom(text) {
+  const m = text.match(/(\d{1,3})\s*(soat|kun|hafta|oy|yil)dan\s+(?:beri|buyon)/i);
+  return m ? `${m[1]} ${m[2].toLowerCase()}` : '';
+}
+
+// Diktantga tekshiriladigan maydonlar. Ism, telefon, parhez va <select> maydonlari o'z tekshiruviga ega.
+const GROUNDED = ['diagnosis_initial', 'referral_diagnosis', 'complaints', 'anamnesis', 'time_since_onset',
+  'treatment_plan', 'notes', 'height_cm', 'weight_kg', 'temperature_on_admission'];
+
 export const name = 'admission-scribe';
 export const description =
   'Statsionarga yotqizish diktantini 003-forma maydonlariga ajratadi (taklif sifatida).';
@@ -168,13 +200,13 @@ export async function handler(input) {
   // Sonlarni modelga yetmasdan raqamga aylantiramiz (lokal model "yigirma oktyabr" ni adashtiradi).
   const modelText = normalizeUzbekNumbers(input.text);
 
-  const result = await llmJson(
+  const answer = await llmJson(
     PROMPT,
     input.patient_name ? `Bemor: ${input.patient_name}\n\nDiktant:\n${modelText}` : modelText,
     { timeoutMs: 25000 }
   );
 
-  if (!result || typeof result !== 'object') {
+  if (!answer || typeof answer !== 'object') {
     // LLM ishlamasa ham diktant YO'QOLMASLIGI kerak — shifokor xom
     // matnni ko'radi va formani o'zi to'ldiradi.
     return {
@@ -183,7 +215,13 @@ export async function handler(input) {
     };
   }
 
-  const str = (k) => String(result[k] ?? '').trim();
+  // Diktantda izi yo'q tashxis/raqam bo'shatiladi — bo'sh maydonni shifokor ko'radi, to'qilganini sezmaydi.
+  const { data: checked, removed } = groundScribeResult(
+    Object.fromEntries(GROUNDED.map((k) => [k, answer[k]])), modelText);
+  const result = { ...answer, ...checked };
+  Object.assign(result, rescueComplaints(result, modelText));
+
+  const str = (k) => restoreUzbekApostrophes(String(result[k] ?? '').trim());
 
   /** Faqat formadagi <select> da mavjud qiymatni qaytaramiz. LLM boshqa
    *  so'z aytsa bo'sh qoldiramiz — noto'g'ri tanlangan variant bo'sh
@@ -225,7 +263,7 @@ export async function handler(input) {
                           admissionType === 'tez_yordam',
       complaints,
       anamnesis,
-      time_since_onset:   str('time_since_onset'),
+      time_since_onset:   str('time_since_onset') || onsetFrom(modelText),
       referring_clinic:   clinic,
       referral_diagnosis: str('referral_diagnosis'),
       transport_type:     pickEnum(result.transport_type,
@@ -246,5 +284,6 @@ export async function handler(input) {
     },
     raw_text: input.text,
     structured: true,
+    cleared: removed,
   };
 }
