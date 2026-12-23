@@ -64,6 +64,7 @@ const DOCTOR_MATCHES: Record<string, (s: KioskService) => boolean> = {
   // services_catalog.specialty = 'reproduktolog' bilan belgilangan.
   reproduktolog: (s) => s.specialty === "reproduktolog",
   xirurg: (s) => s.specialty === "xirurg",
+  terapevt: (s) => s.specialty === "terapevt",
   laborant: (s) => (s.category || "").startsWith("Laboratoriya"),
   fizioterapevt: (s) => s.category === "Fizioterapiya",
   ekg: (s) => s.category === "Diagnostika",
@@ -151,6 +152,7 @@ const DEPT_LABEL: Record<string, string> = {
   reproduktolog: "Reproduktolog",
   xirurg: "Xirurg",
   therapy: "Terapevt",
+  terapevt: "Terapevt",
 };
 export function deptLabel(n: string) {
   return DEPT_LABEL[n] || n;

@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { createPayment } from '../services/payment-gateway.js';
 import { upsertPatientByPhone } from '../services/patient-store.js';
 import { checkInAppointment } from '../services/appointment-checkin.js';
+import { callAppointment } from '../services/appointment-call.js';
 import { listConsultations } from '../services/consultation-catalog.js';
 import { getPlatformPool } from '../db.js';
 import { bindTenantDbContext } from '../request-tenant-context.js';
@@ -463,6 +464,19 @@ export default function bookingRoutes(pool, authMiddleware, telegramOrJwtAuth, s
       res.json({ success: true, already: r.already, queue_position: r.queue_position ?? null, appointment: r.appointment });
     } catch (e) {
       res.status(e.status || 500).json({ success: false, error: e.message, code: e.code });
+    }
+  });
+
+  // POST /call — kelgan bemorni qabulga chaqirish; done: true — qabul tugadi
+  const callSchema = z.object({ id: z.union([z.string(), z.number()]), done: z.boolean().optional() });
+  router.post('/call', authMiddleware, async (req, res) => {
+    const parsed = callSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ success: false, error: 'id kerak' });
+    try {
+      await callAppointment(pool, { tenantId: tid(req), appointmentId: parsed.data.id, done: parsed.data.done });
+      res.json({ success: true });
+    } catch (e) {
+      res.status(e.status || 500).json({ success: false, error: e.message });
     }
   });
 
