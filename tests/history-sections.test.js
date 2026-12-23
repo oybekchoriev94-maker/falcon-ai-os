@@ -70,6 +70,11 @@ describe("shifokor va bo'lim mudiri", () => {
       clinical_diagnosis: 'mioma', diagnosis_basis: 'UZI xulosasi', anesthesia_plan: 'spinal',
     });
   });
+  it('"tashxisi" shakli ham sarlavha, "tashxisi asosi" alohida', () => {
+    const d = parseSection('doctor_exam', 'Bimanual: bachadon kattalashgan. Klinik tashxisi: mioma. Tashxisi asosi: UZI.');
+    expect(d).toMatchObject({ vaginal_exam: 'bachadon kattalashgan', clinical_diagnosis: 'mioma', diagnosis_basis: 'UZI' });
+    expect(parseSection('intake', 'Taxminiy tashxisi: mioma').preliminary_diagnosis).toBe('mioma');
+  });
   it("sarlavhasiz reja ham davolash rejasiga tushadi", () => {
     expect(parseSection('head_review', 'Kuzatuv davom ettirilsin').treatment_plan).toBe('Kuzatuv davom ettirilsin');
   });

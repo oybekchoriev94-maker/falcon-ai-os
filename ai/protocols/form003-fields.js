@@ -33,7 +33,7 @@ export const SECTION_FIELDS = {
     t('status_praesens', 'Status praesens', "status (?:praesens|presens|prezens)|статус презенс|объективно"),
     t('status_praesens', 'Status praesens', "umumiy (?:ahvoli|holati)|общее состояние", { keep: true, alias: true }),
     t('status_localis', 'Status localis', "status (?:lokalis|localis)|mahalliy holat|локальный статус"),
-    t('preliminary_diagnosis', 'Taxminiy tashxis', "(?:taxminiy|dastlabki) tashxis|предварительный диагноз|tashxis|диагноз"),
+    t('preliminary_diagnosis', 'Taxminiy tashxis', "(?:taxminiy|dastlabki) tashxisi?|предварительный диагноз|tashxisi?|диагноз"),
   ],
   epi: [
     yn('infection_contact', 'Infeksion bemor bilan kontakt', /kontakt|muloqot|контакт/, 'infection_contact_details'),
@@ -55,7 +55,7 @@ export const SECTION_FIELDS = {
     t('status_genitalis', 'Status genitalis', "status genitalis|tashqi jinsiy a'zolar|наружные половые органы"),
     t('speculum', "Ko'zguda ko'rik", "ko'zgu(?:da|lar yordamida)?(?: ko'rik| ko'rilganda)?|в зеркалах"),
     t('vaginal_exam', 'Qin orqali ko\'rik (PV)', "qin orqali(?: ko'rik)?|bimanual(?: ko'rik)?|pe ?ve\\b|влагалищное исследование|бимануально"),
-    t('clinical_diagnosis', 'Klinik tashxis', "(?:klinik )?tashxis(?!i? asos)|(?:клинический )?диагноз"),
+    t('clinical_diagnosis', 'Klinik tashxis', "(?:klinik )?tashxisi?(?! asos)|(?:клинический )?диагноз"),
     t('diagnosis_basis', 'Tashxis asosi', "tashxis(?:i)? asos(?:i|lash)|обоснование диагноза"),
     t('preop_epicrisis', 'Operatsiya oldi epikrizi', "operatsiya ?oldi epikriz(?:i)?|предоперационный эпикриз"),
     t('planned_operation', 'Rejalashtirilgan operatsiya', "rejalashtirilgan operatsiya|планируемая операция"),
