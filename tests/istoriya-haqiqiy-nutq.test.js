@@ -1,6 +1,7 @@
 // Shifokorlarning haqiqiy gapirish uslubi (gaplar O'YLAB TOPILGAN — bemor ma'lumoti emas).
 import { describe, it, expect } from 'vitest';
-import { extractVitals, extractBP } from '../ai/core/clinical-extract.js';
+import { extractVitals, extractBP, applyVitals } from '../ai/core/clinical-extract.js';
+import { fillSpokenFacts } from '../backend/services/scribe-guard.js';
 import { parseSection, publicFields } from '../ai/protocols/form003-fields.js';
 
 describe("puls va bosim: noto'g'ri raqam puls bo'lib yozilmasin", () => {
@@ -58,5 +59,21 @@ describe('sarlavhalar', () => {
   it('"Вагинальный статус" — qin orqali ko\'rik', () => {
     const d = parseSection('doctor_exam', 'Жалобы на боли. Вагинальный статус: шейка укорочена.');
     expect(d.vaginal_exam).toMatch(/шейка укорочена/);
+  });
+});
+
+describe('homila yurak urishi modeldan ham ona pulsi bo\'lib o\'tmaydi', () => {
+  const fetal = "Homila bo'ylama. Yurak urishi 142 ta.";
+
+  it('obhod: model aytgan puls bo\'shatiladi', () => {
+    expect(applyVitals({ pulse: 142 }, fetal).fields.pulse).toBeNull();
+  });
+
+  it('scribe: model aytgan puls bo\'shatiladi', () => {
+    expect(fillSpokenFacts({ pulse: '142' }, fetal).pulse).toBe('');
+  });
+
+  it('ona pulsi aytilgan bo\'lsa o\'sha qoladi', () => {
+    expect(applyVitals({ pulse: 142 }, `Tomir urishi 76. ${fetal}`).fields.pulse).toBe(76);
   });
 });
