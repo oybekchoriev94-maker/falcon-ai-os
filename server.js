@@ -32,7 +32,7 @@ import { auditLog } from './backend/audit.js';
 import { checkSubscription, requireFeature, checkAiLimit, checkDoctorLimit } from './backend/subscription-middleware.js';
 import { tenantRateLimit } from './backend/tenant-rate-limit.js';
 import { correlationIdMiddleware } from './middleware/correlation.js';
-import { runWithTenantDbContext } from './backend/request-tenant-context.js';
+import { runWithTenantDbContext, keepUploadContext } from './backend/request-tenant-context.js';
 import { validateProductionEnvironment } from './backend/production-env.js';
 import { initCache, disconnectCache } from './backend/cache.js';
 import { logger, pinoHttpMiddleware } from './backend/logger.js';
@@ -951,7 +951,7 @@ app.get('/metrics', authMiddleware, checkRole('superadmin'), metricsEndpoint);
 // ============================================================
 // SUBSCRIPTION ROUTES
 // ============================================================
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const upload = keepUploadContext(multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }));
 
 const mountedApps = new WeakSet();
 const finalizedApps = new WeakSet();
