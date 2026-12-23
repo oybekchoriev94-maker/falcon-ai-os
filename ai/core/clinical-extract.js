@@ -228,6 +228,12 @@ function maternalPulse(t) {
   return undefined;
 }
 
+/** Homila tilga olingan, lekin ona pulsi aytilmagan: modelning "puls"i homilaniki bo'lishi mumkin — ishonilmaydi */
+export function pulseMayBeFetal(text) {
+  const t = String(text ?? '').toLowerCase();
+  return FETAL.test(t) && maternalPulse(t) === undefined;
+}
+
 /** Diktantdan qoida bilan: {temperature, pulse, respiration, saturation} (topilmaganlari yo'q). */
 export function extractVitals(text) {
   const t = String(text ?? '').toLowerCase().replace(/[’‘`ʻʼ´]/g, "'")
@@ -266,7 +272,7 @@ export function applyVitals(model, text) {
     if (rule[k] !== undefined) { out[k] = rule[k]; verified.push(k); continue; }
     const v = model?.[k];
     if (v === null || v === undefined || v === '') continue;
-    if (numsOf(v).every((n) => known.has(n))) continue;
+    if (numsOf(v).every((n) => known.has(n)) && !(k === 'pulse' && pulseMayBeFetal(text))) continue;
     out[k] = null; cleared.push(k);
   }
   return { fields: out, verified, cleared };

@@ -12,7 +12,7 @@ import { saveAlerts, fetchActiveMeds, fetchAllergies } from '../services/alerts.
 import { vitalAnomaly, drugInteraction } from '../../ai/agents/safety-agents.js';
 import { runWithTenantDbContext } from '../request-tenant-context.js';
 import { normalizeUzbekNumbers } from '../../ai/core/uz-numbers.js';
-import { extractBP, extractVitals } from '../../ai/core/clinical-extract.js';
+import { extractBP, extractVitals, pulseMayBeFetal } from '../../ai/core/clinical-extract.js';
 import { groundScribeResult, groundingWarnings, isStructuredResult } from '../services/scribe-guard.js';
 import { sanitizeTemperature, sanitizePulse, sanitizeSaturation, sanitizeRespiration, sanitizeBloodPressure } from '../../ai/utils/medical-values.js';
 
@@ -1865,9 +1865,6 @@ export default function(pool, authMiddleware, checkRole, upload) {
       const tempMatch = text.match(/(?:t°?|tana\s*harorat[a-z]*|harorat[a-z]*|temperatura[a-z]*)[:\s]*(\d{2}(?:[.,]\d)?)/i);
       if (tempMatch) extracted.temperature = parseFloat(tempMatch[1].replace(',', '.'));
 
-      const pulseMatch = text.match(/(?:puls|ps|yurak\s*urishi)[:\s]*(\d{2,3})/i);
-      if (pulseMatch) extracted.pulse = parseInt(pulseMatch[1], 10);
-
       const satMatch = text.match(/(?:saturatsiya|spo2)[:\s]*(\d{2,3})%?/i);
       if (satMatch) extracted.saturation = parseInt(satMatch[1], 10);
 
@@ -1931,6 +1928,9 @@ export default function(pool, authMiddleware, checkRole, upload) {
         // Fallback qoidalari extract qilib beradi; mijoz buni `structured: false` dan biladi
         console.warn('[AI-HISTORY-FILL] LLM xatosi:', e.message);
       }
+
+      // Model ham homila yurak urishini ona pulsi deb yozishi mumkin
+      if (pulseMayBeFetal(text)) delete extracted.pulse;
 
       res.json({
         success: true,
