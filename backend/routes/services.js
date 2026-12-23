@@ -46,7 +46,8 @@ export default function servicesRoutes(pool, authMiddleware, checkRole, serverEr
       const activeOnly = String(req.query.active_only || '') === 'true';
       const specialty = req.query.specialty ? String(req.query.specialty).trim().toLowerCase() : null;
       const params = [tenantId];
-      let where = 'tenant_id = $1';
+      // Ombor mollari xizmat emas — hech bir ro'yxatda ko'rsatilmaydi (065-migratsiya)
+      let where = "tenant_id = $1 AND COALESCE(category, '') <> 'Dori-darmon va muolajalar'";
       if (activeOnly) where += ' AND active = TRUE';
       if (specialty) { params.push(specialty); where += ` AND specialty = $${params.length}`; }
       const rows = await q(

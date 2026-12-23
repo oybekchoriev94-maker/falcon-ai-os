@@ -8,6 +8,7 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   CheckCircle2,
+  Megaphone,
   XCircle,
   Stethoscope,
   Clock,
@@ -433,6 +434,19 @@ export default function ReceptionPage() {
     onError: (err: Error) => toast.error(err.message || "Xatolik"),
   });
 
+  const callMutation = useMutation({
+    mutationFn: async (v: { id: number; done?: boolean }) => {
+      const res = await api.post("/api/booking/call", v);
+      if (!res.success) throw new Error(res.error);
+      return res;
+    },
+    onSuccess: (_res, v) => {
+      toast.success(v.done ? "Qabul yakunlandi" : "Bemor chaqirildi");
+      queryClient.invalidateQueries({ queryKey: ["booking-list"] });
+    },
+    onError: (err: Error) => toast.error(err.message || "Xatolik"),
+  });
+
   const cancelMutation = useMutation({
     mutationFn: async (id: number) => {
       const res = await api.post("/api/booking/cancel", { id });
@@ -646,6 +660,16 @@ export default function ReceptionPage() {
                       disabled={checkinMutation.isPending}
                     >
                       <UserCheck className="size-3.5" /> Keldi
+                    </Button>
+                  )}
+                  {a.arrived_at && (a.status === "scheduled" || a.status === "confirmed") && (
+                    <Button size="sm" variant="outline" onClick={() => callMutation.mutate({ id: a.id })} disabled={callMutation.isPending}>
+                      <Megaphone className="size-3.5" /> Chaqirish
+                    </Button>
+                  )}
+                  {a.arrived_at && a.status === "in_progress" && (
+                    <Button size="sm" variant="outline" onClick={() => callMutation.mutate({ id: a.id, done: true })} disabled={callMutation.isPending}>
+                      <CheckCircle2 className="size-3.5" /> Qabul tugadi
                     </Button>
                   )}
                   {a.payment_status === "pending" && (
