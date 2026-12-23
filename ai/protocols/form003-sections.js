@@ -19,6 +19,7 @@ export const SECTIONS = [
   { key: 'head_review', title: "Bo'lim shifokori ko'rigi", who: "Bo'lim mudiri", voice: true },
   { key: 'kundalik', title: "Kundalik (vrach ko'rigi)", who: 'Davolovchi shifokor', table: 'daily_notes', voice: true },
   { key: 'operation', title: "Operatsiya va tug'ruq bayonnomasi", who: 'Jarroh, akusher', table: 'operation_protocols' },
+  { key: 'birth', title: "Tug'ruq tarixi (096)", who: 'Akusher, doya', voice: true },
   { key: 'labs', title: 'Tekshiruv rejasi', who: 'Shifokor', table: 'lab_orders' },
   { key: 'medications', title: "Dori varag'i", who: 'Shifokor, hamshira', table: 'prescriptions' },
   { key: 'final', title: 'Yakuniy xulosa', who: 'Uch imzo', table: 'discharges' },

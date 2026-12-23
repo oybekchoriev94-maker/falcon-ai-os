@@ -64,6 +64,7 @@ export default function cashierRoutes(pool, authMiddleware, checkRole, serverErr
     const clinic = await qGet('SELECT name, address, phone FROM tenants WHERE id = $1', [tenantId]);
     const innRow = await qGet("SELECT value FROM clinic_settings WHERE tenant_id = $1 AND key = 'inn'", [tenantId]);
     const logoRow = await qGet("SELECT value FROM clinic_settings WHERE tenant_id = $1 AND key = 'logo_url'", [tenantId]);
+    const socialsRow = await qGet("SELECT value FROM clinic_settings WHERE tenant_id = $1 AND key = 'socials'", [tenantId]);
     return {
       receipt_number: p.receipt_number,
       payment_id: p.id,
@@ -72,6 +73,7 @@ export default function cashierRoutes(pool, authMiddleware, checkRole, serverErr
       clinic_phone: clinic?.phone || '',
       clinic_inn: innRow?.value || '',
       clinic_logo: logoRow?.value || '',
+      clinic_socials: socialsRow?.value || '',
       patient_name: p.a_patient || p.patient_name || 'Bemor',
       doctor_name: p.doctor_name || '',
       service_name: p.service_name || p.description || 'Xizmat',
@@ -524,7 +526,7 @@ function fmtDate(d) {
 }
 
 /** 80mm termal printerga mojlangan chek. Brauzerdan Ctrl+P yoki auto-print. */
-function renderReceiptHtml(r) {
+export function renderReceiptHtml(r) {
   const line = '<div class="line"></div>';
   return `<!DOCTYPE html>
 <html lang="uz"><head><meta charset="utf-8">
@@ -580,6 +582,7 @@ function renderReceiptHtml(r) {
   ${line}
   ${r.cashier_name ? `<div class="sm muted">Kassir: ${esc(r.cashier_name)}</div>` : ''}
   <div class="center sm muted" style="margin-top:6px">Xaridingiz uchun rahmat!</div>
+  ${r.clinic_socials ? `<div class="center sm muted">Telegram / Instagram: ${esc(r.clinic_socials)}</div>` : ''}
   <div class="center sm muted">Falcon AI OS</div>
 </div>
 <button class="btn noprint" onclick="window.print()">🖨️ Chekni chop etish</button>

@@ -8,6 +8,7 @@
 
 import { restoreUzbekApostrophes } from '../core/uz-medical-orthography.js';
 import { normalizeUzbekOrthography } from '../core/uz-orthography.js';
+import { FORM096_FIELDS } from './form096-fields.js';
 
 // head — sarlavha (faqat gap/bo'lak boshida); keep — sarlavha so'zi qiymatning o'zida qoladi
 const t = (key, label, head, extra = {}) => ({ key, label, type: 'text', head, ...extra });
@@ -24,6 +25,7 @@ const said = (key, label, head) => t(key, label, head, { keep: true, alias: true
 const ADMIN = said('unassigned', '', "kim tomonidan (?:jo'natilgan|yuborilgan)|adresi|manzili|telefon (?:nomeri|raqami)|lavozimi|ish joyi|erining|(?:doimiy )?poliklinikaga|shifokor|qabul qilingan vaqti|pasport");
 
 export const SECTION_FIELDS = {
+  birth: FORM096_FIELDS,
   intake: [
     ADMIN,
     said('status_praesens', 'Status praesens', VITALS),
@@ -89,6 +91,7 @@ export const SECTION_FIELDS = {
 export function publicFields(section) {
   return (SECTION_FIELDS[section] || []).filter((f) => !f.alias).map((f) => ({
     key: f.key, label: f.label, type: f.type,
+    ...(f.group ? { group: f.group } : {}),
     ...(f.options ? { options: f.options.map((o) => ({ value: o.value, label: o.label })) } : {}),
   }));
 }
