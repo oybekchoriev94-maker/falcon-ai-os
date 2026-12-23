@@ -2,11 +2,18 @@
 // FALCON AI OS — 003-forma A4 chop etish (barcha bo'limlar).
 // Yotqizishning to'liq statsionar kartasini PDF qilib yig'adi.
 // ============================================================
+import fs from 'node:fs';
 import PDFDocument from 'pdfkit';
 
 const MARGIN = 40;
-const FONT_REG = 'Helvetica';
-const FONT_BOLD = 'Helvetica-Bold';
+// Helvetica kirill va "№" ni buzadi — tizimdagi TTF kerak (imijda: apk font-dejavu)
+const FONT_PAIRS = [
+  ['/usr/share/fonts/dejavu/DejaVuSans.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf'],
+  ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'],
+  ['C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/arialbd.ttf'],
+];
+const [FONT_REG, FONT_BOLD] = FONT_PAIRS.find((pair) => pair.every((f) => fs.existsSync(f)))
+  || ['Helvetica', 'Helvetica-Bold'];
 
 function ln(doc, y, thick = 0.5) {
   doc.moveTo(MARGIN, y).lineTo(doc.page.width - MARGIN, y).lineWidth(thick).stroke();
