@@ -154,11 +154,12 @@ export function groundScribeResult(result, transcript) {
 
 // ── Diktantda ANIQ aytilgan, lekin model o'tkazib yuborgan ma'lumotlar ───────
 const SURNAME_RE = /^(.{2,}?(?:ov|ev|yev|ova|eva|yeva|zoda))(?:ning|ga|ni|dan|da)?$/i;
-const NOT_NAME = /^(shifokor|doktor|vrach|akusher|ginekolog|hamshira|laborant|bemor)/i;
+const NOT_NAME = /^(shifokor|doktor|vrach|akusher|ginekolog|hamshira|laborant|bemor|shikoyat|ayol|erkak|yosh)/i;
+const capital = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /**
- * "Bemor Sinov Testov, 45 yosh" -> "Sinov Testov". Faqat "bemor" so'zidan keyin darhol kelgan, bosh harfli
- * va kamida bittasi familiya qo'shimchali (-ov/-ova/...) so'zlar. Shubhali bo'lsa ''.
+ * "Bemor sinov testov, 45 yosh" -> "Sinov Testov". Faqat "bemor" so'zidan keyin darhol kelgan so'zlar va
+ * kamida bittasi familiya qo'shimchali (-ov/-ova/...). STT ismni kichik harf bilan ham yozadi. Shubhali bo'lsa ''.
  */
 export function nameFromDictation(transcript) {
   const m = String(transcript ?? '').match(/(?:^|[\s,.])bemor(?:ning)?(?:\s+ismi)?[\s:,]+([^,.;:\d]+)/i);
@@ -166,10 +167,12 @@ export function nameFromDictation(transcript) {
   const out = [];
   let hasSurname = false;
   for (const w of m[1].trim().split(/\s+/).slice(0, 3)) {
-    if (!/^\p{Lu}/u.test(w) || NOT_NAME.test(w)) break;
+    if (!/^\p{L}/u.test(w) || NOT_NAME.test(w)) break;
     const s = w.match(SURNAME_RE);
+    // Familiyadan keyingi kichik harfli oddiy so'z ismga qo'shilmaydi ("testov ahvoli")
+    if (hasSurname && !s && !/^\p{Lu}/u.test(w)) break;
     if (s) hasSurname = true;
-    out.push(s ? s[1] : w);
+    out.push(capital(s ? s[1] : w));
   }
   return hasSurname && out.length >= 2 ? out.join(' ') : '';
 }
@@ -206,6 +209,19 @@ function moveAdvice(data) {
   data.recommendations = [have, ...fresh].filter(Boolean).join('; ');
 }
 
+// "... shikoyati, bosh og'rig'i va holsizlik, qon bosimi ..." -> "bosh og'rig'i va holsizlik"
+const COMPLAINT_CLAUSE_RE = /shikoyat(?:i|lari)\s*[:,—-]?\s*(.+?)(?=;|\.(?!\d)|,?\s*(?:qon\s+bosimi|bosim|puls|harorat|tashxis|tavsiya)|$)/i;
+
+/** Model shikoyatga faqat bemor ismini yozsa yoki bo'sh qoldirsa — diktantdagi "shikoyati ..." bo'lagi olinadi. */
+function fixComplaints(data, transcript) {
+  if (typeof data.complaints !== 'string') return;
+  const name = new Set(wordsOf(nameFromDictation(transcript) || data.patient_name || ''));
+  const words = wordsOf(data.complaints);
+  const onlyName = words.length > 0 && words.every((w) => name.has(w) || w === 'bemor');
+  if (words.length && !onlyName) return;
+  data.complaints = String(transcript ?? '').match(COMPLAINT_CLAUSE_RE)?.[1]?.trim() || '';
+}
+
 /** Tekshirilgan natijani diktantdagi aniq ma'lumot bilan to'ldiradi (model emas, qoida). */
 export function fillSpokenFacts(data, transcript) {
   const out = { ...data };
@@ -214,6 +230,7 @@ export function fillSpokenFacts(data, transcript) {
   for (const [key, kind] of Object.entries(VITAL_KEYS)) {
     if (key in out && vitals[kind] !== undefined) out[key] = String(vitals[kind]);
   }
+  fixComplaints(out, transcript);
   moveAdvice(out);
   return out;
 }

@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { llmJson } from '../core/tools.js';
 import { normalizeUzbekNumbers } from '../core/uz-numbers.js';
 import { restoreUzbekApostrophes } from '../core/uz-medical-orthography.js';
+import { extractVitals } from '../core/clinical-extract.js';
 import { groundScribeResult } from '../../backend/services/scribe-guard.js';
 import {
   sanitizeTemperature, sanitizeHeight, sanitizeWeight, sanitizePhone,
@@ -274,7 +275,8 @@ export async function handler(input) {
       // tekshirilmay hujjatga tushadi. (medical-values.js dagi izohga q.)
       height_cm:                sanitizeHeight(result.height_cm),
       weight_kg:                sanitizeWeight(result.weight_kg),
-      temperature_on_admission: sanitizeTemperature(result.temperature_on_admission),
+      // Aytilgan harorat qoida bilan olinadi — model uni ba'zan bo'sh qaytaradi
+      temperature_on_admission: sanitizeTemperature(extractVitals(modelText).temperature ?? result.temperature_on_admission),
       // Diktantda telefon so'z bilan aytilishi mumkin
       // ("to'qson to'rt, uch yuz o'n ikki...") -> +998943123456
       patient_phone:            sanitizePhone(result.patient_phone ?? '') || '',
