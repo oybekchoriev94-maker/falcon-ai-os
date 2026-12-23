@@ -57,7 +57,7 @@ Operatsiya va tug'ruq bayonnomasi hamda tug'ruqdan keyingi istoriya qog'ozi 18 s
 | Bayonnoma va klinik tashxis shablonida AI javobi tekshirilmasdi | Diktantga solishtiriladi, 0 va bo'sh qiymat tushmaydi |
 | Ovozli hisobotni har qanday xodim yarata olardi | Faqat shifokor, admin, rahbar |
 
-### 2-bosqich. Bitta "Istoriya" sahifasi
+### 2-bosqich. Bitta "Istoriya" sahifasi — kod tayyor (kundalik bo'limi)
 
 - `/wards/istoriya/[yotqizish]`: chapda 003 bo'limlari qog'ozdagi tartibda, har birida holat (bo'sh, qoralama, tasdiqlangan).
 - O'ngda tanlangan bo'lim: maydonlar, bitta mikrofon, asl matn, "Tasdiqlash".

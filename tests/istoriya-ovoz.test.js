@@ -84,6 +84,10 @@ describe('jonli ovoz sinovi (STT kichik harf va vergul bilan yozadi)', () => {
       patient_name: 'Sinov Testov', complaints: "bosh og'rig'i va holsizlik 3 kundan beri", bp: '130/90', pulse: '90',
     });
   });
+  it('shikoyat boshidagi ism olib tashlanadi', () => {
+    expect(prepareScribeResult({ complaints: "Sinov testov, bosh og'rig'i, holsizlik" }, t).data.complaints)
+      .toBe("bosh og'rig'i, holsizlik");
+  });
   it('to\'g\'ri shikoyatga tegilmaydi', () => {
     expect(prepareScribeResult({ complaints: "bosh og'rig'i" }, t).data.complaints).toBe("bosh og'rig'i");
   });

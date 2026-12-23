@@ -49,6 +49,7 @@ import inventoryRoutes from './backend/routes/inventory.js';
 import aiRoutes from './backend/routes/ai.js';
 import doctorRoutes from './backend/routes/doctors.js';
 import inpatientRoutes from './backend/routes/inpatient.js';
+import historyRoutes from './backend/routes/history.js';
 import uziRoutes from './backend/routes/uzi.js';
 import labsRoutes from './backend/routes/labs.js';
 import legalRoutes from './backend/routes/legal.js';
@@ -1009,6 +1010,7 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
     targetApp.use(`${p}/ai`, aiLimiter, tenantRateLimit('ai'), aiRoutes(pool, authMiddleware, checkRole, validate, schemas, orchestrator));
     targetApp.use(`${p}`, doctorRoutes(pool, authMiddleware, checkRole, validate, schemas, telegramOrJwtAuth, upload));
     targetApp.use(`${p}`, inpatientRoutes(pool, authMiddleware, checkRole, upload));
+    targetApp.use(`${p}`, historyRoutes(pool, authMiddleware, checkRole, upload));
     targetApp.use(`${p}/uzi`, authMiddleware, uziRoutes(pool, authMiddleware, checkRole, upload));
     targetApp.use(`${p}/appointments`, appointmentRoutes(pool, authMiddleware));
     targetApp.use(`${p}/billing`, authMiddleware, billingRoutes(pool, authMiddleware, validate, schemas));
