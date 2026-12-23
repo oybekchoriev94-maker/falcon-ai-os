@@ -13,6 +13,7 @@ import {
   SECTION_FIELDS, parseSection, sanitizeSection, confirmError, publicFields,
 } from '../../ai/protocols/form003-fields.js';
 import { writeSectionRecord } from '../services/history-records.js';
+import { generateForm096Pdf } from '../services/form096Generator.js';
 import { normalizeUzbekNumbers } from '../../ai/core/uz-numbers.js';
 import { extractVitals } from '../../ai/core/clinical-extract.js';
 import { restoreUzbekApostrophes } from '../../ai/core/uz-medical-orthography.js';
@@ -76,6 +77,34 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
   );
 
   // Holat: bo'limlar ro'yxati, kutayotgan qoralamalar va tasdiqlangan kundalik
+  // 096 uchun alohida jadval yo'q: oxirgi TASDIQLANGAN qoralama — kartaning o'zi
+  const latestBirth = async (tenantId, admissionId) => one(
+    `SELECT id, data_json, confirmed_by_name AS doctor_name, confirmed_at AS created_at FROM history_drafts
+      WHERE tenant_id = $1 AND admission_id = $2 AND section = 'birth' AND status = 'confirmed'
+      ORDER BY confirmed_at DESC LIMIT 1`,
+    [tenantId, admissionId]
+  );
+
+  router.get('/inpatient/admissions/:id/print/096', authMiddleware, checkRole(...ROLES), async (req, res) => {
+    try {
+      const tenantId = req.user.tenant_id;
+      const adm = await findAdmission(req.params.id, tenantId);
+      if (!adm) return res.status(404).json({ success: false, error: 'Yotqizish topilmadi' });
+      const tenant = await one('SELECT name, legal_name, legal_address, address FROM tenants WHERE id = $1', [tenantId]);
+      const patient = adm.patient_id
+        ? await one('SELECT * FROM patients WHERE id = $1 AND tenant_id = $2', [adm.patient_id, tenantId])
+        : { first_name: adm.patient_name };
+      const record = await latestBirth(tenantId, adm.id);
+      const pdf = await generateForm096Pdf({
+        tenant: tenant || {}, patient: patient || {}, admission: adm,
+        data: record ? parseData(record.data_json) : {}, confirmedBy: record?.doctor_name || '',
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'inline; filename="096-forma.pdf"');
+      res.send(pdf);
+    } catch (e) { fail(res, e); }
+  });
+
   router.get('/inpatient/admissions/:id/history', authMiddleware, checkRole(...ROLES), async (req, res) => {
     try {
       const tenantId = req.user.tenant_id;
@@ -97,6 +126,11 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
               `SELECT * FROM ${s.table} WHERE tenant_id = $1 AND admission_id = $2 ORDER BY created_at DESC LIMIT 20`,
               [tenantId, adm.id]);
           } else if (count) records = [{ id: adm.id, treatment_plan: adm.treatment_plan, created_at: adm.head_reviewed_at }];
+        }
+        if (s.key === 'birth') {
+          const r = await latestBirth(tenantId, adm.id);
+          count = r ? 1 : 0;
+          records = r ? [{ ...parseData(r.data_json), id: r.id, doctor_name: r.doctor_name, created_at: r.created_at }] : [];
         }
         sections.push({
           key: s.key, title: s.title, who: s.who, voice: !!s.voice, count, drafts: 0,
@@ -135,7 +169,9 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
         if (adm.status === 'discharged') return res.status(409).json({ success: false, error: 'Bemor chiqarilgan' });
 
         const { language, raw_text } = req.body || {};
-        if (!req.file && !String(raw_text || '').trim()) {
+        // 096 ni qo'lda to'ldirish: tasdiqlangan qiymatlar bilan bo'sh qoralama
+        const manual = section.key === 'birth' && req.body?.manual === '1';
+        if (!manual && !req.file && !String(raw_text || '').trim()) {
           return res.status(400).json({ success: false, error: 'Audio yoki matn kerak' });
         }
         const { transcribe, executeAgent } = await import('../../ai/orchestrator.js');
@@ -169,6 +205,13 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
           const run = await executeAgent('obhod-scribe', { text, language }, { tenantId, user: req.user });
           ({ data, aiFailed } = await buildKundalikDraft(text, run));
         } else data = parseSection(section.key, text);
+
+        // 096 bir necha marta to'ldiriladi: yangi diktant oldingi tasdiqlanganning ustiga qo'shiladi
+        if (section.key === 'birth') {
+          const prev = await runWithTenantDbContext(tenantId, () => latestBirth(tenantId, adm.id));
+          const said = Object.fromEntries(Object.entries(data).filter(([, v]) => v));
+          data = { ...(prev ? parseData(prev.data_json) : {}), ...said };
+        }
 
         const id = uuidv4();
         // STT/LLM fetch()'laridan keyin tenant konteksti yo'qolishi mumkin
@@ -224,7 +267,10 @@ export default function historyRoutes(pool, authMiddleware, checkRole, upload) {
         const recordId = uuidv4();
         if (!await claim(recordId)) return res.status(409).json({ success: false, error: 'Allaqachon tasdiqlangan' });
         try {
-          await writeSectionRecord(pool, section, data, {
+          if (section === 'birth') {
+            await pool.query('UPDATE history_drafts SET data_json = $1 WHERE id = $2 AND tenant_id = $3',
+              [JSON.stringify(data), draft.id, tenantId]);
+          } else await writeSectionRecord(pool, section, data, {
             recordId, tenantId, admissionId: draft.admission_id, patientId: draft.patient_id,
             userId: req.user.id || null, userName: userName(req), rawText: draft.raw_text, draftId: draft.id,
           });

@@ -12,7 +12,7 @@ const FONT_PAIRS = [
   ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'],
   ['C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/arialbd.ttf'],
 ];
-const [FONT_REG, FONT_BOLD] = FONT_PAIRS.find((pair) => pair.every((f) => fs.existsSync(f)))
+export const [FONT_REG, FONT_BOLD] = FONT_PAIRS.find((pair) => pair.every((f) => fs.existsSync(f)))
   || ['Helvetica', 'Helvetica-Bold'];
 
 function ln(doc, y, thick = 0.5) {
