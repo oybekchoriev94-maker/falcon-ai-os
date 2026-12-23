@@ -33,7 +33,12 @@ interface DraftData {
   checks: Checks;
 }
 interface Draft { id: string; section: string; data_json: DraftData; raw_text: string; created_by_name?: string; created_at?: string }
-interface Section { key: string; title: string; who: string; voice: boolean; count: number; drafts: number }
+interface FieldDef { key: string; label: string; type: "text" | "choice" | "yesno"; options?: { value: string; label: string }[] }
+type SectionData = Record<string, string | boolean | null | undefined>;
+interface Section {
+  key: string; title: string; who: string; voice: boolean; count: number; drafts: number;
+  fields?: FieldDef[]; records?: Array<Record<string, unknown>>;
+}
 interface CheckDef { key: string; label: string; multi: boolean; options: string[] }
 interface Note {
   id: string; date: string; shift: string | null; doctor_name: string | null;
@@ -119,13 +124,14 @@ export default function HistoryPage() {
 
         {section.key === "kundalik" ? (
           <Kundalik admissionId={id} data={data} />
+        ) : section.fields ? (
+          <FormSection key={section.key} admissionId={id} data={data} section={section} />
         ) : (
           <Card>
             <CardHeader><CardTitle className="text-base">{section.title}</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm text-muted-foreground">
               <p>To&apos;ldiradi: {section.who}</p>
               <p>{section.count > 0 ? "Bu bo'limda yozuv bor — 003-forma chop etishda ko'rinadi." : "Bu bo'lim hali to'ldirilmagan."}</p>
-              <p>Ovoz bilan to&apos;ldirish keyingi bosqichda qo&apos;shiladi.</p>
               <Link href={`/patients/${data.admission.patient_id}`} className="text-primary underline">Bemor kartasini ochish</Link>
             </CardContent>
           </Card>
@@ -135,32 +141,31 @@ export default function HistoryPage() {
   );
 }
 
-function Kundalik({ admissionId, data }: { admissionId: string; data: HistoryResp }) {
-  const qc = useQueryClient();
+/** Ovoz yoki yozilgan matn -> serverda qoralama (hamma bo'lim uchun bitta) */
+function Dictation({ admissionId, section, button, hint, onDone }: {
+  admissionId: string; section: string; button: string; hint?: string; onDone: (alerts: string[]) => void;
+}) {
   const [lang, setLang] = useState<"uz" | "ru">("uz");
   const [recording, setRecording] = useState(false);
   const [typed, setTyped] = useState("");
-  const [alerts, setAlerts] = useState<string[]>([]);
   const mediaRef = useRef<MediaRecorder | null>(null);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["history", admissionId] });
 
   const dictate = useMutation({
     mutationFn: async (audio: Blob | null) => {
       const fd = new FormData();
-      if (audio) fd.append("audio", audio, "obhod.webm");
+      if (audio) fd.append("audio", audio, `${section}.webm`);
       else fd.append("raw_text", typed.trim());
       fd.append("language", lang);
       const res = await api.upload<{ ai_failed: boolean; alerts: Array<{ message?: string; title?: string }> }>(
-        `/api/inpatient/admissions/${admissionId}/history/kundalik/voice`, fd);
+        `/api/inpatient/admissions/${admissionId}/history/${section}/voice`, fd);
       if (!res.success) throw new Error(res.error);
       return res;
     },
     onSuccess: (res) => {
       setTyped("");
-      setAlerts((res.alerts ?? []).map((a) => a.message || a.title || "").filter(Boolean));
       if (res.ai_failed) toast.warning("AI shikoyat va rejani ajrata olmadi — matndan qo'lda yozing");
       else toast.success("Qoralama tayyor — tekshirib tasdiqlang");
-      refresh();
+      onDone((res.alerts ?? []).map((a) => a.message || a.title || "").filter(Boolean));
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -186,33 +191,163 @@ function Kundalik({ admissionId, data }: { admissionId: string; data: HistoryRes
     }
   }
 
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {(["uz", "ru"] as const).map((l) => (
+            <Button key={l} size="sm" variant={lang === l ? "default" : "outline"} disabled={recording || dictate.isPending}
+              onClick={() => setLang(l)}>
+              {l === "uz" ? "O'zbekcha" : "Ruscha"}
+            </Button>
+          ))}
+          <Button className="ml-auto" variant={recording ? "destructive" : "default"} disabled={dictate.isPending} onClick={toggleMic}>
+            {dictate.isPending ? <Loader2 className="size-4 animate-spin" /> : recording ? <Square className="size-4" /> : <Mic className="size-4" />}
+            {dictate.isPending ? "Tahlil qilinmoqda..." : recording ? "To'xtatish" : button}
+          </Button>
+        </div>
+        <Textarea rows={2} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Yoki matn yozing" />
+        {typed.trim() && (
+          <Button size="sm" variant="outline" disabled={dictate.isPending} onClick={() => dictate.mutate(null)}>Matndan qoralama</Button>
+        )}
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function useDraftActions(draftId: string, onDone: () => void) {
+  const confirm = useMutation({
+    mutationFn: async (body: unknown) => {
+      const res = await api.post(`/api/inpatient/history-drafts/${draftId}/confirm`, body);
+      if (!res.success) throw new Error(res.error);
+    },
+    onSuccess: () => { toast.success("Tasdiqlandi va kartaga yozildi"); onDone(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const discard = useMutation({
+    mutationFn: async () => {
+      const res = await api.post(`/api/inpatient/history-drafts/${draftId}/discard`, {});
+      if (!res.success) throw new Error(res.error);
+    },
+    onSuccess: onDone,
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return { confirm, discard };
+}
+
+function display(field: FieldDef, value: unknown) {
+  if (field.type === "yesno") return value === true ? "Ha" : value === false ? "Yo'q" : "";
+  if (field.type === "choice") return field.options?.find((o) => o.value === value)?.label ?? "";
+  return typeof value === "string" ? value : "";
+}
+
+function FormSection({ admissionId, data, section }: { admissionId: string; data: HistoryResp; section: Section }) {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ["history", admissionId] });
+  const fields = section.fields ?? [];
+  const drafts = data.drafts.filter((d) => d.section === section.key);
+
+  return (
+    <div className="space-y-4">
+      {data.admission.status !== "discharged" && (
+        <Dictation admissionId={admissionId} section={section.key} button="Aytib yozdirish" onDone={refresh}
+          hint={section.key === "epi"
+            ? "Har savolni alohida ayting: «sayohatga bormagan», «qon quyilmagan». Aytilmagani javobsiz qoladi."
+            : `Bo'lim nomini aytib boshlang: ${fields.filter((f) => f.type === "text").slice(0, 4).map((f) => `«${f.label}»`).join(", ")}.`} />
+      )}
+
+      {drafts.map((d) => (
+        <SectionDraft key={d.id} draft={d} fields={fields} onDone={refresh} />
+      ))}
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Tasdiqlangan yozuvlar</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {!section.records?.length ? (
+            <p className="text-sm text-muted-foreground">Hozircha yozuv yo&apos;q</p>
+          ) : section.records.map((r) => {
+            // Ginekologik ko'rik ustunlari yo'q jadvalda ob'ektiv ko'rik matni ichida keladi
+            const rows = fields.map((f) => [f.label, display(f, r[f.key])]).filter(([, v]) => v);
+            return (
+              <div key={String(r.id)} className="space-y-1 rounded-lg border border-border/50 p-3 text-sm">
+                <p className="text-xs text-muted-foreground">
+                  {r.created_at ? new Date(String(r.created_at)).toLocaleString("uz-UZ") : ""}
+                  {r.doctor_name ? ` · ${String(r.doctor_name)}` : ""}
+                </p>
+                {rows.map(([label, value]) => <p key={label}><span className="font-medium">{label}:</span> {value}</p>)}
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function SectionDraft({ draft, fields, onDone }: { draft: Draft; fields: FieldDef[]; onDone: () => void }) {
+  const [form, setForm] = useState<SectionData>(draft.data_json as unknown as SectionData);
+  const { confirm, discard } = useDraftActions(draft.id, onDone);
+  const set = (key: string, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }));
+  const chip = (on: boolean) => cn("rounded-full border px-3 py-1 text-xs",
+    on ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground");
+
+  return (
+    <Card className="border-amber-500/40">
+      <CardHeader><CardTitle className="text-base">Qoralama — tasdiqlanmagan</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        <p className="rounded-md bg-muted p-3 text-sm">{draft.raw_text}</p>
+        {form.unassigned ? (
+          <p className="rounded-md border border-amber-500/40 p-3 text-sm">
+            Maydonga tushmagan matn: {String(form.unassigned)}
+          </p>
+        ) : null}
+        {fields.map((f) => (
+          <div key={f.key} className="space-y-1">
+            <Label className="text-xs">
+              {f.label}
+              {f.type === "yesno" && form[f.key] === null && <span className="ml-2 text-amber-600">so&apos;ralmagan</span>}
+            </Label>
+            {f.type === "text" ? (
+              <Textarea rows={2} value={String(form[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} />
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {(f.type === "yesno"
+                  ? [{ value: true, label: "Ha" }, { value: false, label: "Yo'q" }]
+                  : f.options ?? []
+                ).map((o) => (
+                  <button key={String(o.value)} type="button" aria-pressed={form[f.key] === o.value}
+                    onClick={() => set(f.key, o.value)} className={chip(form[f.key] === o.value)}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+        <div className="flex gap-2">
+          <Button disabled={confirm.isPending} onClick={() => confirm.mutate(form)}><Check className="size-4" /> Tasdiqlash</Button>
+          <Button variant="outline" disabled={discard.isPending} onClick={() => discard.mutate()}><Trash2 className="size-4" /> Bekor qilish</Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Kundalik({ admissionId, data }: { admissionId: string; data: HistoryResp }) {
+  const qc = useQueryClient();
+  const [alerts, setAlerts] = useState<string[]>([]);
+  const refresh = () => qc.invalidateQueries({ queryKey: ["history", admissionId] });
+
   const discharged = data.admission.status === "discharged";
   const drafts = data.drafts.filter((d) => d.section === "kundalik");
 
   return (
     <div className="space-y-4">
       {!discharged && (
-        <Card>
-          <CardContent className="space-y-3 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              {(["uz", "ru"] as const).map((l) => (
-                <Button key={l} size="sm" variant={lang === l ? "default" : "outline"} disabled={recording || dictate.isPending}
-                  onClick={() => setLang(l)}>
-                  {l === "uz" ? "O'zbekcha" : "Ruscha"}
-                </Button>
-              ))}
-              <Button className="ml-auto" variant={recording ? "destructive" : "default"} disabled={dictate.isPending} onClick={toggleMic}>
-                {dictate.isPending ? <Loader2 className="size-4 animate-spin" /> : recording ? <Square className="size-4" /> : <Mic className="size-4" />}
-                {dictate.isPending ? "Tahlil qilinmoqda..." : recording ? "To'xtatish" : "Obhodni aytish"}
-              </Button>
-            </div>
-            <Textarea rows={2} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Yoki matn yozing" />
-            {typed.trim() && (
-              <Button size="sm" variant="outline" disabled={dictate.isPending} onClick={() => dictate.mutate(null)}>Matndan qoralama</Button>
-            )}
-            {lang === "ru" && <p className="text-xs text-muted-foreground">Ruscha diktantda shablon belgilari qo&apos;lda qo&apos;yiladi.</p>}
-          </CardContent>
-        </Card>
+        <Dictation admissionId={admissionId} section="kundalik" button="Obhodni aytish"
+          hint="Ruscha diktantda shablon belgilari qo'lda qo'yiladi."
+          onDone={(next) => { setAlerts(next); refresh(); }} />
       )}
 
       {alerts.length > 0 && (
@@ -265,22 +400,7 @@ function DraftForm({ draft, checks, onDone }: { draft: Draft; checks: CheckDef[]
     });
   }
 
-  const confirm = useMutation({
-    mutationFn: async () => {
-      const res = await api.post(`/api/inpatient/history-drafts/${draft.id}/confirm`, form);
-      if (!res.success) throw new Error(res.error);
-    },
-    onSuccess: () => { toast.success("Tasdiqlandi va kartaga yozildi"); onDone(); },
-    onError: (e: Error) => toast.error(e.message),
-  });
-  const discard = useMutation({
-    mutationFn: async () => {
-      const res = await api.post(`/api/inpatient/history-drafts/${draft.id}/discard`, {});
-      if (!res.success) throw new Error(res.error);
-    },
-    onSuccess: onDone,
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const { confirm, discard } = useDraftActions(draft.id, onDone);
 
   return (
     <Card className="border-amber-500/40">
@@ -329,7 +449,7 @@ function DraftForm({ draft, checks, onDone }: { draft: Draft; checks: CheckDef[]
           ))}
 
         <div className="flex gap-2">
-          <Button disabled={confirm.isPending} onClick={() => confirm.mutate()}><Check className="size-4" /> Tasdiqlash</Button>
+          <Button disabled={confirm.isPending} onClick={() => confirm.mutate(form)}><Check className="size-4" /> Tasdiqlash</Button>
           <Button variant="outline" disabled={discard.isPending} onClick={() => discard.mutate()}><Trash2 className="size-4" /> Bekor qilish</Button>
         </div>
       </CardContent>
