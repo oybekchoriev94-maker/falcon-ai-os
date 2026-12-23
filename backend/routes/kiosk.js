@@ -31,6 +31,7 @@ import { isTtsEnabled, synthesize, concatWavBuffers } from '../services/tts-clie
 import { loadClips } from '../services/announce-clips.js';
 import { listConsultations } from '../services/consultation-catalog.js';
 import { makeDeviceAuth } from '../services/device-auth.js';
+import { recognizeBooking } from '../services/voice-booking.js';
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -290,6 +291,21 @@ export default function kioskRoutes(pool, authMiddleware, checkRole, platformPoo
       res.json({ success: true, services: rows });
     } catch (e) {
       res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // POST /api/kiosk/voice-booking — ovozdan takliflar (qabul YOZILMAYDI)
+  router.post('/voice-booking', deviceAuth, async (req, res) => {
+    try {
+      if (!checkRate(`voice:${req.kioskDevice.id}`, 10, 60_000)) {
+        return res.status(429).json({ success: false, error: "Biroz kutib, qayta urinib ko'ring" });
+      }
+      const { transcribe } = await import('../../ai/orchestrator.js');
+      const out = await recognizeBooking(pool, req.kioskTenantId, req.body, transcribe);
+      res.status(out.status).json(out.body);
+    } catch (e) {
+      console.error('[KIOSK] voice-booking:', e.message);
+      res.status(500).json({ success: false, error: 'Ovozni qayta ishlab bo\'lmadi' });
     }
   });
 

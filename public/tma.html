@@ -449,6 +449,14 @@ button:disabled{opacity:0.6;cursor:not-allowed}
         <div class="fs-14" style="color:var(--on-surface-variant);margin-top:4px">Yangi vaqt band qilish</div>
       </section>
       <div class="d-flex flex-col space-y-4" style="background:var(--surface-container-lowest);padding:20px;border-radius:1.5rem;border:1px solid rgba(195,198,215,0.3);box-shadow:0 1px 3px rgba(0,0,0,.06)">
+        <!-- Ovozli qabul: faqat takliflar chiqaradi, bemor o'zi tanlab tasdiqlaydi -->
+        <div class="space-y-2">
+          <button type="button" id="voiceBookBtn" class="active-tap cursor-pointer d-flex items-center justify-center gap-3" style="width:100%;padding:14px 0;border-radius:12px;border:1px solid var(--primary);background:rgba(0,74,198,0.08);color:var(--primary);font-size:15px;font-weight:600">
+            <span class="material-symbols-outlined" style="font-size:20px">mic</span><span id="voiceBookLabel">Ovoz bilan aytish</span>
+          </button>
+          <div class="fs-12" id="voiceBookHint" style="color:var(--on-surface-variant);text-align:center">Masalan: «ertaga urologga» yoki «qorin UZI»</div>
+          <div id="voiceBookOptions" class="space-y-2"></div>
+        </div>
         <!-- Shifokor qabuli — kiosk va registratura bilan bitta manbadan
              (/api/tma/consultation-catalog). Yo'nalish tanlanadi, keyin
              shifokor; qabul xizmati o'zi tanlanadi. -->
@@ -2141,6 +2149,83 @@ const bs=document.getElementById('bookSlot');if(bs)bs.addEventListener('focus',t
 async function loadSlots(doctorId,date,serviceId){
   try{let url=`/api/tma/slots?doctor_id=${doctorId}&date=${date}`;if(serviceId)url+=`&service_id=${serviceId}`;const data=await api('GET',url);const sel=document.getElementById('bookSlot');if(!sel)return;const avail=(data?.slots||[]).filter(s=>s.available);sel.innerHTML=avail.length?'<option value="">Vaqtni tanlang</option>'+avail.map(s=>`<option value="${s.time}">${s.time}</option>`).join(''):'<option value="">Bo\'sh vaqtlar mavjud emas</option>'}catch(e){console.error('loadSlots error:',e)}
 }
+/* ── Ovozli qabul ── */
+let voiceRec=null,voiceTimer=null,voiceResult=null,voiceBusy=false;
+const voiceEl=id=>document.getElementById(id);
+function voiceState(label,hint){
+  voiceEl('voiceBookLabel').textContent=label;
+  if(hint!==undefined)voiceEl('voiceBookHint').textContent=hint;
+}
+async function toggleVoiceBooking(){
+  if(voiceRec?.state==='recording'){clearTimeout(voiceTimer);voiceRec.stop();return}
+  if(voiceBusy)return;
+  if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){showToast("Brauzeringiz ovoz yozishni qo'llab-quvvatlamaydi",'error');return}
+  voiceBusy=true;voiceEl('voiceBookOptions').innerHTML='';
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const mime=getSupportedAudioMimeType(),chunks=[];
+    const rec=new MediaRecorder(stream,mime?{mimeType:mime}:{});
+    rec.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
+    rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());sendVoiceBooking(new Blob(chunks,{type:rec.mimeType||mime||'audio/mp4'}))};
+    voiceRec=rec;rec.start(250);
+    voiceState("Gapirib bo'ldim",'Eshityapman…');
+    voiceTimer=setTimeout(()=>{if(rec.state==='recording')rec.stop()},8000);
+  }catch(e){voiceBusy=false;showToast('Mikrofonga ruxsat berilmadi','error')}
+}
+async function sendVoiceBooking(blob){
+  voiceState('Tushunyapman…');
+  try{
+    const dataUrl=await new Promise((ok,fail)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=fail;f.readAsDataURL(blob)});
+    const data=await api('POST','/api/tma/voice-booking',{audio_base64:dataUrl});
+    if(!data?.success)throw new Error(data?.error||'');
+    voiceResult=data;
+    voiceState('Qayta aytish',`Eshitdim: «${data.text}»`+(data.options.length?'':'. Mos xizmat topilmadi, pastdan tanlang.'));
+    renderVoiceOptions();
+  }catch(e){voiceState('Ovoz bilan aytish',e?.message||"Ovozni tanib bo'lmadi, pastdan tanlang")}
+  finally{voiceBusy=false}
+}
+function renderVoiceOptions(){
+  const box=voiceEl('voiceBookOptions');box.textContent='';
+  voiceResult.options.forEach((o,i)=>{
+    const btn=document.createElement('button');
+    btn.type='button';btn.className='active-tap cursor-pointer';btn.dataset.i=i;
+    btn.style.cssText='display:block;width:100%;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid rgba(115,118,134,0.25);background:var(--surface-container-low);color:var(--on-surface)';
+    const title=document.createElement('span'),sub=document.createElement('span');
+    title.style.cssText='display:block;font-size:14px;font-weight:600';title.textContent=o.service.name;
+    sub.style.cssText='display:block;font-size:12px;color:var(--on-surface-variant)';
+    sub.textContent=(o.doctor?o.doctor.name+' · ':'')+sumFmt(o.service.price);
+    btn.append(title,sub);box.appendChild(btn);
+  });
+}
+function ensureOption(sel,value,text){
+  if(![...sel.options].some(o=>o.value===value)){const o=document.createElement('option');o.value=value;o.textContent=text;sel.appendChild(o)}
+  sel.value=value;
+}
+async function applyVoiceOption(o){
+  const dsel=voiceEl('bookDoctor'),ssel=voiceEl('bookService'),date=voiceEl('bookDate');
+  setBookingCatFilter('all');
+  ensureOption(ssel,o.service.id,o.service.name+' — '+sumFmt(o.service.price));
+  if(o.doctor)ensureOption(dsel,o.doctor.id,o.doctor.name);
+  if(voiceResult.date)date.value=voiceResult.date;
+  voiceEl('voiceBookOptions').textContent='';
+  if(!o.doctor||!date.value){
+    voiceState('Qayta aytish',o.doctor?'Endi sanani tanlang':'Endi shifokor va sanani tanlang');
+    (o.doctor?date:dsel).scrollIntoView({behavior:'smooth',block:'center'});
+    return;
+  }
+  await loadSlots(o.doctor.id,date.value,o.service.id);
+  const slot=voiceEl('bookSlot');
+  const wanted=[...slot.options].find(x=>x.value===voiceResult.time);
+  if(wanted)slot.value=wanted.value;
+  voiceState('Qayta aytish',wanted?"Tekshirib, «Yozilish»ni bosing":'Endi vaqtni tanlang');
+  slot.scrollIntoView({behavior:'smooth',block:'center'});
+}
+voiceEl('voiceBookBtn')?.addEventListener('click',toggleVoiceBooking);
+voiceEl('voiceBookOptions')?.addEventListener('click',e=>{
+  const btn=e.target.closest('button[data-i]');
+  if(btn)applyVoiceOption(voiceResult.options[Number(btn.dataset.i)]);
+});
+
 let bookPayMethod='cashier';
 document.getElementById('bookPayWrap')?.addEventListener('click',function(e){
   const btn=e.target.closest('.pay-opt');if(!btn)return;

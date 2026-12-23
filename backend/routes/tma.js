@@ -7,6 +7,7 @@ import { verifyTelegramInitData } from '../shared.js';
 import { checkInAppointment } from '../services/appointment-checkin.js';
 import { generateMrn } from '../services/patient-store.js';
 import { listConsultations } from '../services/consultation-catalog.js';
+import { recognizeBooking } from '../services/voice-booking.js';
 import { bindTenantDbContext } from '../request-tenant-context.js';
 import { isTtsEnabled, synthesize } from '../services/tts-client.js';
 
@@ -408,6 +409,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     if (s.includes('terapevt')) return 'Terapevt';
     if (s.includes('kardiolog')) return 'Kardiolog';
     if (s.includes('laborant')) return 'Laborant';
+    if (s.includes('rentgen')) return 'Rentgenolog';
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
 
@@ -566,6 +568,16 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
       const tenantId = getTenantId(req);
       const data = await listConsultations(pool, tenantId);
       res.json({ success: true, specialties: data.specialties });
+    } catch (e) { safeError(res, e); }
+  });
+
+  // POST /api/tma/voice-booking — ovozdan takliflar (qabul YOZILMAYDI).
+  // Ochiq ro'yxatda yo'q, ya'ni Telegram initData talab qilinadi.
+  router.post('/voice-booking', async (req, res) => {
+    try {
+      const { transcribe } = await import('../../ai/orchestrator.js');
+      const out = await recognizeBooking(pool, getTenantId(req), req.body, transcribe);
+      res.status(out.status).json(out.body);
     } catch (e) { safeError(res, e); }
   });
 
