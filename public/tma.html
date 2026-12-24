@@ -2249,10 +2249,33 @@ async function bookAppointment(){
         if(tg?.openLink)tg.openLink(payUrl);else window.open(payUrl,'_blank');
       }else{
         showToast(data?.appointment?.access_code?`Navbat tasdiqlandi! Kod: ${data.appointment.access_code}`:'Navbat tasdiqlandi!');
+        if(bookPayMethod==='online')showPaymentQr(data?.appointment);
       }
       loadSlots(dr,dt,sv);loadAppointments()
     }else showToast(data?.error||'Xatolik','error')
   }catch(e){console.error('bookAppointment error:',e);showToast('Yozilishda xatolik','error')}
+}
+
+/* ── Yagona QR: bank ilovasidan skanerlanadi, to'lovni kassir tasdiqlaydi ── */
+async function showPaymentQr(appointment){
+  let url=null;
+  try{url=(await api('GET','/api/tma/payment-qr'))?.payment_qr_url}catch(e){console.error('payment-qr error:',e)}
+  if(!url)return showToast("Onlayn to'lov sozlanmagan, kassada to'lang",'error');
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px';
+  const card=document.createElement('div');
+  card.style.cssText='background:#fff;color:#111;border-radius:20px;padding:20px;max-width:340px;width:100%;max-height:100%;overflow:auto;text-align:center';
+  const add=(tag,text,css)=>{const el=document.createElement(tag);el.textContent=text||'';el.style.cssText=css;card.appendChild(el);return el};
+  add('div',"Yagona QR orqali to'lov",'font-size:17px;font-weight:700');
+  if(appointment?.amount)add('div',sumFmt(appointment.amount),'font-size:26px;font-weight:700;margin-top:6px');
+  const img=add('img','','width:100%;max-width:260px;margin:12px auto;display:block');
+  img.src=url;img.alt="To'lov QR kodi";
+  img.onerror=()=>{box.remove();showToast("QR ochilmadi, kassada to'lang",'error')};
+  add('div',"QR'ni bank ilovasida skanerlang yoki skrinshot qilib, ilovaga galereyadan yuklang. To'lovni kassada ko'rsating.",'font-size:13px;color:#555');
+  if(appointment?.access_code)add('div','Qabul kodi: '+appointment.access_code,'font-size:14px;font-weight:600;margin-top:8px');
+  const close=add('button','Yopish','margin-top:14px;width:100%;padding:12px 0;border:0;border-radius:12px;background:#004ac6;color:#fff;font-size:15px;font-weight:600');
+  close.type='button';close.onclick=()=>box.remove();
+  box.appendChild(card);document.body.appendChild(box);
 }
 
 // ===== Men keldim =====

@@ -640,6 +640,17 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     }
   });
 
+  // Klinikaning yagona to'lov QR'i — mini app "Onlayn" tanlanganda ko'rsatadi
+  router.get('/payment-qr', async (req, res) => {
+    try {
+      const rows = await q(
+        "SELECT value FROM clinic_settings WHERE tenant_id = $1 AND key = 'payment_qr_url'",
+        [getTenantId(req)]
+      );
+      res.json({ success: true, payment_qr_url: rows[0]?.value || null });
+    } catch (e) { safeError(res, e); }
+  });
+
   // ===== Men keldim — Telegram identifikatori orqali, kod kiritish shart emas =====
   // Kiosk/registratura kirish kodi so'raydi, chunki ularda bemor kim ekani
   // noma'lum. Bu yerda esa Telegram initData allaqachon tasdiqlangan —
