@@ -44,6 +44,28 @@ describe('ovozli qabul: moslashtirish', () => {
     expect(match('')).toEqual([]);
   });
 
+  it("familiyadoshlardan aytilgan yo'nalishdagisi tanlanadi", () => {
+    const two = [...doctors, { id: 'd4', first_name: 'Xoltoji', last_name: 'Qurbonov', specialty: 'reproduktolog' }];
+    const r = matchBooking('qurbonovga bosh rentgen', { doctors: two, services });
+    expect(r.map((o) => o.doctor?.id)).toEqual(['d1']);
+  });
+
+  it("to'liq so'z qisman moslikdan ustun, EKG va o'pka topiladi", () => {
+    const more = [
+      ...services,
+      svc('r2', "Burun bo'shlig'i", 'Rentgen'),
+      svc('r3', "Ko'krak qafasi", 'Rentgen'),
+      svc('e1', 'EKG', 'EKG'),
+      svc('l2', 'QONNING UMUMIY TAXLILI', 'Laboratoriya'),
+      svc('l3', 'QON GURUXI', 'Laboratoriya'),
+    ];
+    const find = (t) => matchBooking(t, { doctors, services: more }).map((o) => o.service.id);
+    expect(find('bosh rentgen')).toEqual(['r1']);
+    expect(find("o'pka rentgeni")).toEqual(['r3']);
+    expect(find('ekg')).toEqual(['e1']);
+    expect(find('qon tahlili')).toEqual(['l3', 'l2']);
+  });
+
   it('kirill matni ham o\'qiladi', () => {
     expect(fold('уролог')).toBe('urolog');
     expect(ids('к урологу')).toEqual(['c1:d2']);
