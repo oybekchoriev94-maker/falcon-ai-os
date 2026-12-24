@@ -47,7 +47,7 @@ const SPECIALTIES = [
   { say: ['rentgen', 'rengen', 'rintgen'], keys: ['rentgen'], category: 'rentgen' },
   { say: ['tahlil', 'analiz', 'laborator', 'laborant'], keys: ['laborant'], category: 'laboratoriya' },
   { say: ['fizio'], keys: ['fizioterapevt'], category: 'fizioterapiya' },
-  { say: ['ekg', 'kardiogram', 'elektrokardio'], keys: ['ekg'], category: 'diagnostika' },
+  { say: ['ekg', 'kardiogram', 'elektrokardio'], keys: ['ekg'], category: 'ekg' },
 ].map((s) => ({ ...s, say: stems(s.say) }));
 
 // Bemor aytadigan o'zbekcha so'z → katalogdagi (ko'pincha ruscha) nom.
@@ -60,6 +60,7 @@ const SYNONYMS = [
   [['kokrak', 'молочн'], ['molochn', 'kokrak']],
   [['qand', 'shakar', 'сахар'], ['sahar']],
   [['jigar', 'печен'], ['bryushn', 'jigar']],
+  [['opka', 'легк'], ['kokrak kafasi', 'kokrak']],
 ].map(([say, find]) => [stems(say), stems(find)]);
 
 // Xizmat tanlashga yordam bermaydigan so'zlar.
@@ -73,6 +74,12 @@ const STOP = new Set(stems([
 
 const hits = (word, stem) =>
   stem.length >= 3 && (word.startsWith(stem) || (word.length >= 4 && stem.startsWith(word)));
+
+// "qonning" = "qon" (qo'shimcha), "boshlig'i" ≠ "bosh" (boshqa so'z).
+// fold() qo'sh harflarni yig'adi ("qonning" → "koning"), shuning uchun
+// qo'shimcha o'zakka ulab, o'sha qoidadan o'tkazib solishtiriladi.
+const SUFFIXES = ['', 'ning', 'ni', 'ga', 'da', 'si', 'i'];
+const sameWord = (word, stem) => SUFFIXES.some((x) => word === fold(stem + x));
 
 const MONTHS = stems(['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr']);
 // Yakshanba = 0 (Date.getUTCDay bilan bir xil). Uzunroq nomlar oldin tekshiriladi.
@@ -146,13 +153,16 @@ export function matchBooking(text, { doctors, services }) {
   const all = words(text);
   if (!all.length) return [];
 
-  const named = doctors.filter((d) =>
+  const said = SPECIALTIES.filter((s) => all.some((w) => s.say.some((k) => w.startsWith(k))));
+  const specKeys = new Set(said.flatMap((s) => s.keys));
+  const byName = doctors.filter((d) =>
     [d.last_name, d.first_name]
       .map(fold)
       .some((n) => n.length >= 4 && all.some((w) => w.startsWith(n)))
   );
-  const said = SPECIALTIES.filter((s) => all.some((w) => s.say.some((k) => w.startsWith(k))));
-  const specKeys = new Set(said.flatMap((s) => s.keys));
+  // Familiyadoshlar: "Qurbonovga rentgen" — rentgenolog Qurbonov, boshqasi emas.
+  const sameSpec = byName.filter((d) => specKeys.has(String(d.specialty || '').toLowerCase()));
+  const named = sameSpec.length ? sameSpec : byName;
   const categories = said.map((s) => s.category && fold(s.category)).filter(Boolean);
 
   // Xizmat nomidagi so'zlar bo'yicha moslik
@@ -175,7 +185,11 @@ export function matchBooking(text, { doctors, services }) {
   const scored = pool
     .map((s) => {
       const nw = words(s.name);
-      const score = terms.filter((alts) => alts.some((a) => nw.some((x) => hits(x, a)))).length;
+      // To'liq so'z qisman moslikdan ustun: "bosh" ≠ "bo'shlig'i".
+      const score = terms.reduce((sum, alts) => {
+        if (alts.some((a) => nw.some((x) => sameWord(x, a)))) return sum + 2;
+        return sum + (alts.some((a) => nw.some((x) => hits(x, a))) ? 1 : 0);
+      }, 0);
       return { s, score };
     })
     .filter((x) => x.score > 0 && !x.s.is_consultation);
