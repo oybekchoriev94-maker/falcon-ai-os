@@ -161,35 +161,34 @@ export function deptLabel(n: string) {
 /* ── Qadam ko'rsatkichi ── */
 export function StepBar({ step, labels }: { step: number; labels: string[] }) {
   return (
-    <div
-      style={{
-        flex: "none",
-        display: "grid",
-        gridTemplateColumns: `repeat(${labels.length}, 1fr)`,
-        gap: 2,
-        background: "var(--k-divider)",
-        borderBottom: "2px solid var(--k-divider)",
-      }}
-    >
+    <div style={{ flex: "none", display: "flex", gap: 8, padding: "10px 24px" }}>
       {labels.map((label, i) => {
         const n = i + 1;
         const done = n < step;
         const active = n === step;
         return (
-          <div
-            key={label}
-            style={{
-              padding: "12px 16px",
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              background: active ? "var(--k-accent)" : done ? "var(--k-accent-100)" : "var(--k-bg)",
-              color: active ? "var(--k-bg)" : done ? "var(--k-accent-700)" : "var(--k-n-600)",
-              transition: "background .22s ease, color .22s ease",
-            }}
-          >
-            <span style={{ ...HEAD, fontSize: 15, opacity: 0.7 }}>{String(n).padStart(2, "0")}</span>
-            <span style={{ ...HEAD, fontSize: 16, textTransform: "uppercase", letterSpacing: "0.02em" }}>{label}</span>
+          <div key={label} style={{ flex: active ? 1.6 : 1, minWidth: 0 }}>
+            <div
+              style={{
+                height: 6,
+                borderRadius: 999,
+                background: active || done ? "var(--k-accent)" : "var(--k-n-300)",
+                transition: "background .22s ease",
+              }}
+            />
+            <div
+              style={{
+                marginTop: 6,
+                fontSize: 14,
+                fontWeight: active ? 700 : 500,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                color: active ? "var(--k-accent)" : "var(--k-n-600)",
+              }}
+            >
+              {label}
+            </div>
           </div>
         );
       })}
@@ -229,8 +228,8 @@ export function StepService({
   if (!services.length) return <EmptyState msg={t.errGeneric} />;
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "320px 1fr", gap: 2, background: "var(--k-divider)" }}>
-      <div style={{ background: "var(--k-bg)", overflowY: "auto", padding: "20px 0" }}>
+    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "320px 1fr", gap: 12, padding: 12 }}>
+      <div style={{ background: "var(--k-card)", overflowY: "auto", padding: "20px 0" }}>
         <div style={{ ...KICKER, color: "var(--k-n-700)", padding: "0 24px 14px" }}>{t.category}</div>
         {cats.map((c, i) => {
           const Icon = catIcon(c);
@@ -251,7 +250,6 @@ export function StepService({
                 ...HEAD,
                 fontSize: 18,
                 lineHeight: 1.2,
-                borderLeft: `6px solid ${on ? "var(--k-accent)" : "transparent"}`,
                 background: on ? "var(--k-accent-100)" : "transparent",
                 color: on ? "var(--k-accent-800)" : "var(--k-text)",
               }}
@@ -263,12 +261,12 @@ export function StepService({
         })}
       </div>
 
-      <div style={{ background: "var(--k-bg)", overflowY: "auto" }}>
+      <div style={{ background: "var(--k-card)", overflowY: "auto" }}>
         <div style={{ padding: "24px 32px 12px" }}>
           <div style={{ ...KICKER, color: "var(--k-accent)" }}>{t.step1}</div>
           <h2 style={{ ...HEAD, fontSize: 34, margin: "8px 0 0" }}>{cat}</h2>
         </div>
-        <div style={{ display: "grid", gap: 2, background: "var(--k-divider)", borderTop: "2px solid var(--k-divider)" }}>
+        <div style={{ display: "grid", gap: 12, padding: 12, borderTop: "1px solid var(--k-line)" }}>
           {list.map((s, i) => (
             <button
               key={s.id}
@@ -276,7 +274,7 @@ export function StepService({
               className="k-up k-press k-hover"
               style={{
                 animationDelay: `${Math.min(i, 10) * 0.025}s`,
-                background: "var(--k-bg)",
+                background: "var(--k-card)",
                 padding: "20px 32px",
                 minHeight: 88,
                 display: "grid",
@@ -342,9 +340,9 @@ export function StepDoctor({
           style={{
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
-            gap: 2,
-            background: "var(--k-divider)",
-            borderTop: "2px solid var(--k-divider)",
+            gap: 12,
+            padding: 12,
+            borderTop: "1px solid var(--k-line)",
           }}
         >
           {doctors.map((d, i) => (
@@ -354,7 +352,7 @@ export function StepDoctor({
               className="k-up k-press k-hover"
               style={{
                 animationDelay: `${i * 0.04}s`,
-                background: "var(--k-bg)",
+                background: "var(--k-card)",
                 padding: "20px 24px",
                 minHeight: 124,
                 display: "grid",
@@ -367,7 +365,7 @@ export function StepDoctor({
                 style={{
                   width: 72,
                   height: 72,
-                  background: "var(--k-accent-100)",
+                  background: "var(--k-accent-100)", borderRadius: 16,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -427,10 +425,10 @@ export function StepTime({
           flex: "none",
           display: "grid",
           gridTemplateColumns: "repeat(7, 1fr)",
-          gap: 2,
-          background: "var(--k-divider)",
-          borderTop: "2px solid var(--k-divider)",
-          borderBottom: "2px solid var(--k-divider)",
+          gap: 12,
+          padding: 12,
+          borderTop: "1px solid var(--k-line)",
+          borderBottom: "1px solid var(--k-line)",
         }}
       >
         {days.map((d) => {
@@ -447,7 +445,7 @@ export function StepTime({
                 color: on ? "var(--k-bg)" : "var(--k-text)",
               }}
             >
-              <div style={{ fontSize: 13, letterSpacing: "0.12em", textTransform: "uppercase", opacity: 0.75 }}>{d.wd}</div>
+              <div style={{ fontSize: 13, opacity: 0.75 }}>{d.wd}</div>
               <div style={{ ...HEAD, fontSize: 28, lineHeight: 1.1, marginTop: 2 }}>{d.num}</div>
               <div style={{ fontSize: 14, opacity: 0.75 }}>{d.mon}</div>
             </button>
@@ -462,7 +460,7 @@ export function StepTime({
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "20px 32px 24px" }}>
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
-            <div style={{ fontSize: 15, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--k-n-700)" }}>
+            <div style={{ fontSize: 15, color: "var(--k-n-700)" }}>
               {t.freeCount(slots.length)}
             </div>
           </div>
@@ -514,8 +512,6 @@ export function StepData({
   confirming,
   onConfirmIdentity,
   onDeclineIdentity,
-  pay,
-  onPay,
 }: {
   t: KioskT;
   lang: "uz" | "ru";
@@ -532,8 +528,6 @@ export function StepData({
   confirming: boolean;
   onConfirmIdentity: () => void;
   onDeclineIdentity: () => void;
-  pay: KioskPayMethod;
-  onPay: (p: KioskPayMethod) => void;
 }) {
   const fmtPhone = (d: string) => {
     const p = [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean);
@@ -554,8 +548,6 @@ export function StepData({
           justifyContent: "space-between",
           alignItems: "baseline",
           fontSize: 14,
-          letterSpacing: "0.1em",
-          textTransform: "uppercase",
           color: "var(--k-n-700)",
           marginBottom: 6,
         }}
@@ -566,13 +558,14 @@ export function StepData({
       <div
         style={{
           width: "100%",
+          borderRadius: 14,
           height: 60,
           padding: "0 16px",
           display: "flex",
           alignItems: "center",
           fontSize: 22,
           background: locked ? "var(--k-accent-100)" : "var(--k-bg)",
-          border: `2px solid ${focus === key ? "var(--k-accent)" : "var(--k-divider)"}`,
+          border: `2px solid ${focus === key ? "var(--k-accent)" : "var(--k-line)"}`,
           color: value ? "var(--k-text)" : "color-mix(in srgb, #16303c 35%, transparent)",
         }}
       >
@@ -583,9 +576,10 @@ export function StepData({
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-      <div style={{ flex: "none", padding: "18px 32px 12px" }}>
-        <div style={{ ...KICKER, color: "var(--k-accent)" }}>{t.step4}</div>
-        <h2 style={{ ...HEAD, fontSize: 30, margin: "6px 0 0" }}>{t.yourData}</h2>
+      {/* Yuqori qism siqilsa aylantiriladi — klaviatura doim to'liq ko'rinadi */}
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+      <div style={{ flex: "none", padding: "8px 32px 10px" }}>
+        <h2 style={{ ...HEAD, fontSize: 28, margin: 0 }}>{t.yourData}</h2>
       </div>
 
       <div style={{ flex: "none", padding: "0 32px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px 24px" }}>
@@ -593,7 +587,7 @@ export function StepData({
         {field(t.fName, name, t.fNamePh, "name", identity === "confirmed")}
       </div>
 
-      <div style={{ flex: "none", padding: "14px 32px 0", minHeight: 96 }}>
+      <div style={{ flex: "none", padding: "10px 32px 8px" }}>
         {lookingUp && (
           <div style={{ fontSize: 17, color: "var(--k-n-600)" }}>
             <Loader2 size={16} className="inline" style={{ marginRight: 8, verticalAlign: -2 }} />
@@ -602,7 +596,7 @@ export function StepData({
         )}
 
         {known?.found && identity === "unknown" && (
-          <div className="k-fade" style={{ background: "var(--k-accent-100)", borderLeft: "6px solid var(--k-accent)", padding: "14px 18px" }}>
+          <div className="k-fade" style={{ background: "var(--k-accent-100)", borderRadius: 16, padding: "14px 18px" }}>
             <div style={{ fontSize: 17, color: "var(--k-accent-900)" }}>
               <IdCard size={18} style={{ display: "inline", marginRight: 8, verticalAlign: -4 }} />
               {t.cardFound}: <strong style={HEAD}>{known.masked_name}</strong>
@@ -640,7 +634,7 @@ export function StepData({
                   padding: "0 22px",
                   ...HEAD,
                   fontSize: 18,
-                  border: "2px solid var(--k-divider)",
+                  border: "1px solid var(--k-line)",
                 }}
               >
                 <UserX size={18} />
@@ -657,8 +651,7 @@ export function StepData({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              background: "var(--k-green-100)",
-              borderLeft: "6px solid var(--k-green-600)",
+              background: "var(--k-green-100)", borderRadius: 16,
               padding: "14px 18px",
               fontSize: 17,
               color: "var(--k-green-900)",
@@ -675,20 +668,56 @@ export function StepData({
         )}
       </div>
 
+      </div>
+
+      <OnScreenKeyboard
+        mode={focus === "name" ? "letters" : focus === "phone" ? "digits" : "idle"}
+        lang={lang}
+        onKey={onKey}
+        onBackspace={onBackspace}
+        onClear={onClear}
+        labels={{ space: t.space, clear: t.clear, hint: t.kbHint }}
+      />
+    </div>
+  );
+}
+
+/* ── 5-qadam: tasdiqlash ── */
+export function StepConfirm({
+  t,
+  rows,
+  total,
+  pay,
+  onPay,
+}: {
+  t: KioskT;
+  rows: { k: string; v: string }[];
+  total: number;
+  pay: KioskPayMethod;
+  onPay: (p: KioskPayMethod) => void;
+}) {
+  return (
+    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1fr 440px", gap: 12, padding: 12 }}>
+      <div style={{ background: "var(--k-card)", overflowY: "auto", padding: "24px 32px" }}>
+        <div style={{ ...KICKER, color: "var(--k-accent)" }}>{t.step5}</div>
+        <h2 style={{ ...HEAD, fontSize: 32, margin: "8px 0 20px" }}>{t.checkData}</h2>
+        <SummaryList>
+          {rows.map((r) => (
+            <SummaryRow key={r.k} k={r.k} v={r.v} />
+          ))}
+        </SummaryList>
       {/* To'lov turi — kassada naqd yoki telefondan QR orqali */}
-      <div style={{ flex: "none", padding: "6px 32px 16px" }}>
+      <div style={{ flex: "none", padding: "18px 0 0" }}>
         <div
           style={{
             fontSize: 14,
-            letterSpacing: "0.1em",
-            textTransform: "uppercase",
             color: "var(--k-n-700)",
             marginBottom: 8,
           }}
         >
           {t.payment}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, background: "var(--k-divider)", border: "2px solid var(--k-divider)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           {([
             { id: "cash" as const, Icon: Banknote, label: t.payCash, hint: t.payCashHint },
             { id: "qr" as const, Icon: QrCode, label: t.payQr, hint: t.payQrHint },
@@ -724,46 +753,10 @@ export function StepData({
           })}
         </div>
       </div>
-
-      <div style={{ flex: 1, minHeight: 0 }} />
-
-      <OnScreenKeyboard
-        mode={focus === "name" ? "letters" : focus === "phone" ? "digits" : "idle"}
-        lang={lang}
-        onKey={onKey}
-        onBackspace={onBackspace}
-        onClear={onClear}
-        labels={{ space: t.space, clear: t.clear, hint: t.kbHint }}
-      />
-    </div>
-  );
-}
-
-/* ── 5-qadam: tasdiqlash ── */
-export function StepConfirm({
-  t,
-  rows,
-  total,
-  pay,
-}: {
-  t: KioskT;
-  rows: { k: string; v: string }[];
-  total: number;
-  pay: KioskPayMethod;
-}) {
-  return (
-    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1fr 440px", gap: 2, background: "var(--k-divider)" }}>
-      <div style={{ background: "var(--k-bg)", overflowY: "auto", padding: "24px 32px" }}>
-        <div style={{ ...KICKER, color: "var(--k-accent)" }}>{t.step5}</div>
-        <h2 style={{ ...HEAD, fontSize: 32, margin: "8px 0 20px" }}>{t.checkData}</h2>
-        <SummaryList>
-          {rows.map((r) => (
-            <SummaryRow key={r.k} k={r.k} v={r.v} />
-          ))}
-        </SummaryList>
       </div>
       <div
         style={{
+          borderRadius: 24,
           background: "var(--k-accent)",
           color: "var(--k-bg)",
           padding: 32,
@@ -773,7 +766,7 @@ export function StepConfirm({
         }}
       >
         <div>
-          <div style={{ fontSize: 14, letterSpacing: "0.2em", textTransform: "uppercase", opacity: 0.85 }}>{t.total}</div>
+          <div style={{ fontSize: 14, opacity: 0.85 }}>{t.total}</div>
           <div style={{ ...HEAD, fontSize: 52, lineHeight: 1, letterSpacing: "-0.03em", marginTop: 10 }}>{fmtSum(total)}</div>
           <div style={{ height: 2, background: "rgba(255,255,255,.4)", margin: "22px 0" }} />
           <div style={{ fontSize: 18, opacity: 0.9, textWrap: "pretty" }}>

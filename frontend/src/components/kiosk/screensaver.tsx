@@ -8,7 +8,7 @@
 
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
-import { HEAD, KICKER } from "./ui";
+import { HEAD } from "./ui";
 import type { KioskT } from "@/lib/kiosk-i18n";
 
 export function Screensaver({
@@ -22,8 +22,6 @@ export function Screensaver({
   logoUrl?: string | null;
   onStart: () => void;
 }) {
-  const [first, ...rest] = clinicName.toUpperCase().split(" ");
-
   return (
     <button
       onClick={onStart}
@@ -31,96 +29,53 @@ export function Screensaver({
         position: "absolute",
         inset: 0,
         zIndex: 30,
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        background: "var(--k-bg)",
+        borderRadius: 0,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "4vh",
+        padding: 32,
+        textAlign: "center",
+        background: "var(--k-card)",
         width: "100%",
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "56px 48px",
-          borderRight: "2px solid var(--k-divider)",
-        }}
-      >
-        <div>
-          {logoUrl && (
-            <Image
-              src={logoUrl}
-              alt=""
-              width={124}
-              height={124}
-              style={{ objectFit: "contain", margin: "-16px 0 4px -10px" }}
-              unoptimized
-            />
-          )}
-          <div style={{ ...KICKER, ...HEAD, fontSize: 15, letterSpacing: "0.22em", color: "var(--k-accent-700)" }}>
-            {t.idleKicker}
-          </div>
-          <h1 style={{ ...HEAD, fontSize: 88, lineHeight: 0.92, letterSpacing: "-0.04em", margin: "22px 0 0" }}>
-            {first}
-          </h1>
-          {rest.length > 0 && (
-            <h1
-              style={{
-                ...HEAD,
-                fontSize: 88,
-                lineHeight: 0.92,
-                letterSpacing: "-0.04em",
-                margin: 0,
-                color: "var(--k-accent)",
-              }}
-            >
-              {rest.join(" ")}
-            </h1>
-          )}
-          <div style={{ height: 2, background: "var(--k-divider)", margin: "32px 0 24px" }} />
-          <div
-            style={{
-              display: "grid",
-              gap: 10,
-              ...HEAD,
-              fontSize: 22,
-              textTransform: "uppercase",
-              letterSpacing: "0.02em",
-            }}
-          >
-            <div>{t.tBook}</div>
-            <div>{t.tPrices}</div>
-            <div>{t.tDoctors}</div>
-            <div>{t.tQueue}</div>
-          </div>
-        </div>
+      {logoUrl ? (
+        <Image
+          src={logoUrl}
+          alt={clinicName}
+          width={560}
+          height={340}
+          style={{ objectFit: "contain", width: "min(560px, 70vw)", height: "auto", maxHeight: "42vh" }}
+          unoptimized
+        />
+      ) : (
+        <h1 style={{ ...HEAD, fontSize: 64, color: "var(--k-accent)" }}>{clinicName}</h1>
+      )}
 
-        <div>
-          <div style={{ ...KICKER, fontSize: 14, letterSpacing: "0.2em", color: "var(--k-n-700)", marginBottom: 10 }}>
-            {t.idleStart}
-          </div>
-          <div className="k-glow" style={{ display: "flex", alignItems: "center", gap: 20, color: "var(--k-accent)" }}>
-            <span style={{ ...HEAD, fontSize: 44, lineHeight: 1 }}>{t.touch}</span>
-            <ArrowRight size={44} strokeWidth={1.8} />
-          </div>
-        </div>
+      <div style={{ fontSize: 22, color: "var(--k-n-700)" }}>
+        {t.tBook} · {t.tPrices} · {t.tDoctors} · {t.tQueue}
       </div>
 
-      <div style={{ position: "relative", background: "var(--k-n-200)" }}>
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: "var(--k-accent)",
-            color: "var(--k-bg)",
-            padding: "26px 32px",
-          }}
-        >
-          <div style={{ ...HEAD, fontSize: 26, letterSpacing: "-0.01em" }}>{t.idleTag}</div>
-          <div style={{ fontSize: 17, opacity: 0.85, marginTop: 4 }}>{t.idleHours}</div>
-        </div>
+      <div
+        className="k-glow"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 18,
+          padding: "22px 48px",
+          borderRadius: 999,
+          background: "var(--k-accent)",
+          color: "#fff",
+        }}
+      >
+        <span style={{ ...HEAD, fontSize: 36 }}>{t.touch}</span>
+        <ArrowRight size={36} strokeWidth={2} />
+      </div>
+
+      <div style={{ fontSize: 17, color: "var(--k-n-600)" }}>
+        {t.idleTag} · {t.idleHours}
       </div>
     </button>
   );

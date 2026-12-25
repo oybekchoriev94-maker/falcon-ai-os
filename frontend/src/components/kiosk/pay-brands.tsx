@@ -39,7 +39,6 @@ export function PayBrands({
             fontFamily: "var(--font-archivo), system-ui, sans-serif",
             fontWeight: 800,
             fontSize: sm ? 12 : 15,
-            letterSpacing: "0.01em",
             padding: sm ? "3px 8px" : "5px 12px",
             lineHeight: 1.25,
           }}
