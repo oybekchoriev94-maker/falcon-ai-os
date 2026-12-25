@@ -1,61 +1,66 @@
 /* ============================================================
-   Kiosk dizayn tizimi — "Modernist"
-
-   Oqtosh Klinikasi maketidan olingan: o'tkir burchaklar (radius 0),
-   qalin Archivo sarlavhalar, 2px chiziqlar, ko'k + yashil aksent.
+   Kiosk dizayn tizimi — Oqtosh brand book (mini app uslubi):
+   yumaloq oq kartalar, to'q ko'k asosiy rang, och yashil urg'u, Inter.
    Dashboard'ning to'q mavzusidan mustaqil — kiosk doim yorug'.
 
-   ANIMATSIYA QOIDASI: faqat bir martalik kirish animatsiyalari.
-   Cheksiz takrorlanuvchi "suzuvchi/nafas oluvchi" effektlar ATAYLAB
-   yo'q — ular ekranni bezovta qiladi va sun'iy ko'rinish beradi.
+   ANIMATSIYA QOIDASI: faqat bir martalik kirish animatsiyalari
+   (ekran-saverdagi "teging" va asosiy tugma strelkasi bundan mustasno).
    ============================================================ */
 
 .kiosk-root {
-  --k-bg: #f4f6f7;
-  --k-surface: #e9eef0;
-  --k-text: #16303c;
-  --k-divider: color-mix(in srgb, #16303c 38%, transparent);
+  /* Oqtosh brand book — docs/oqtosh-brand-book.md (bemorlar mini app'i bilan bir xil) */
+  --k-bg: #f7f9fb;
+  --k-card: #ffffff;
+  --k-surface: #eceef0;
+  --k-text: #191c1e;
+  --k-line: #e1e4ec;
+  --k-divider: #e1e4ec;
 
-  /* Ko'k — asosiy aksent */
-  --k-accent: #1b9bd8;
-  --k-accent-100: #eaf6fc;
-  --k-accent-200: #cbe9f7;
-  --k-accent-300: #9fd7f1;
-  --k-accent-400: #5cbde8;
-  --k-accent-500: #29a9df;
-  --k-accent-600: #1688bd;
-  --k-accent-700: #106c97;
-  --k-accent-800: #0c5273;
-  --k-accent-900: #093a52;
+  --k-accent: #004ac6;
+  --k-accent-100: #eef2ff;
+  --k-accent-200: #dbe1ff;
+  --k-accent-300: #b4c5ff;
+  --k-accent-400: #6b8ef0;
+  --k-accent-500: #2563eb;
+  --k-accent-600: #1d4ed8;
+  --k-accent-700: #003a9b;
+  --k-accent-800: #002f80;
+  --k-accent-900: #001f5c;
+
+  /* Ikkinchi rang: tanlangan holat va ikkinchi darajali urg'u */
+  --k-lime: #ceee93;
+  --k-lime-ink: #3b4f15;
 
   /* Yashil — tasdiq, navbat, muvaffaqiyat */
-  --k-green-100: #eef8ec;
-  --k-green-200: #d3eecf;
-  --k-green-300: #ade0a6;
-  --k-green-400: #79cb70;
-  --k-green-500: #4fb544;
-  --k-green-600: #3d9a34;
-  --k-green-700: #2f7c29;
-  --k-green-800: #245e1f;
-  --k-green-900: #1a4417;
+  --k-green-100: #ecfdf5;
+  --k-green-200: #d1fae5;
+  --k-green-300: #a7f3d0;
+  --k-green-400: #34d399;
+  --k-green-500: #10b981;
+  --k-green-600: #059669;
+  --k-green-700: #047857;
+  --k-green-800: #065f46;
+  --k-green-900: #064e3b;
 
-  --k-n-100: #f7f9fa;
-  --k-n-200: #e8edef;
-  --k-n-300: #d3dbdf;
-  --k-n-400: #b3bfc5;
-  --k-n-500: #90a0a8;
-  --k-n-600: #6f8189;
-  --k-n-700: #56686f;
-  --k-n-800: #23485a;
-  --k-n-900: #14313d;
+  --k-n-100: #f2f4f6;
+  --k-n-200: #eceef0;
+  --k-n-300: #e0e3e5;
+  --k-n-400: #c3c6d7;
+  --k-n-500: #9a9dac;
+  --k-n-600: #666a7a;
+  --k-n-700: #434655;
+  --k-n-800: #2a2f42;
+  --k-n-900: #00337f;
 
-  --k-red-100: #fdecec;
-  --k-red-600: #cf3131;
-  --k-red-700: #a82626;
+  --k-red-100: #ffdad6;
+  --k-red-600: #ba1a1a;
+  --k-red-700: #93000a;
+
+  --k-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 6px 18px rgba(16, 24, 40, .06);
 
   background: var(--k-bg);
   color: var(--k-text);
-  font-family: var(--font-archivo), system-ui, sans-serif;
+  font-family: var(--font-kiosk), system-ui, sans-serif;
   font-size: 20px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -66,17 +71,10 @@
 .kiosk-root h2,
 .kiosk-root h3,
 .k-head {
-  font-family: var(--font-archivo), system-ui, sans-serif;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-kiosk), system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   margin: 0;
-}
-
-/* Kichik katta harfli yorliq (kicker) */
-.k-kicker {
-  font-size: 13px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
 }
 
 .kiosk-root button {
@@ -86,6 +84,10 @@
   background: none;
   cursor: pointer;
   text-align: left;
+  border-radius: 16px;
+}
+.kiosk-root .k-press:not(:disabled) {
+  box-shadow: var(--k-shadow);
 }
 .kiosk-root button:disabled {
   cursor: not-allowed;
@@ -95,19 +97,19 @@
   font-family: inherit;
   color: var(--k-text);
   background: var(--k-bg);
-  border-radius: 0;
+  border-radius: 14px;
   outline: none;
   caret-color: var(--k-accent);
 }
 .kiosk-root input::placeholder {
-  color: color-mix(in srgb, #16303c 35%, transparent);
+  color: color-mix(in srgb, #191c1e 35%, transparent);
 }
 
 .kiosk-root ::-webkit-scrollbar {
   width: 8px;
 }
 .kiosk-root ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, #16303c 28%, transparent);
+  background: color-mix(in srgb, #191c1e 28%, transparent);
 }
 
 /* ── Animatsiyalar ──────────────────────────────────────────

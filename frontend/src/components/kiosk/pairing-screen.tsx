@@ -27,10 +27,10 @@ export function PairingScreen({
         alignItems: "center",
         justifyContent: "center",
         padding: 24,
-        background: "var(--k-bg)",
+        background: "var(--k-card)",
       }}
     >
-      <div style={{ width: "100%", maxWidth: 520, border: "2px solid var(--k-divider)", background: "var(--k-bg)" }}>
+      <div style={{ width: "100%", maxWidth: 520, border: "1px solid var(--k-line)", background: "var(--k-card)" }}>
         <div style={{ background: "var(--k-n-900)", color: "var(--k-bg)", padding: "28px 32px" }}>
           <MonitorCog size={40} strokeWidth={1.6} />
           <div style={{ ...KICKER, opacity: 0.7, marginTop: 16 }}>Falcon AI OS</div>
@@ -66,8 +66,8 @@ export function PairingScreen({
                 padding: "0 16px 0 48px",
                 fontSize: 19,
                 fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
-                border: "2px solid var(--k-divider)",
-                background: "var(--k-bg)",
+                border: "1px solid var(--k-line)",
+                background: "var(--k-card)",
               }}
             />
           </div>
@@ -77,8 +77,7 @@ export function PairingScreen({
               style={{
                 marginTop: 14,
                 padding: "12px 16px",
-                background: "var(--k-red-100)",
-                borderLeft: "6px solid var(--k-red-600)",
+                background: "var(--k-red-100)", borderRadius: 16,
                 color: "var(--k-red-700)",
                 fontSize: 16,
               }}
@@ -109,7 +108,7 @@ export function PairingScreen({
             Ulash
           </button>
 
-          <div style={{ marginTop: 24, paddingTop: 20, borderTop: "2px solid var(--k-divider)", fontSize: 15, color: "var(--k-n-600)" }}>
+          <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid var(--k-line)", fontSize: 15, color: "var(--k-n-600)" }}>
             Boshqarish paneli → Kiosk qurilmalari → Yangi qurilma
           </div>
         </form>

@@ -710,11 +710,9 @@ function Kiosk({
                 confirming={confirming}
                 onConfirmIdentity={confirmIdentity}
                 onDeclineIdentity={declineIdentity}
-                pay={pay}
-                onPay={setPay}
               />
             )}
-            {step === 6 && <StepConfirm t={t} rows={summaryRows} total={cartTotal} pay={pay} />}
+            {step === 6 && <StepConfirm t={t} rows={summaryRows.slice(0, -1)} total={cartTotal} pay={pay} onPay={setPay} />}
           </div>
         )}
 

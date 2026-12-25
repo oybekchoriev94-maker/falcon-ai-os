@@ -38,12 +38,13 @@ export function KioskHeader({
         justifyContent: "space-between",
         gap: 24,
         padding: "0 32px",
-        borderBottom: "2px solid var(--k-divider)",
+        background: "var(--k-card)",
+        borderBottom: "1px solid var(--k-line)",
       }}
     >
       <button onClick={onHome} style={{ display: "flex", alignItems: "center", gap: 12 }}>
         {logoUrl ? (
-          <Image src={logoUrl} alt="" width={54} height={54} style={{ objectFit: "contain" }} unoptimized />
+          <Image src={logoUrl} alt="" width={104} height={64} style={{ objectFit: "contain" }} unoptimized />
         ) : null}
         <span style={{ ...HEAD, fontSize: 26 }}>{first}</span>
         {rest.length > 0 && (
@@ -59,7 +60,6 @@ export function KioskHeader({
               alignItems: "center",
               gap: 10,
               fontSize: 16,
-              letterSpacing: "0.06em",
               color: "var(--k-n-700)",
             }}
           >
@@ -72,11 +72,11 @@ export function KioskHeader({
           <div style={{ ...HEAD, fontSize: 24, fontVariantNumeric: "tabular-nums" }}>
             {now.toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit" })}
           </div>
-          <div style={{ fontSize: 14, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--k-n-700)" }}>
+          <div style={{ fontSize: 14, color: "var(--k-n-700)" }}>
             {fmtDate(now)}
           </div>
         </div>
-        <div style={{ display: "flex", border: "2px solid var(--k-divider)" }}>
+        <div style={{ display: "flex", border: "1px solid var(--k-line)" }}>
           {(["uz", "ru"] as const).map((l, i) => (
             <button
               key={l}
@@ -90,7 +90,7 @@ export function KioskHeader({
                 justifyContent: "center",
                 ...HEAD,
                 fontSize: 18,
-                borderLeft: i ? "2px solid var(--k-divider)" : undefined,
+                borderLeft: i ? "1px solid var(--k-line)" : undefined,
                 background: lang === l ? "var(--k-accent)" : "transparent",
                 color: lang === l ? "var(--k-bg)" : "var(--k-text)",
               }}
@@ -129,7 +129,7 @@ export function KioskFooter({
     gap: 10,
     height: 52,
     padding: "0 22px",
-    border: "2px solid var(--k-divider)",
+    border: "1px solid var(--k-line)",
     ...HEAD,
     fontSize: 18,
   } as const;
@@ -144,8 +144,8 @@ export function KioskFooter({
         justifyContent: "space-between",
         gap: 16,
         padding: "0 32px",
-        borderTop: "2px solid var(--k-divider)",
-        background: "var(--k-bg)",
+        borderTop: "1px solid var(--k-line)",
+        background: "var(--k-card)",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

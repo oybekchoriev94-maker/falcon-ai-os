@@ -1,13 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./kiosk.css";
 
-// Archivo — maketning sarlavha shrifti. 800 og'irlik "Modernist"
-// ko'rinishning asosi.
-const archivo = Archivo({
-  variable: "--font-archivo",
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600", "800"],
+// Inter — mini app bilan bir xil shrift (brand book).
+const inter = Inter({
+  variable: "--font-kiosk",
+  subsets: ["latin", "latin-ext", "cyrillic"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
@@ -25,7 +24,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#f4f6f7",
+  themeColor: "#f7f9fb",
 };
 
 /**
@@ -36,7 +35,7 @@ export const viewport: Viewport = {
  */
 export default function KioskLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`${archivo.variable} kiosk-root light select-none`}>
+    <div className={`${inter.variable} kiosk-root light select-none`}>
       {children}
     </div>
   );

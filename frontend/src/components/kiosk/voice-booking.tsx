@@ -130,7 +130,7 @@ export function VoiceBooking({
   };
 
   return (
-    <div style={{ flex: "none", borderBottom: "2px solid var(--k-divider)", background: "var(--k-bg)", maxHeight: "55%", overflowY: "auto" }}>
+    <div style={{ flex: "none", borderBottom: "1px solid var(--k-line)", background: "var(--k-card)", maxHeight: "55%", overflowY: "auto" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 20, padding: "14px 32px" }}>
         <button
           onClick={state === "recording" ? stop : start}
