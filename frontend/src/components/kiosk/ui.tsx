@@ -7,15 +7,14 @@
 import type { CSSProperties, ReactNode } from "react";
 
 export const HEAD: CSSProperties = {
-  fontFamily: "var(--font-archivo), system-ui, sans-serif",
-  fontWeight: 800,
-  letterSpacing: "-0.02em",
+  fontFamily: "var(--font-kiosk), system-ui, sans-serif",
+  fontWeight: 700,
+  letterSpacing: "-0.01em",
 };
 
 export const KICKER: CSSProperties = {
-  fontSize: 13,
-  letterSpacing: "0.18em",
-  textTransform: "uppercase",
+  fontSize: 15,
+  fontWeight: 600,
 };
 
 /** Bo'lim sarlavhasi: kichik rangli yorliq + katta sarlavha */
@@ -34,7 +33,7 @@ export function ScreenTitle({
     <div
       style={{
         flex: "none",
-        padding: "24px 32px 16px",
+        padding: "14px 32px 12px",
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "space-between",
@@ -56,7 +55,7 @@ export function ContextLabel({ label, value }: { label: string; value?: string }
   if (!value) return null;
   return (
     <div style={{ textAlign: "right", maxWidth: 420 }}>
-      <div style={{ ...KICKER, fontSize: 13, letterSpacing: "0.16em", color: "var(--k-n-700)" }}>
+      <div style={{ ...KICKER, fontSize: 13, color: "var(--k-n-700)" }}>
         {label}
       </div>
       <div style={{ ...HEAD, fontSize: 19, lineHeight: 1.25 }}>{value}</div>
@@ -69,15 +68,14 @@ export function SummaryRow({ k, v }: { k: string; v: ReactNode }) {
   return (
     <div
       style={{
-        background: "var(--k-bg)",
-        padding: "14px 0",
+        padding: "10px 0",
         display: "grid",
         gridTemplateColumns: "230px 1fr",
         gap: 20,
         alignItems: "baseline",
       }}
     >
-      <div style={{ fontSize: 15, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--k-n-700)" }}>
+      <div style={{ fontSize: 15, color: "var(--k-n-700)" }}>
         {k}
       </div>
       <div style={{ ...HEAD, fontSize: 21, lineHeight: 1.25 }}>{v}</div>
@@ -89,11 +87,10 @@ export function SummaryList({ children }: { children: ReactNode }) {
   return (
     <div
       style={{
-        display: "grid",
-        gap: 2,
-        background: "var(--k-divider)",
-        borderTop: "2px solid var(--k-divider)",
-        borderBottom: "2px solid var(--k-divider)",
+        background: "var(--k-card)",
+        border: "1px solid var(--k-line)",
+        borderRadius: 20,
+        padding: "2px 20px",
       }}
     >
       {children}
@@ -140,7 +137,7 @@ export function EmptyState({ msg }: { msg: string }) {
         textAlign: "center",
         fontSize: 20,
         color: "var(--k-n-600)",
-        border: "2px solid var(--k-divider)",
+        border: "1px solid var(--k-line)",
       }}
     >
       {msg}
@@ -154,8 +151,7 @@ export function ErrorBanner({ msg }: { msg: string }) {
       style={{
         margin: "0 32px 12px",
         padding: "14px 18px",
-        background: "var(--k-red-100)",
-        borderLeft: "6px solid var(--k-red-600)",
+        background: "var(--k-red-100)", borderRadius: 16,
         color: "var(--k-red-700)",
         fontSize: 17,
       }}

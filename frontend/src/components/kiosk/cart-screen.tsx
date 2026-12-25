@@ -36,8 +36,8 @@ export function CartScreen({
   const full = visits.length >= MAX_VISITS;
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1fr 380px", gap: 2, background: "var(--k-divider)" }}>
-      <div style={{ background: "var(--k-bg)", display: "flex", flexDirection: "column", minHeight: 0 }}>
+    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1fr 380px", gap: 12, padding: 12 }}>
+      <div style={{ background: "var(--k-card)", display: "flex", flexDirection: "column", minHeight: 0 }}>
         <ScreenTitle kicker={t.cart} title={t.addMoreHint} />
 
         <div
@@ -46,9 +46,9 @@ export function CartScreen({
             minHeight: 0,
             overflowY: "auto",
             display: "grid",
-            gap: 2,
-            background: "var(--k-divider)",
-            borderTop: "2px solid var(--k-divider)",
+            gap: 12,
+            padding: 12,
+            borderTop: "1px solid var(--k-line)",
             alignContent: "start",
           }}
         >
@@ -58,7 +58,7 @@ export function CartScreen({
               className="k-up"
               style={{
                 animationDelay: `${i * 0.04}s`,
-                background: "var(--k-bg)",
+                background: "var(--k-card)",
                 padding: "18px 32px",
                 display: "grid",
                 gridTemplateColumns: "44px 1fr auto auto",
@@ -73,7 +73,7 @@ export function CartScreen({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  background: "var(--k-accent-100)",
+                  background: "var(--k-accent-100)", borderRadius: 16,
                   color: "var(--k-accent-800)",
                   ...HEAD,
                   fontSize: 18,
@@ -113,7 +113,7 @@ export function CartScreen({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  border: "2px solid var(--k-divider)",
+                  border: "1px solid var(--k-line)",
                   color: "var(--k-red-600)",
                 }}
               >
@@ -127,6 +127,7 @@ export function CartScreen({
       {/* Yon panel: jami + yana qo'shish */}
       <div
         style={{
+          borderRadius: 24,
           background: "var(--k-accent)",
           color: "var(--k-bg)",
           padding: 28,

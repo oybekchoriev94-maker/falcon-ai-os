@@ -30,8 +30,8 @@ export function PricesScreen({
   const list = services.filter((s) => (s.category || "Boshqa") === cat);
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "320px 1fr", gap: 2, background: "var(--k-divider)" }}>
-      <div style={{ background: "var(--k-bg)", overflowY: "auto", padding: "20px 0" }}>
+    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "320px 1fr", gap: 12, padding: 12 }}>
+      <div style={{ background: "var(--k-card)", overflowY: "auto", padding: "20px 0" }}>
         <div style={{ ...KICKER, color: "var(--k-n-700)", padding: "0 24px 14px" }}>{t.category}</div>
         {cats.map((c) => {
           const on = c === cat;
@@ -50,7 +50,6 @@ export function PricesScreen({
                 gap: 12,
                 ...HEAD,
                 fontSize: 18,
-                borderLeft: `6px solid ${on ? "var(--k-accent)" : "transparent"}`,
                 background: on ? "var(--k-accent-100)" : "transparent",
                 color: on ? "var(--k-accent-800)" : "var(--k-text)",
               }}
@@ -62,17 +61,17 @@ export function PricesScreen({
         })}
       </div>
 
-      <div style={{ background: "var(--k-bg)", overflowY: "auto" }}>
+      <div style={{ background: "var(--k-card)", overflowY: "auto" }}>
         <div style={{ padding: "24px 32px 12px" }}>
           <div style={{ ...KICKER, color: "var(--k-accent)" }}>{t.tPrices}</div>
           <h2 style={{ ...HEAD, fontSize: 34, margin: "8px 0 0" }}>{cat}</h2>
         </div>
-        <div style={{ display: "grid", gap: 2, background: "var(--k-divider)", borderTop: "2px solid var(--k-divider)" }}>
+        <div style={{ display: "grid", gap: 12, padding: 12, borderTop: "1px solid var(--k-line)" }}>
           {list.map((s) => (
             <div
               key={s.id}
               style={{
-                background: "var(--k-bg)",
+                background: "var(--k-card)",
                 padding: "18px 32px",
                 display: "grid",
                 gridTemplateColumns: "1fr auto",
@@ -132,9 +131,9 @@ export function DoctorsScreen({
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr",
-          gap: 2,
-          background: "var(--k-divider)",
-          borderTop: "2px solid var(--k-divider)",
+          gap: 12,
+          padding: 12,
+          borderTop: "1px solid var(--k-line)",
           alignContent: "start",
         }}
       >
@@ -144,7 +143,7 @@ export function DoctorsScreen({
             className="k-up"
             style={{
               animationDelay: `${i * 0.04}s`,
-              background: "var(--k-bg)",
+              background: "var(--k-card)",
               padding: "22px 28px",
               display: "grid",
               gridTemplateColumns: "72px 1fr",
@@ -157,7 +156,7 @@ export function DoctorsScreen({
               style={{
                 width: 72,
                 height: 72,
-                background: "var(--k-accent-100)",
+                background: "var(--k-accent-100)", borderRadius: 16,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -203,9 +202,9 @@ export function QueueScreen({ t, queue, loading }: { t: KioskT; queue: QueueItem
             overflowY: "auto",
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
-            gap: 2,
-            background: "var(--k-divider)",
-            borderTop: "2px solid var(--k-divider)",
+            gap: 12,
+            padding: 12,
+            borderTop: "1px solid var(--k-line)",
             alignContent: "start",
           }}
         >
@@ -217,7 +216,7 @@ export function QueueScreen({ t, queue, loading }: { t: KioskT; queue: QueueItem
                 className="k-up"
                 style={{
                   animationDelay: `${Math.min(i, 10) * 0.03}s`,
-                  background: "var(--k-bg)",
+                  background: "var(--k-card)",
                   padding: "20px 24px",
                   display: "grid",
                   gridTemplateColumns: "104px 1fr auto",
@@ -233,7 +232,6 @@ export function QueueScreen({ t, queue, loading }: { t: KioskT; queue: QueueItem
                     justifyContent: "center",
                     ...HEAD,
                     fontSize: 24,
-                    letterSpacing: "0.06em",
                     background: active ? "var(--k-green-600)" : "var(--k-accent-100)",
                     color: active ? "#fff" : "var(--k-accent-800)",
                   }}
@@ -300,11 +298,11 @@ export function TicketScreen({
   // klinikaning doimiy QR'i. Ikkalasi ham yo'q bo'lsa — kassada to'laydi.
   const showQr = payMethod === "qr" ? paymentQr || clinicQr : null;
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1fr 420px", gap: 2, background: "var(--k-divider)" }}>
-      <div style={{ background: "var(--k-bg)", padding: "28px 32px", overflowY: "auto" }}>
+    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1fr 420px", gap: 12, padding: 12 }}>
+      <div style={{ background: "var(--k-card)", padding: "28px 32px", overflowY: "auto" }}>
         <div className="k-side" style={{ display: "flex", alignItems: "center", gap: 12, color: "var(--k-green-700)" }}>
           <CheckCheck size={30} strokeWidth={2.5} className="k-pop" />
-          <span style={{ ...HEAD, fontSize: 15, letterSpacing: "0.18em", textTransform: "uppercase" }}>{t.ticketDone}</span>
+          <span style={{ ...HEAD, fontSize: 15 }}>{t.ticketDone}</span>
         </div>
         <h2 style={{ ...HEAD, fontSize: 36, margin: "12px 0 20px" }}>{t.ticketTitle}</h2>
         <SummaryList>
@@ -320,8 +318,7 @@ export function TicketScreen({
             style={{
               marginTop: 12,
               padding: "12px 16px",
-              background: "var(--k-accent-100)",
-              borderLeft: "6px solid var(--k-accent)",
+              background: "var(--k-accent-100)", borderRadius: 16,
               fontSize: 16,
               color: "var(--k-accent-900)",
             }}
@@ -340,7 +337,7 @@ export function TicketScreen({
               gap: 10,
               height: 56,
               padding: "0 26px",
-              border: "2px solid var(--k-divider)",
+              border: "1px solid var(--k-line)",
               ...HEAD,
               fontSize: 18,
             }}
@@ -357,6 +354,7 @@ export function TicketScreen({
               gap: 10,
               height: 56,
               padding: "0 26px",
+              borderRadius: 24,
               background: "var(--k-accent)",
               color: "var(--k-bg)",
               ...HEAD,
@@ -371,6 +369,7 @@ export function TicketScreen({
 
       <div
         style={{
+          borderRadius: 24,
           background: "var(--k-n-900)",
           color: "var(--k-bg)",
           padding: 28,
@@ -381,14 +380,13 @@ export function TicketScreen({
         }}
       >
         <div style={{ width: "100%", textAlign: "center" }}>
-          <div style={{ fontSize: 14, letterSpacing: "0.2em", textTransform: "uppercase", opacity: 0.7 }}>{t.ticketNo}</div>
+          <div style={{ fontSize: 14, opacity: 0.7 }}>{t.ticketNo}</div>
           <div
             className="k-pop k-ring"
             style={{
               ...HEAD,
               fontSize: 76,
               lineHeight: 1,
-              letterSpacing: "0.02em",
               color: "var(--k-green-400)",
               marginTop: 8,
               display: "inline-block",

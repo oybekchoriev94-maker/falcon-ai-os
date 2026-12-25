@@ -1,72 +1,66 @@
 "use client";
 
-// Bosh sahifa — 4 ta amal. Chapda katta "Qabulga yozilish" (asosiy
-// harakat), o'ngda 3 ta yordamchi plitka.
+// Bosh sahifa — chapda katta "Qabulga yozilish" (asosiy harakat),
+// o'ngda "Men keldim" va 4 ta bo'lim kartasi (mini app uslubida).
 
 import { ArrowRight, BedDouble, CalendarPlus, CircleCheckBig, ClipboardList, Stethoscope, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { HEAD } from "./ui";
 import type { KioskT } from "@/lib/kiosk-i18n";
 
-function SmallTile({
-  n,
+function Tile({
   Icon,
   title,
   desc,
   onClick,
   delay,
-  tone = "light",
+  tint,
+  ink,
 }: {
-  n: string;
   Icon: LucideIcon;
   title: string;
   desc: string;
   onClick: () => void;
   delay: string;
-  tone?: "light" | "green";
+  tint: string;
+  ink: string;
 }) {
-  const green = tone === "green";
   return (
     <button
       onClick={onClick}
       className="k-fade k-press"
       style={{
         animationDelay: delay,
-        background: green ? "var(--k-green-600)" : "var(--k-bg)",
-        color: green ? "#fff" : "var(--k-text)",
-        padding: 28,
+        background: "var(--k-card)",
+        border: "1px solid var(--k-line)",
+        borderRadius: 20,
+        padding: "clamp(14px, 2.4vh, 26px)",
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
+        gap: 10,
         minHeight: 0,
+        overflow: "hidden",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-        <span
-          style={{
-            ...HEAD,
-            fontSize: 16,
-            letterSpacing: "0.16em",
-            color: green ? "rgba(255,255,255,.75)" : "var(--k-accent)",
-          }}
-        >
-          {n}
-        </span>
-        <Icon size={32} strokeWidth={1.6} color={green ? "currentColor" : "var(--k-accent)"} />
-      </div>
-      <div>
-        <div style={{ ...HEAD, fontSize: 30, lineHeight: 1.05 }}>{title}</div>
-        <div
-          style={{
-            fontSize: 17,
-            color: green ? "rgba(255,255,255,.8)" : "var(--k-n-700)",
-            marginTop: 8,
-            textWrap: "pretty",
-          }}
-        >
-          {desc}
-        </div>
-      </div>
+      <span
+        style={{
+          width: 56,
+          height: 56,
+          borderRadius: 16,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: tint,
+          color: ink,
+        }}
+      >
+        <Icon size={30} strokeWidth={1.8} />
+      </span>
+      <span>
+        <span style={{ ...HEAD, display: "block", fontSize: 24, lineHeight: 1.15 }}>{title}</span>
+        <span style={{ display: "block", fontSize: 16, lineHeight: 1.35, color: "var(--k-n-600)", marginTop: 4 }}>{desc}</span>
+      </span>
     </button>
   );
 }
@@ -94,9 +88,9 @@ export function HomeScreen({
         flex: 1,
         minHeight: 0,
         display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gap: 2,
-        background: "var(--k-divider)",
+        gridTemplateColumns: "1fr 1.25fr",
+        gap: 16,
+        padding: 16,
       }}
     >
       <button
@@ -104,42 +98,57 @@ export function HomeScreen({
         className="k-fade k-press"
         style={{
           background: "var(--k-accent)",
-          color: "var(--k-bg)",
-          padding: 40,
+          color: "#fff",
+          borderRadius: 28,
+          padding: 36,
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-          <span style={{ ...HEAD, fontSize: 16, letterSpacing: "0.16em" }}>01</span>
+        <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <CalendarPlus size={60} strokeWidth={1.5} />
           {/* Asosiy harakat — strelka o'ngga imo qiladi */}
-          <ArrowRight className="k-nudge" size={40} strokeWidth={1.6} />
-        </div>
-        <div>
-          <CalendarPlus size={56} strokeWidth={1.5} style={{ marginBottom: 16 }} />
-          <div style={{ fontSize: 14, letterSpacing: "0.2em", textTransform: "uppercase", opacity: 0.8, marginBottom: 14 }}>
-            {t.welcome}
-          </div>
-          <div style={{ ...HEAD, fontSize: 60, lineHeight: 0.98, letterSpacing: "-0.03em" }}>{t.tBook}</div>
-          <div style={{ fontSize: 20, opacity: 0.9, marginTop: 14, maxWidth: 420, textWrap: "pretty" }}>
-            {t.tBookDesc}
-          </div>
-        </div>
+          <ArrowRight className="k-nudge" size={40} strokeWidth={1.8} />
+        </span>
+        <span>
+          <span style={{ display: "block", fontSize: 19, opacity: 0.85, marginBottom: 10 }}>{t.welcome}</span>
+          <span style={{ ...HEAD, display: "block", fontSize: 52, lineHeight: 1.04 }}>{t.tBook}</span>
+          <span style={{ display: "block", fontSize: 20, opacity: 0.9, marginTop: 14, textWrap: "pretty" }}>{t.tBookDesc}</span>
+        </span>
       </button>
 
-      <div style={{ display: "grid", gridTemplateRows: "1fr 1fr 1fr", gap: 2, background: "var(--k-divider)" }}>
+      <div style={{ display: "grid", gridTemplateRows: "auto 1fr 1fr", gap: 16, minHeight: 0 }}>
         {/* Eng ustunda — har kuni eng ko'p ishlatiladigan amal: oldindan
             yozilgan bemor kelganini tasdiqlaydi. Shu tasdiqlangunicha u
             navbat ekranida ko'rinmaydi (bosqich U — check-in tizimi). */}
-        <SmallTile n="02" Icon={CircleCheckBig} title={t.tCheckin} desc={t.tCheckinDesc} onClick={onCheckin} delay=".06s" tone="green" />
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, background: "var(--k-divider)" }}>
-          <SmallTile n="03" Icon={ClipboardList} title={t.tPrices} desc={t.tPricesDesc} onClick={onPrices} delay=".12s" />
-          <SmallTile n="04" Icon={Stethoscope} title={t.tDoctors} desc={t.tDoctorsDesc} onClick={onDoctors} delay=".18s" />
+        <button
+          onClick={onCheckin}
+          className="k-fade k-press"
+          style={{
+            background: "var(--k-lime)",
+            color: "var(--k-lime-ink)",
+            borderRadius: 20,
+            padding: "clamp(16px, 2.6vh, 28px) 26px",
+            display: "flex",
+            alignItems: "center",
+            gap: 20,
+          }}
+        >
+          <CircleCheckBig size={44} strokeWidth={1.8} />
+          <span style={{ flex: 1 }}>
+            <span style={{ ...HEAD, display: "block", fontSize: 28 }}>{t.tCheckin}</span>
+            <span style={{ display: "block", fontSize: 16 }}>{t.tCheckinDesc}</span>
+          </span>
+          <ArrowRight size={28} />
+        </button>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, minHeight: 0 }}>
+          <Tile Icon={ClipboardList} title={t.tPrices} desc={t.tPricesDesc} onClick={onPrices} delay=".06s" tint="#f3e8ff" ink="#7c3aed" />
+          <Tile Icon={Stethoscope} title={t.tDoctors} desc={t.tDoctorsDesc} onClick={onDoctors} delay=".12s" tint="#e0f2fe" ink="#0369a1" />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, background: "var(--k-divider)" }}>
-          <SmallTile n="05" Icon={BedDouble} title={t.tInpatient} desc={t.tInpatientDesc} onClick={onInpatient} delay=".24s" />
-          <SmallTile n="06" Icon={Users} title={t.tQueue} desc={t.tQueueDesc} onClick={onQueue} delay=".3s" />
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, minHeight: 0 }}>
+          <Tile Icon={BedDouble} title={t.tInpatient} desc={t.tInpatientDesc} onClick={onInpatient} delay=".18s" tint="#fef3c7" ink="#b45309" />
+          <Tile Icon={Users} title={t.tQueue} desc={t.tQueueDesc} onClick={onQueue} delay=".24s" tint="#d1fae5" ink="#047857" />
         </div>
       </div>
     </div>

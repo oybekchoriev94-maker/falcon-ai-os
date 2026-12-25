@@ -83,8 +83,6 @@ export function InpatientScreen({
           display: "flex",
           justifyContent: "space-between",
           fontSize: 14,
-          letterSpacing: "0.1em",
-          textTransform: "uppercase",
           color: "var(--k-n-700)",
           marginBottom: 6,
         }}
@@ -96,13 +94,14 @@ export function InpatientScreen({
       </div>
       <div
         style={{
+          borderRadius: 14,
           height: 58,
           padding: "0 16px",
           display: "flex",
           alignItems: "center",
           fontSize: 21,
-          background: "var(--k-bg)",
-          border: `2px solid ${focus === key ? "var(--k-accent)" : "var(--k-divider)"}`,
+          background: "var(--k-card)",
+          border: `2px solid ${focus === key ? "var(--k-accent)" : "var(--k-line)"}`,
           color: value ? "var(--k-text)" : "color-mix(in srgb, #16303c 35%, transparent)",
         }}
       >
@@ -113,7 +112,8 @@ export function InpatientScreen({
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-      <ScreenTitle kicker={t.tInpatient} title={t.inpatientTitle} />
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+      <ScreenTitle title={t.inpatientTitle} />
 
       {/* Nima uchun koyka tanlanmasligini ochiq aytamiz */}
       <div
@@ -121,8 +121,7 @@ export function InpatientScreen({
           flex: "none",
           margin: "0 32px 16px",
           padding: "12px 16px",
-          background: "var(--k-accent-100)",
-          borderLeft: "6px solid var(--k-accent)",
+          background: "var(--k-accent-100)", borderRadius: 16,
           display: "flex",
           gap: 10,
           alignItems: "flex-start",
@@ -141,7 +140,7 @@ export function InpatientScreen({
           {!wards.length ? (
             <EmptyState msg={t.inpatientNoWards} />
           ) : (
-            <div style={{ display: "grid", gap: 2, background: "var(--k-divider)", border: "2px solid var(--k-divider)" }}>
+            <div style={{ display: "grid", gap: 12 }}>
               {wards.map((w) => {
                 const on = wardId === w.id;
                 const full = w.free === 0;
@@ -192,7 +191,7 @@ export function InpatientScreen({
         </div>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0 }} />
+      </div>
 
       <OnScreenKeyboard
         mode={focus === "name" ? "letters" : focus === "phone" ? "digits" : "idle"}

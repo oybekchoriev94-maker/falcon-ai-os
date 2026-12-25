@@ -18,15 +18,13 @@ const ROWS_RU = [
   ["Я", "Ч", "С", "М", "И", "Т", "Ь", "Б", "Ю", "Ъ", "Ё"],
 ];
 
-const KEY_BASE = {
-  height: 54,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  ...HEAD,
-  color: "var(--k-bg)",
-  background: "var(--k-n-800)",
-  transition: "background .12s ease, transform .08s ease",
+// Balandlik ekranga moslashadi: past ekranda ham hamma qator ko'rinadi.
+const KEY_HEIGHT = "clamp(40px, 6.2vh, 64px)";
+
+const TONES = {
+  key: { background: "var(--k-card)", color: "var(--k-text)" },
+  muted: { background: "var(--k-n-300)", color: "var(--k-text)" },
+  accent: { background: "var(--k-lime)", color: "var(--k-lime-ink)" },
 } as const;
 
 function Key({
@@ -34,42 +32,47 @@ function Key({
   onTap,
   width,
   flex,
-  tone,
+  tone = "key",
   children,
 }: {
   label?: string;
   onTap: () => void;
   width?: number;
   flex?: number;
-  tone?: "accent" | "muted";
+  tone?: keyof typeof TONES;
   children?: React.ReactNode;
 }) {
+  const rest = TONES[tone];
+  const release = (el: HTMLElement) => {
+    el.style.transform = "";
+    el.style.background = rest.background;
+    el.style.color = rest.color;
+  };
   return (
     <button
       onClick={onTap}
       style={{
-        ...KEY_BASE,
+        height: KEY_HEIGHT,
         width,
         flex,
         maxWidth: flex ? 118 : undefined,
-        fontSize: 21,
-        background:
-          tone === "accent" ? "var(--k-accent)" : tone === "muted" ? "var(--k-n-700)" : "var(--k-n-800)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        ...HEAD,
+        fontSize: 22,
+        borderRadius: 12,
+        boxShadow: "0 1px 2px rgba(16,24,40,.18)",
+        transition: "background .12s ease, transform .08s ease",
+        ...rest,
       }}
       onPointerDown={(e) => {
-        e.currentTarget.style.transform = "scale(.92)";
+        e.currentTarget.style.transform = "scale(.93)";
         e.currentTarget.style.background = "var(--k-accent)";
+        e.currentTarget.style.color = "#fff";
       }}
-      onPointerUp={(e) => {
-        e.currentTarget.style.transform = "";
-        e.currentTarget.style.background =
-          tone === "accent" ? "var(--k-accent)" : tone === "muted" ? "var(--k-n-700)" : "var(--k-n-800)";
-      }}
-      onPointerLeave={(e) => {
-        e.currentTarget.style.transform = "";
-        e.currentTarget.style.background =
-          tone === "accent" ? "var(--k-accent)" : tone === "muted" ? "var(--k-n-700)" : "var(--k-n-800)";
-      }}
+      onPointerUp={(e) => release(e.currentTarget)}
+      onPointerLeave={(e) => release(e.currentTarget)}
     >
       {children ?? label}
     </button>
@@ -95,19 +98,19 @@ export function OnScreenKeyboard({
     <div
       style={{
         flex: "none",
-        background: "var(--k-n-900)",
-        padding: "14px 20px",
-        borderTop: "2px solid var(--k-divider)",
+        background: "var(--k-surface)",
+        padding: "10px 20px",
+        borderRadius: "24px 24px 0 0",
       }}
     >
       {mode === "idle" && (
         <div
           style={{
-            height: 120,
+            height: 100,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            color: "var(--k-n-400)",
+            color: "var(--k-n-600)",
             ...HEAD,
             fontSize: 20,
           }}
@@ -127,13 +130,13 @@ export function OnScreenKeyboard({
           ))}
           <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
             <Key flex={1} onTap={() => onKey(" ")}>
-              <span style={{ fontSize: 17, letterSpacing: "0.1em", textTransform: "uppercase" }}>{labels.space}</span>
+              <span style={{ fontSize: 17 }}>{labels.space}</span>
             </Key>
             <Key width={150} tone="muted" onTap={onBackspace}>
               <Delete size={28} strokeWidth={2} />
             </Key>
             <Key width={170} tone="accent" onTap={onClear}>
-              <span style={{ fontSize: 17, letterSpacing: "0.06em", textTransform: "uppercase" }}>{labels.clear}</span>
+              <span style={{ fontSize: 17 }}>{labels.clear}</span>
             </Key>
           </div>
         </div>
@@ -151,7 +154,7 @@ export function OnScreenKeyboard({
               <Delete size={28} strokeWidth={2} />
             </Key>
             <Key width={160} tone="accent" onTap={onClear}>
-              <span style={{ fontSize: 17, letterSpacing: "0.06em", textTransform: "uppercase" }}>{labels.clear}</span>
+              <span style={{ fontSize: 17 }}>{labels.clear}</span>
             </Key>
           </div>
         </div>

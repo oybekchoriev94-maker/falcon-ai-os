@@ -90,7 +90,6 @@ export function CheckinScreen({
           style={{
             ...HEAD,
             fontSize: 60,
-            letterSpacing: "0.16em",
             minWidth: 340,
             textAlign: "center",
             padding: "8px 20px",
@@ -121,8 +120,10 @@ export function CheckinScreen({
                 height: 54,
                 ...HEAD,
                 fontSize: 21,
-                background: "var(--k-n-800)",
-                color: "var(--k-bg)",
+                background: "var(--k-card)",
+                color: "var(--k-text)",
+                border: "1px solid var(--k-line)",
+                textAlign: "center",
               }}
             >
               {c}
@@ -135,7 +136,7 @@ export function CheckinScreen({
             className="k-press"
             style={{
               height: 56, padding: "0 24px", display: "flex", alignItems: "center", gap: 8,
-              background: "var(--k-n-700)", color: "var(--k-bg)", ...HEAD, fontSize: 16,
+              background: "var(--k-n-300)", color: "var(--k-text)", ...HEAD, fontSize: 16,
             }}
           >
             <Delete size={20} strokeWidth={2} /> {t.checkinBackspace}
@@ -143,7 +144,7 @@ export function CheckinScreen({
           <button
             onClick={onClear}
             className="k-press"
-            style={{ height: 56, padding: "0 24px", background: "var(--k-n-700)", color: "var(--k-bg)", ...HEAD, fontSize: 16 }}
+            style={{ height: 56, padding: "0 24px", background: "var(--k-n-300)", color: "var(--k-text)", ...HEAD, fontSize: 16 }}
           >
             {t.clear}
           </button>
