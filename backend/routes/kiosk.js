@@ -32,6 +32,7 @@ import { loadClips } from '../services/announce-clips.js';
 import { listConsultations } from '../services/consultation-catalog.js';
 import { makeDeviceAuth } from '../services/device-auth.js';
 import { recognizeBooking } from '../services/voice-booking.js';
+import { createBookingCore } from './booking.js';
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -68,6 +69,7 @@ export default function kioskRoutes(pool, authMiddleware, checkRole, platformPoo
   const router = Router();
   const q = async (sql, p = []) => (await pool.query(sql, p)).rows;
   const qGet = async (sql, p = []) => (await pool.query(sql, p)).rows[0] || null;
+  const { computeSlots } = createBookingCore(pool);
 
   // ── QURILMA AUTENTIFIKATSIYASI ────────────────────────────
   //
@@ -321,35 +323,24 @@ export default function kioskRoutes(pool, authMiddleware, checkRole, platformPoo
   });
 
   // GET /api/kiosk/slots?doctor_id=&date= — bo'sh vaqtlar
+  //
+  // Hisob mini app va registratura bilan BITTA joyda (computeSlots): shifokor
+  // jadvali va klinika vaqti. Kiosk ilgari o'zi hisoblab, hammaga 09:00–17:00
+  // berardi va vaqtni zonasiz yuborardi — bron 5 soat kech saqlanardi.
   router.get('/slots', deviceAuth, async (req, res) => {
     try {
       const doctorId = String(req.query.doctor_id || '');
-      const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+      const date = String(req.query.date || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date()));
       if (!doctorId) return res.status(400).json({ success: false, error: 'doctor_id kerak' });
 
-      // Band vaqtlar
-      const taken = await q(
-        `SELECT to_char(scheduled_at, 'HH24:MI') AS t
-           FROM appointments
-          WHERE tenant_id = $1 AND doctor_id = $2
-            AND date(scheduled_at) = $3::date
-            AND status NOT IN ('cancelled','no_show')`,
-        [req.kioskTenantId, doctorId, date]
-      );
-      const takenSet = new Set(taken.map((r) => r.t));
+      const r = await computeSlots(req.kioskTenantId, doctorId, date);
+      if (r.status !== 200) return res.status(r.status).json(r.body);
 
-      // 09:00–17:00, 20 daqiqalik oraliq. O'tgan vaqtlar chiqarilmaydi.
-      const slots = [];
-      const now = new Date();
-      const isToday = date === now.toISOString().slice(0, 10);
-      for (let h = 9; h < 17; h++) {
-        for (const m of [0, 20, 40]) {
-          const label = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-          if (takenSet.has(label)) continue;
-          if (isToday && (h < now.getHours() || (h === now.getHours() && m <= now.getMinutes() + 10))) continue;
-          slots.push({ time: label, iso: `${date}T${label}:00` });
-        }
-      }
+      // Bemor kioskdan shifokor oldiga yetib borishi uchun kamida 10 daqiqa
+      const soonest = Date.now() + 10 * 60_000;
+      const slots = r.body.slots
+        .filter((s) => s.available && Date.parse(s.scheduled_at) >= soonest)
+        .map((s) => ({ time: s.time, iso: s.scheduled_at }));
       res.json({ success: true, date, slots });
     } catch (e) {
       res.status(500).json({ success: false, error: e.message });
