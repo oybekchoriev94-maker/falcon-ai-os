@@ -1344,7 +1344,16 @@
         startFaceScanner();
       };
 
-      window.openEnrollmentModal = () => {
+      // Yuz — shaxsiy biometrik ma'lumot: avval xodimning roziligi olinadi.
+      const FACE_CONSENT_TEXT = "Yuzingiz rasmi faqat klinikaning o'z serverida saqlanadi va faqat ish davomatini aniqlashga ishlatiladi (telefon va kirish kamerasi). Istalgan payt administrator orqali o'chirtirasiz. Rozimisiz?";
+      const askFaceConsent = () => new Promise((resolve) => {
+        const app = window.Telegram?.WebApp;
+        if (app?.showConfirm && app.isVersionAtLeast?.('6.2')) app.showConfirm(FACE_CONSENT_TEXT, resolve);
+        else resolve(window.confirm(FACE_CONSENT_TEXT));
+      });
+
+      window.openEnrollmentModal = async () => {
+        if (!(await askFaceConsent())) return showToast('Rozilik berilmadi, yuz kiritilmadi', false);
         isEnrollmentMode = true;
         haptic('impact');
         startFaceScanner();
@@ -1468,10 +1477,30 @@
           setScanUi('', '<span style="color:#f59e0b;">Yuz aniq olinmadi. Yorug\'roq joyda qayta urinib ko\'ring.</span>', '⚠️ Vaqt tugadi');
           return;
         }
+        // Kirish kamerasi yon tomondan ham tanishi uchun chap va o'ng ko'rinish.
+        // Olinmasa ham kiritish davom etadi — to'g'ridan olingan rasm yetarli.
+        const sides = {};
+        const sideDeadline = Date.now() + 15000;
+        while (runId === scanRunId && isScanning && Date.now() < sideDeadline && !(sides.a && sides.b)) {
+          setScanUi('warning', sides.a || sides.b ? 'Endi boshingizni ikkinchi tomonga sekin buring' : 'Boshingizni biroz yon tomonga sekin buring', '↔️ Yon ko\'rinish');
+          const f = await analyzeFrame();
+          if (runId !== scanRunId) return;
+          const turn = f && !f.tooFar ? Math.abs(f.yaw) : 0;
+          if (turn >= 0.18 && turn <= 0.6) {
+            const side = f.yaw > 0 ? 'a' : 'b';
+            if (!sides[side]) {
+              captureCanvas.getContext('2d').drawImage(videoFeed, 0, 0, captureCanvas.width, captureCanvas.height);
+              sides[side] = captureCanvas.toDataURL('image/jpeg', 0.85);
+              haptic('light');
+            }
+          }
+          await sleep(150);
+        }
+        if (runId !== scanRunId || !isScanning) return;
         setScanUi('success', '<b style="color:#34d399;">✅ Yuz olindi</b><br><small>Serverga yuborilmoqda...</small>', '✓ Tayyor');
         haptic('success');
         closeFaceScanner();
-        saveEnrolledFace(snapshot, got);
+        saveEnrolledFace([snapshot, sides.a, sides.b].filter(Boolean), got);
       }
 
       async function runVerification(runId) {
@@ -1523,13 +1552,13 @@
         faceModal.classList.remove('active');
       };
 
-      async function saveEnrolledFace(faceImage, descriptors) {
+      async function saveEnrolledFace(faceImages, descriptors) {
         showToast("Yuz serverga saqlanmoqda...", true);
         try {
           const res = await fetch('/api/attendance/mini-app/enroll-face', {
             method: 'POST',
             headers: headers(),
-            body: JSON.stringify({ face_image: faceImage, descriptors })
+            body: JSON.stringify({ face_images: faceImages, descriptors, consent: true })
           });
           const d = await res.json();
           if (!res.ok) throw new Error(d.error || 'Yuzni saqlab bo\'lmadi');

@@ -23,8 +23,8 @@
   },
 
   "faces": {
-    "_izoh_min_face_px": "Asl kadrda yuz shundan kichik bo'lsa e'tiborga olinmaydi. 115px: orqada yurgan bemorlarni inkor qilib, faqat terminalga yaqin kelganni taniydi.",
-    "min_face_px": 115,
+    "_izoh_min_face_px": "Asl kadrda yuz shundan kichik bo'lsa e'tiborga olinmaydi. 90px: orqada yurgan bemorlarni inkor qilib, faqat terminalga yaqin kelganni taniydi.",
+    "min_face_px": 90,
 
     "_izoh_cosine": "Tanish qat'iyligi (0.58). Bemorlar tasodifan xodim deb belgilanmasligi uchun qat'iy chegara.",
     "cosine_threshold": 0.58,
