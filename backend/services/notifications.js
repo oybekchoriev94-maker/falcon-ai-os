@@ -19,6 +19,7 @@ async function tgSend(token, chatId, text) {
       parse_mode: 'Markdown',
       disable_web_page_preview: true,
     }),
+    signal: AbortSignal.timeout(8000),
   });
   const data = await res.json().catch(() => ({}));
   if (!data.ok) throw new Error(data.description || `HTTP ${res.status}`);
@@ -95,8 +96,8 @@ export async function fetchPatientContact(pool, tenantId, patientId) {
  */
 export async function fetchClinicInfo(pool, tenantId) {
   const { rows } = await pool.query(
-    `SELECT name, address FROM tenants WHERE id = $1`,
+    `SELECT name, address, phone FROM tenants WHERE id = $1`,
     [tenantId]
   );
-  return rows[0] || { name: 'Klinika', address: null };
+  return rows[0] || { name: 'Klinika', address: null, phone: null };
 }

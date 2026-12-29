@@ -2,23 +2,35 @@
 // FALCON AI OS — Bemor xabarnomalari cron loop (Bosqich O)
 //
 // setInterval bilan har 15 daqiqada:
-//   1) 24 soat ichida bo'ladigan appointmentlarga reminder yuboradi
+//   1) Ertangi bronlarga reminder yuboradi
 //      (agar hali yuborilmagan bo'lsa — unique index dedupe qiladi)
 //   2) 7 kun oldin chiqarilgan admissionlarga follow-up
+//   3) Kuni o'tgan, bemor kelmagan bronni "no_show" qiladi
+//
+// Cron so'rovdan tashqarida ishlaydi, tenant konteksti yo'q: RLS ostida
+// oddiy pool HECH NARSA ko'rmaydi (xato ham bermaydi). Shuning uchun
+// platforma pooli ishlatiladi.
 //
 // Xatolar loop'ni to'xtatmaydi (klinika ish jarayoni buzilmasin).
 // ============================================================
 
-import { getPool } from '../db.js';
+import { getPlatformPool } from '../db.js';
 import { sendPatientNotification, fetchClinicInfo } from '../services/notifications.js';
+import { serviceLabel } from '../services/service-label.js';
 import { appointmentReminder, followUpScheduler } from '../../ai/agents/patient-notify.js';
 
 const TICK_MS = 15 * 60 * 1000;  // 15 daqiqa
 let started = false;
 
-async function tickAppointmentReminders() {
-  const pool = getPool();
-  // Ertangi appointmentlar (18-28 soat oralig'i — soat 6-16 vaqt ushlab)
+// Bemorga tunda xabar bormasin
+export function isQuietHour(now) {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', hourCycle: 'h23' }).format(now));
+  return hour < 9 || hour >= 19;
+}
+
+export async function tickAppointmentReminders({ now = new Date(), pool = getPlatformPool() } = {}) {
+  if (isQuietHour(now)) return;
+  // Ertangi (Toshkent sanasi) bronlar. Hozirgina yozilganga darhol eslatilmaydi.
   const { rows } = await pool.query(`
     SELECT a.id, a.tenant_id, a.patient_id, a.scheduled_at,
            a.doctor_name, a.appointment_id AS code,
@@ -29,16 +41,19 @@ async function tickAppointmentReminders() {
     LEFT JOIN services_catalog s ON s.id = a.service_id AND s.tenant_id = a.tenant_id
     LEFT JOIN doctors d ON d.id = a.doctor_id AND d.tenant_id = a.tenant_id
     LEFT JOIN patients p ON p.id = a.patient_id AND p.tenant_id = a.tenant_id
-    WHERE a.status = 'scheduled'
+    JOIN tenants t ON t.id = a.tenant_id AND t.status = 'active'
+    WHERE a.status IN ('scheduled', 'confirmed')
       AND a.patient_id IS NOT NULL
       AND p.telegram_id IS NOT NULL
-      AND a.scheduled_at BETWEEN NOW() + INTERVAL '18 hours' AND NOW() + INTERVAL '28 hours'
+      AND (a.scheduled_at AT TIME ZONE 'Asia/Tashkent')::date = ($1::timestamptz AT TIME ZONE 'Asia/Tashkent')::date + 1
+      AND a.created_at < $1::timestamptz - INTERVAL '3 hours'
       AND NOT EXISTS (
         SELECT 1 FROM patient_notifications n
         WHERE n.appointment_id = a.id AND n.kind = 'reminder_24h'
       )
+    ORDER BY a.scheduled_at
     LIMIT 100
-  `);
+  `, [now]);
 
   for (const r of rows) {
     try {
@@ -46,9 +61,10 @@ async function tickAppointmentReminders() {
       const msg = appointmentReminder.handler({
         clinic_name: clinic.name,
         clinic_address: clinic.address,
+        clinic_phone: clinic.phone,
         doctor_name: r.doctor_name || 'shifokor',
         doctor_spec: r.doctor_spec,
-        service_name: r.service_name,
+        service_name: r.service_name && serviceLabel(r.service_name),
         scheduled_at: new Date(r.scheduled_at).toISOString(),
         hours_before: 24,
       });
@@ -64,8 +80,8 @@ async function tickAppointmentReminders() {
   if (rows.length) console.log(`[CRON reminder_24h] ${rows.length} ta ko'rildi`);
 }
 
-async function tickFollowUps() {
-  const pool = getPool();
+export async function tickFollowUps({ now = new Date(), pool = getPlatformPool() } = {}) {
+  if (isQuietHour(now)) return;
   // 6-8 kun oldin chiqarilgan bemorlar
   const { rows } = await pool.query(`
     SELECT adm.id AS admission_id, adm.tenant_id, adm.patient_id,
@@ -75,15 +91,16 @@ async function tickFollowUps() {
            p.first_name || ' ' || COALESCE(p.last_name, '') AS patient_name
     FROM admissions adm
     JOIN patients p ON p.id = adm.patient_id AND p.tenant_id = adm.tenant_id
+    JOIN tenants t ON t.id = adm.tenant_id AND t.status = 'active'
     WHERE adm.status = 'discharged'
       AND p.telegram_id IS NOT NULL
-      AND adm.discharge_date BETWEEN NOW() - INTERVAL '8 days' AND NOW() - INTERVAL '6 days'
+      AND adm.discharge_date BETWEEN $1::timestamptz - INTERVAL '8 days' AND $1::timestamptz - INTERVAL '6 days'
       AND NOT EXISTS (
         SELECT 1 FROM patient_notifications n
         WHERE n.admission_id = adm.id AND n.kind = 'follow_up_7d'
       )
     LIMIT 100
-  `);
+  `, [now]);
 
   for (const r of rows) {
     try {
@@ -106,25 +123,23 @@ async function tickFollowUps() {
   if (rows.length) console.log(`[CRON follow_up_7d] ${rows.length} ta ko'rildi`);
 }
 
-// Bemor kelmagan bronni "no_show"ga o'tkazadi — check-in tizimi (kiosk/
-// registratura/telegram) qo'shilgandan keyin navbat ro'yxati "kelmaydigan"
-// bronlar bilan tiqilib qolmasligi uchun. 20 daqiqa kechikish — bemorga
-// yo'lda tanaffus berish uchun yetarli, lekin navbatni cho'zib yubormaydi.
-// 2 kundan eski bronlarga tegilmaydi (birinchi joriy etishda eski
-// ma'lumotni ommaviy o'zgartirib yubormaslik uchun ehtiyot chegarasi).
-const NO_SHOW_AFTER_MIN = 20;
-
-async function tickNoShow() {
-  const pool = getPool();
+// Bemor kelmagan bronni "no_show"ga o'tkazadi — faqat KUN TUGAGACH.
+// no_show bronga check-in qilib bo'lmaydi, shuning uchun kun davomida
+// belgilansa, kechikib kelgan bemor qabulga kira olmay qolardi.
+// To'langan bronga tegilmaydi: bemor kelgan, lekin "keldi" bosilmagan
+// bo'lishi mumkin. 2 kundan eski bronlarga ham tegilmaydi (eski ma'lumotni
+// ommaviy o'zgartirib yubormaslik uchun).
+export async function tickNoShow({ now = new Date(), pool = getPlatformPool() } = {}) {
   const { rows } = await pool.query(`
     UPDATE appointments
        SET status = 'no_show'
      WHERE status IN ('scheduled', 'confirmed')
        AND arrived_at IS NULL
-       AND scheduled_at < NOW() - INTERVAL '${NO_SHOW_AFTER_MIN} minutes'
-       AND scheduled_at > NOW() - INTERVAL '2 days'
-     RETURNING id, tenant_id, doctor_name, scheduled_at
-  `);
+       AND payment_status IS DISTINCT FROM 'paid'
+       AND (scheduled_at AT TIME ZONE 'Asia/Tashkent')::date < ($1::timestamptz AT TIME ZONE 'Asia/Tashkent')::date
+       AND scheduled_at > $1::timestamptz - INTERVAL '2 days'
+     RETURNING id
+  `, [now]);
   if (rows.length) console.log(`[CRON no_show] ${rows.length} ta bron belgilandi`);
 }
 

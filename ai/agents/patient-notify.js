@@ -25,11 +25,14 @@ function fmtTime(iso, tz = 'Asia/Tashkent') {
   const d = new Date(iso);
   return d.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: tz });
 }
-function fmtWeekday(iso, tz = 'Asia/Tashkent') {
+
+// Telegram Markdown belgilari ismda uchrasa, xabar umuman ketmaydi
+export const plain = (v) => String(v ?? '').replace(/[*_`[\]]/g, ' ').replace(/ {2,}/g, ' ').trim();
+
+function fmtWeekday(iso) {
   const wd = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
-  const d = new Date(iso);
   // toLocale ni JS'da weekday-ga ishonish qiyin — o'zimiz beramiz (Tashkent = UTC+5)
-  return wd[d.getUTCDay()];
+  return wd[new Date(new Date(iso).getTime() + 5 * 3600000).getUTCDay()];
 }
 
 // ============================================================
@@ -49,6 +52,7 @@ export const appointmentReminder = {
     scheduled_at: z.string(),
     hours_before: z.number().int().min(1).max(72),
     clinic_address: z.string().nullable().optional(),
+    clinic_phone: z.string().nullable().optional(),
   }),
 
   handler(input) {
@@ -59,17 +63,17 @@ export const appointmentReminder = {
       ? `Bugun soat ${timeStr}`
       : `${dateStr} (${fmtWeekday(input.scheduled_at)}) soat ${timeStr}`;
 
-    const specPart = input.doctor_spec ? ` (${input.doctor_spec})` : '';
-    const svcPart = input.service_name ? `\n📋 Xizmat: ${input.service_name}` : '';
-    const addrPart = input.clinic_address ? `\n📍 ${input.clinic_address}` : '';
+    const specPart = input.doctor_spec ? ` (${plain(input.doctor_spec)})` : '';
+    const svcPart = input.service_name ? `\n📋 Xizmat: ${plain(input.service_name)}` : '';
+    const addrPart = input.clinic_address ? `\n📍 ${plain(input.clinic_address)}` : '';
 
     return {
       message:
-        `🔔 *${input.clinic_name}* eslatmasi\n\n` +
-        `👨‍⚕️ Shifokor: ${input.doctor_name}${specPart}\n` +
+        `🔔 *${plain(input.clinic_name)}* eslatmasi\n\n` +
+        `👨‍⚕️ Shifokor: ${plain(input.doctor_name)}${specPart}\n` +
         `🕐 Vaqt: ${whenPart}${svcPart}${addrPart}\n\n` +
         `Iltimos, tashrifga 10 daqiqa oldin keling. ` +
-        `Bekor qilish yoki ko'chirish kerak bo'lsa qabulxonaga qo'ng'iroq qiling.`,
+        `Bekor qilish yoki ko'chirish kerak bo'lsa qabulxonaga qo'ng'iroq qiling${input.clinic_phone ? `: ${plain(input.clinic_phone)}` : ''}.`,
     };
   },
 };
@@ -91,12 +95,12 @@ export const labResultReady = {
   }),
 
   handler(input) {
-    const linkPart = input.result_url ? `\n\n🔗 Natijani ko'rish: ${input.result_url}` : '';
+    const linkPart = input.result_url ? `\n\n🔗 Natijani ko'rish: ${input.result_url.replace(/([_*`[])/g, '\\$1')}` : '';
     return {
       message:
-        `✅ *${input.clinic_name}*\n\n` +
-        `Hurmatli ${input.patient_name},\n` +
-        `Sizning *${input.test_name}* natijangiz tayyor.${linkPart}\n\n` +
+        `✅ *${plain(input.clinic_name)}*\n\n` +
+        `Hurmatli ${plain(input.patient_name)},\n` +
+        `Sizning *${plain(input.test_name)}* natijangiz tayyor.${linkPart}\n\n` +
         `Batafsil izoh uchun davolovchi shifokoringizga murojaat qiling.`,
     };
   },
@@ -121,11 +125,11 @@ export const followUpScheduler = {
   handler(input) {
     return {
       message:
-        `💚 *${input.clinic_name}*\n\n` +
-        `Hurmatli ${input.patient_name},\n` +
+        `💚 *${plain(input.clinic_name)}*\n\n` +
+        `Hurmatli ${plain(input.patient_name)},\n` +
         `Klinikadan chiqqaningizga 7 kun bo'ldi. Sog'lig'ingiz qanday?\n\n` +
         `Agar ahvolingiz yaxshi bo'lsa — ajoyib! ` +
-        `Yangi shikoyat yoki asorat bo'lsa, iltimos ${input.doctor_name || 'davolovchi shifokoringiz'}ga ` +
+        `Yangi shikoyat yoki asorat bo'lsa, iltimos ${plain(input.doctor_name) || 'davolovchi shifokoringiz'}ga ` +
         `murojaat qiling yoki qabulxonaga qo'ng'iroq qiling.\n\n` +
         `Sog'liq va omad tilaymiz!`,
     };
