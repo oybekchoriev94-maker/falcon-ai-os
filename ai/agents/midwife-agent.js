@@ -1,51 +1,50 @@
 // ============================================================
 // FALCON AI OS — "AZIZA AI": Oqtosh Klinikasi Shaxsiy AI Akusherkasi
 //
-// VAZIFASI:
-//  Homilador ayollarga 1-haftadan to tug'ruqqacha 24/7 samimiy,
-//  mehrli va professional akusherlik hamrohligi.
-//  SSV va JSST milliy standartlari asosida ishlaydi.
+// Homilador ayollarning savollariga javob beradi. Til modeli
+// ISHLATILMAYDI: lokal model o'zbekcha tibbiy savollarda xato javob
+// berardi (1-skriningni "6-8" degan, to'g'risi 11-13 hafta).
 //
-// QAT'IY TIBBIY CHEKLOV VA QOIDALAR:
-//  1) DORI VA DOZA TAQIQLANADI: Hech qachon aniq dori yoki vitamin nomi
-//     (masalan: Yodomarin, Folat kislotasi, Temir preparatlari, Ditsinon)
-//     hamda dozalarini tavsiya qilmaydi. Yod yoki boshqa moddalar
-//     qalqonsimon bez/buyrak kasalliklarida xavfli bo'lishi mumkin.
-//     Faqat "shifokoringiz tayinlagan vitamin va dorilarni iching" deyiladi.
-//  2) QIZIL (RED): Favqulodda holatlar (qon ketish, suv ketishi, qattiq
-//     og'riq, homila 24s qimirlamasligi, preeklampsiya) -> DARHOL 112
-//     va Oqtosh Roddomiga tezkor qo'ng'iroq chaqiruvi + Navbatchi
-//     shifokor/resepshn Telegram guruhiga shoshilinch signal yuboriladi!
-//  3) SARIQ (YELLOW): Skrining muddati, test xiraligi, toksikoz,
-//     UZI tahlili -> Mos klinika shifokori qabuliga 1-click yozilish.
-//  4) YASHIL (GREEN): Tabiiy parvarish, toza havoda sayr, to'g'ri uyqu
-//     (chap yonbosh), suv ichish tartibi -> Mehrli va iliq tushuntirish.
+//  1) QIZIL belgi (qon ketish, suv ketishi, kuchli og'riq, homila
+//     qimirlamasligi, preeklampsiya, isitma) -> 103 / Roddom raqami
+//     va navbatchi guruhga signal.
+//  2) Dori, vitamin, doza -> faqat shifokorga yo'naltirish.
+//  3) Narx -> faqat klinika katalogidan.
+//  4) Qolgani -> shifokor tasdiqlagan bilim bazasi (is_active).
+//     Mos javob bo'lmasa, taxmin qilinmaydi.
 // ============================================================
 
 import { z } from 'zod';
-import { llmJson } from '../core/tools.js';
 import { unsafeQuery } from '../../backend/db.js';
+import { normalizeNumbersInText } from '../../backend/services/itn-normalizer.js';
+import { fold, loadCatalog, matchBooking } from '../../backend/services/voice-booking.js';
 
-// Homiladorlikdagi favqulodda xavf belgilari (Red Flags)
-const MATERNAL_RED_FLAGS = [
-  // Qon ketish / ajralma
-  "qon ket", "qon oq", "qizil qon", "jigar rang ajralma", "jigarrang ajralma", "qonli ajralma",
-  "krovotechenie", "krov'", "krov", "mazok qon",
+const CLINIC_PHONE = '+998 88 849 03 30';
+
+// Favqulodda belgilar. fold() dan o'tgan matnda qidiriladi: kirill → lotin,
+// apostrof yo'q, q → k, x → h, qo'sh harf bitta ("qattiq" → "katik").
+// Shubhada ortiqcha ogohlantirish — o'tkazib yuborishdan yaxshi.
+const RED_FLAGS = [
+  // Qon ketish. "qon oqimi" (Doppler) bu yerga tushmaydi.
+  /\bkon(im|lar)? (ket|ok(di|yap|ib|moka)|kel(di|yap|ib))/, /\bkonli\b/, /kizil kon/, /\bkon(li)? mazok|mazok kon/,
+  /jigar ?rang (ajralma|suyuk)/, /krovotech/, /\bkrov (idet|poshla|techet)/,
   // Suv ketishi
-  "suv ketdi", "suv oqdi", "suvim ketdi", "suv oqib ketdi", "vodi otoshli",
-  // Qattiq og'riq
-  "chiyidigan og'riq", "to'lg'oq boshlandi", "juda qattiq og'riyapti", "chidab bo'lmas og'riq", "shvatki",
-  // Homila qimirlamasligi
-  "qimirlamayapti", "harakat sezilmayapti", "bola qimirlamay qoldi", "kechadan beri qimirlamadi", "bola jim",
-  // Preeklampsiya (qon bosimi / ko'rish)
-  "ko'z oldim qorong'ulash", "ko'zim oldi qorong'", "ko'zimga pashshalar", "boshim qattiq og'riyapti",
-  "davlennam 140", "davlennam 150", "davlennam 160", "bosimim oshib ketdi", "yuzim shishib ketdi",
-  "sudorogi", "hushdan ketdim", "hushimni yo'qotdim"
+  /\bsuv(im|i|lar|larim)? (ket|ok(di|yap|ib)|kel(di|yap))/, /vod[iy] (otosh|ot)/,
+  // Kuchli og'riq (tish og'rig'i — alohida savol), to'lg'oq
+  /^(?!.*\btish).*(katik|kuchli|chidab bolma\w*)( \w+)? ogri/, /chiyidigan ogri/,
+  /tolgo[kg]\w* (boshland|boshlanyap|tutyap|tutdi|keldi)/, /shvatk/,
+  // Homila harakati
+  /kimirlama/, /harakat\w* (sezilma|yok|kamay)/, /\bbola\w* jim/, /ne shevelitsya/,
+  // Preeklampsiya
+  /koz\w* old\w* korong/, /korongilash/, /pashsha/, /yuz\w* shish/, /sudorog|tutkanok/, /hush\w* (ket|yokot)/,
+  /(davlen|bosim)\w*\D{0,20}(1[4-9]\d|2\d\d)/, /bosim\w* (juda )?(osh|kotaril|baland)/,
+  // Isitma
+  /(harorat|isitma|temperatura)\w*\D{0,20}(3[89]|4[01])/,
 ];
 
 export function checkMaternalRedFlag(text) {
-  const t = (text || '').toLowerCase();
-  return MATERNAL_RED_FLAGS.some((flag) => t.includes(flag));
+  const t = fold(normalizeNumbersInText(String(text || '')));
+  return RED_FLAGS.some((re) => re.test(t));
 }
 
 // Haftalik mevalar va asosiy ko'riklar lug'ati
@@ -113,7 +112,7 @@ export function calculateGestationalAge(lmpDateStr) {
  */
 export async function sendClinicEmergencyAlert({ patientInfo, gestationalWeek, userMsg }) {
   const token = process.env.TELEGRAM_TOKEN_PATIENT;
-  const chatId = process.env.CLINIC_EMERGENCY_CHAT_ID || '1964577536';
+  const chatId = process.env.CLINIC_EMERGENCY_CHAT_ID;
   if (!token || !chatId) {
     console.warn('[AZIZA AI ALERT] Telegram token yoki CLINIC_EMERGENCY_CHAT_ID sozlanmagan');
     return false;
@@ -122,7 +121,7 @@ export async function sendClinicEmergencyAlert({ patientInfo, gestationalWeek, u
   const now = new Date();
   const timeStr = now.toLocaleDateString('uz-UZ', {
     day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', second: '2-digit'
+    hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent'
   });
 
   const patientDisplay = patientInfo?.name
@@ -131,13 +130,14 @@ export async function sendClinicEmergencyAlert({ patientInfo, gestationalWeek, u
 
   const weekDisplay = gestationalWeek ? `${gestationalWeek}-hafta` : "Ko'rsatilmagan";
 
+  // Oddiy matn: Markdown bo'lsa, bemor yozgan "_" yoki "*" xabarni yubortirmasdi.
   const alertText =
-    `🚨 *SHOSHILINCH SIGNAL (AZIZA AI — RED FLAG)*\n\n` +
-    `👤 *Bemor:* ${patientDisplay}\n` +
-    `🤰 *Muddat:* ${weekDisplay}\n` +
-    `⚠️ *Xavfli xabar:* "${userMsg}"\n` +
-    `🕒 *Vaqt:* ${timeStr}\n\n` +
-    `_🏥 Oqtosh Klinikasi Roddom navbatchi shifokoriga zudlik bilan e'tibor qaratish tavsiya etiladi!_`;
+    `🚨 SHOSHILINCH SIGNAL (AZIZA AI)\n\n` +
+    `👤 Bemor: ${patientDisplay}\n` +
+    `🤰 Muddat: ${weekDisplay}\n` +
+    `⚠️ Xabar: "${userMsg}"\n` +
+    `🕒 Vaqt: ${timeStr}\n\n` +
+    `🏥 Navbatchi shifokor bemor bilan zudlik bilan bog'lansin!`;
 
   try {
     const url = `https://api.telegram.org/bot${token}/sendMessage`;
@@ -146,8 +146,7 @@ export async function sendClinicEmergencyAlert({ patientInfo, gestationalWeek, u
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: alertText,
-        parse_mode: 'Markdown'
+        text: alertText
       }),
       signal: AbortSignal.timeout(5000)
     });
@@ -164,61 +163,64 @@ export async function sendClinicEmergencyAlert({ patientInfo, gestationalWeek, u
   }
 }
 
+/** Shifokor tasdiqlagan (is_active) javoblar. */
+async function loadKnowledge(clinicId) {
+  return unsafeQuery.q(
+    `SELECT id, category, title, content, triage_hint, keywords
+       FROM aziza_knowledge_base
+      WHERE is_active = true AND (clinic_id IS NULL OR clinic_id = $1 OR clinic_id = 'default')`,
+    [clinicId]
+  );
+}
+
+const STOP = new Set([
+  'men', 'menga', 'meni', 'mening', 'uchun', 'bilan', 'kerak', 'kerakmi', 'nima', 'kanday', 'kilish', 'kilsam', 'kilay',
+  'kilishim', 'kilinadi', 'boladi', 'boladimi', 'bolsa', 'mumkin', 'mumkinmi', 'hakida', 'ayting', 'iltimos', 'aziza',
+  'salom', 'asalomu', 'alaykum', 'va', 'yoki', 'bu', 'shu', 'ham', 'esa', 'homiladorlikda', 'homiladorlik', 'homilador',
+  'homiladorman', 'ayol', 'hafta', 'haftada', 'haftalik', 'haftadaman', 'haftalikman', 'yahshi', 'juda', 'nega', 'davrida',
+  'eng', 'kaysi', 'kuniga', 'havfsiz', 'mumkinmikan', 'bor', 'yok', 'endi', 'hozir', 'bir',
+]);
+const kbWords = (t) => fold(t).split(' ').filter((w) => w && !STOP.has(w));
+
+// O'zbekcha qo'shimchalar: "uxlasam" ~ "uxlash", "tahlilga" ~ "tahlil"
+function sameStem(a, b) {
+  if (a === b) return true;
+  if (/^\d/.test(a) || /^\d/.test(b)) return false;
+  const min = Math.min(a.length, b.length);
+  if (min < 3) return false;
+  // Qisqa o'zak faqat kelishik qo'shimchasi bilan: "uziga" ~ "uzi", lekin "ichsam" ≠ "ich"
+  if (min === 3) return /^(ga|da|dan|ni|ning|im|imda|si|i)$/.test((a.length > b.length ? a : b).slice(3)) && a.slice(0, 3) === b.slice(0, 3);
+  let n = 0;
+  while (n < min && a[n] === b[n]) n += 1;
+  return n >= Math.max(3, Math.min(min, 6) - (min > 4 ? 2 : 0));
+}
+
 /**
- * PostgreSQL Asosidagi Gibrid Qidiruv (Hybrid Search RAG)
- * pg_trgm + Full-Text Search (tsv) + Keywords Array Overlap (<20ms)
+ * Savolga mos tasdiqlangan yozuvni topadi. Kamyob so'z ("glyukoza")
+ * ko'p yozuvda uchraydigan so'zdan ("uzi") og'irroq. Savolning yarmidan
+ * kami mos kelsa — javob berilmaydi.
+ * @returns {Array} eng mos yozuvlar; bittadan ko'p bo'lsa — savol noaniq
  */
-export async function searchAzizaKnowledge(query, clinicId = 'oqtosh', limit = 3) {
-  const cleanQ = String(query || '').trim();
-  if (!cleanQ || cleanQ.length < 2) return [];
+export function matchKnowledge(text, entries) {
+  const exact = entries.find((e) => fold(e.title) === fold(text));
+  if (exact) return [exact];
+  const asked = [...new Set(kbWords(text))];
+  if (!asked.length || !entries.length) return [];
 
-  // O'zbekcha yordamchi qo'shimcha va so'zlarni tozalash
-  const stopWords = new Set([
-    'ga', 'da', 'dan', 'ni', 'ning', 'va', 'yoki', 'uchun', 'bilan',
-    'qanday', 'nima', 'haqida', 'kerak', 'mumkinmi', 'boladimi', "bo'ladimi",
-    'emasmi', 'bering', 'aytish', 'kerakmi', 'iltimos', 'mumkin', 'aziza',
-    'qilishim', 'kerak', 'salom', 'qilyapti', 'qolyapti'
-  ]);
-
-  const tokens = cleanQ
-    .toLowerCase()
-    .replace(/[^a-z0-9\u0400-\u04FF\u02BB\u02BC']/gi, ' ')
-    .split(/\s+/)
-    .filter(w => w.length >= 2 && !stopWords.has(w));
-
-  const tsQuery = tokens.length > 0 ? tokens.join(' | ') : 'homiladorlik';
-  const queryArray = tokens.length > 0 ? tokens : [cleanQ.toLowerCase()];
-
-  try {
-    const sql = `
-      SELECT
-        id, category, title, content, triage_hint, keywords,
-        (
-          (COALESCE(ts_rank_cd(tsv, to_tsquery('simple', $2)), 0.0) * 4.0) +
-          (similarity(title, $1) * 6.0) +
-          (similarity(content, $1) * 2.0) +
-          (CASE WHEN keywords && $3::TEXT[] THEN 4.0 ELSE 0.0 END) +
-          (CASE WHEN EXISTS (SELECT 1 FROM unnest(keywords) kw WHERE lower($1) LIKE '%' || lower(kw) || '%') THEN 3.0 ELSE 0.0 END)
-        ) AS rank_score
-      FROM aziza_knowledge_base
-      WHERE is_active = true
-        AND (clinic_id IS NULL OR clinic_id = $4 OR clinic_id = 'oqtosh' OR clinic_id = 'default')
-        AND (
-          tsv @@ to_tsquery('simple', $2)
-          OR similarity(title, $1) > 0.14
-          OR keywords && $3::TEXT[]
-          OR EXISTS (SELECT 1 FROM unnest(keywords) kw WHERE lower($1) LIKE '%' || lower(kw) || '%')
-        )
-      ORDER BY rank_score DESC
-      LIMIT $5;
-    `;
-
-    const rows = await unsafeQuery.q(sql, [cleanQ, tsQuery, queryArray, clinicId, limit]);
-    return rows || [];
-  } catch (err) {
-    console.warn('[AZIZA KNOWLEDGE SEARCH ERROR]:', err.message);
-    return [];
-  }
+  const vocab = entries.map((e) => [...new Set(kbWords([e.title, ...(e.keywords || [])].join(' ')))]);
+  const weights = asked.map((w) => {
+    const df = vocab.filter((v) => v.some((x) => sameStem(w, x))).length;
+    return Math.log(1 + entries.length / Math.max(df, 1));
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  const scored = entries
+    .map((entry, i) => ({
+      entry,
+      score: asked.reduce((sum, w, k) => sum + (vocab[i].some((x) => sameStem(w, x)) ? weights[k] : 0), 0) / total,
+    }))
+    .filter((x) => x.score > 0.5)
+    .sort((a, b) => b.score - a.score);
+  return scored.filter((x) => x.score >= scored[0].score - 0.05).slice(0, 3).map((x) => x.entry);
 }
 
 /**
@@ -245,132 +247,20 @@ export function extractPregnancyWeek(text) {
   return null;
 }
 
-/**
- * Oqtosh Klinikasi Jonli Xizmatlar Katalogidan (services_catalog) qidirish
- * Bemor narx yoki xizmat so'raganda real narxlarni taqdim etish uchun (<20ms)
- */
-export async function searchClinicServices(query, tenantId = '72c8cd62-c451-4f9b-af86-fb51777c2821', limit = 5) {
-  const cleanQ = String(query || '').trim();
-  if (!cleanQ || cleanQ.length < 2) return [];
+const ASKS_DRUG = /\b(dori|tabletka|vitamin|preparat|ukol|antibiotik|yodomarin|foli|noshpa|no shpa|paratsetamol|duphaston|utrojestan|magniy|lekarstv)/;
+const ASKS_PRICE = /\bnarh|\bpuli\b|necha (pul|som)|kancha (tur|pul|som)|kanchadan|skolko|stoit/;
+const GREETING = /^(asalomu? ?alaykum|asalom|salom|zdravstvuyte|privet)( aziza| yahshimisiz| kalaysiz)*$/;
 
-  const stopWords = new Set([
-    'ga', 'da', 'dan', 'ni', 'ning', 'va', 'yoki', 'uchun', 'bilan',
-    'qanday', 'nima', 'haqida', 'kerak', 'mumkinmi', 'boladimi', "bo'ladimi",
-    'emasmi', 'bering', 'aytish', 'kerakmi', 'iltimos', 'mumkin', 'aziza',
-    'qilishim', 'salom', 'qilyapti', 'qolyapti', 'narxi', 'qancha', 'puli', 'som', "so'm",
-    'kerak', 'topshirishim', 'qaysi', 'tahlillarni', 'analizlarni', 'tekshiruv', 'tekshiruvlar'
-  ]);
-
-  const rawTokens = cleanQ
-    .toLowerCase()
-    .replace(/[^a-z0-9\u0400-\u04FF\u02BB\u02BC']/gi, ' ')
-    .split(/\s+/)
-    .filter(w => w.length >= 2 && !stopWords.has(w));
-
-  const searchTokens = rawTokens.length > 0 ? rawTokens : [cleanQ.toLowerCase()];
-
-  // Agar so'rov UZI / Doppler / Tahlil bo'lsa moslashtiramiz
-  const qLower = cleanQ.toLowerCase();
-  let categoryFilter = '';
-  if (qLower.includes('dopler') || qLower.includes('doppler') || qLower.includes('uzi') || qLower.includes('ekoskopiya')) {
-    categoryFilter = "AND (category = 'UZI' OR name ILIKE '%uzi%' OR name ILIKE '%dopler%')";
-  } else if (qLower.includes('tahlil') || qLower.includes('taxlil') || qLower.includes('analiz') || qLower.includes('qon') || qLower.includes('siydik') || qLower.includes('skrining')) {
-    categoryFilter = "AND (category ILIKE 'Laboratoriya%' OR category = 'UZI' OR name ILIKE '%tahlil%' OR name ILIKE '%skrining%')";
-  }
-
-  const primaryToken = searchTokens[0] || cleanQ;
-
-  const sql = `
-    SELECT id, name, category, price::float8 AS price, duration_min, specialty,
-      (
-        (similarity(name, $1) * 5.0) +
-        (CASE WHEN name ILIKE '%' || $2 || '%' THEN 4.0 ELSE 0.0 END) +
-        (CASE WHEN category ILIKE '%' || $2 || '%' THEN 2.0 ELSE 0.0 END)
-      ) AS rank_score
-    FROM services_catalog
-    WHERE (tenant_id = $3 OR tenant_id = '72c8cd62-c451-4f9b-af86-fb51777c2821')
-      AND active = true
-      AND category != 'Dori-darmon va muolajalar'
-      ${categoryFilter}
-      AND (
-        similarity(name, $1) > 0.10
-        OR name ILIKE '%' || $2 || '%'
-        OR EXISTS (
-          SELECT 1 FROM unnest($4::TEXT[]) tok
-          WHERE name ILIKE '%' || tok || '%'
-        )
-      )
-    ORDER BY rank_score DESC, price ASC
-    LIMIT $5;
-  `;
-
-  try {
-    const rows = await unsafeQuery.q(sql, [cleanQ, primaryToken, tenantId, searchTokens, limit]);
-    return rows || [];
-  } catch (err) {
-    console.warn('[SEARCH CLINIC SERVICES ERROR]:', err.message);
-    return [];
-  }
-}
-
-/**
- * Dinamik klinika shifokorlari ro'yxati asosida tizim promptini tuzish
- */
-export function buildAzizaSystemPrompt(clinicDoctors = []) {
-  let doctorsListText = "";
-  if (Array.isArray(clinicDoctors) && clinicDoctors.length > 0) {
-    doctorsListText = clinicDoctors.map(doc => {
-      const name = doc.full_name || [doc.first_name, doc.last_name].filter(Boolean).join(' ') || 'Shifokor';
-      const spec = doc.specialty || doc.specialization || "Shifokor";
-      return `- ID: "${doc.id}", Ismi: "${name}", Mutaxassisligi: "${spec}"`;
-    }).join("\n");
-  } else {
-    doctorsListText = `- ID: "default-doc", Ismi: "Klinika Navbatchi Shifokori", Mutaxassisligi: "Akusher-ginekolog"`;
-  }
-
-  return `Siz "Aziza AI" — Oqtosh Klinikasi ("Gulnigor Shifomed" XK) shaxsiy virtual akusherkasisiz.
-Siz homilador onalar bilan samimiy, iliq, xotirjam va g'amxo'r tilda muloqot qilasiz.
-
-KLINIKA MA'LUMOTLARI:
-- Klinika: Oqtosh Klinikasi ("Gulnigor Shifomed" XK), Surxondaryo
-- Xizmatlar: Tug'ruqxona (Roddom 24/7), Doppler UZI, Laboratoriya, Pediatriya, Reproduktologiya, Bolalar massaji
-
-KLINIKANING FAOL SHIFOKORLARI RO'YXATI:
-${doctorsListText}
-
-MUTAXASSISLIKKA QARAB AQLLI TAVSIYA QILISH QOIDALARI:
-- Bemorning shikoyati, homiladorlik haftasi yoki yuborgan analiz/UZI ma'lumotlaridan kelib chiqib, FAQAT yuqoridagi ro'yxatdagi eng mos shifokor(lar)ni tavsiya qil:
-  * Skrining, UZI, homila o'lchami, homila rivojlanishi, qon oqimi (Doppler) uchun — UZI mutaxassisini;
-  * Homiladorlik nazorati, ginekologik shikoyatlar, homiladorlikni rejalashtirish uchun — Akusher-ginekolog yoki Reproduktologlarni;
-  * Umumiy holat, qon bosimi (davleniya), yurak urishi, holsizlik uchun — Terapevt yoki kardiologni;
-  * Tug'ruqdan keyin chaqaloq parvarishi, yangi tug'ilgan bolalar uchun — Pediatrni tavsiya qil.
-- RO'YXATDA YO'Q SHIFOKOR ISMINI O'YLAB TOPMA. Har doim yuqoridagi ro'yxatdagi real shifokorning aniq ID si, Ismi va Mutaxassisligini ko'rsat.
-
-QAT'IY TIBBIY CHEKLOV VA QOIDALAR (BU QOIDALARNI BUZISH TAQIQLANADI):
-1. HECH QACHON aniq dori, vitamin nomi yoki dozasini tavsiya qilma (masalan, Yodomarin, Folat kislotasi 400 mkg, Ditsinon, No-shpa, Papaverin, Temir tabletkalari, Magniy B6 va h.k. dori va vitamin nomlarini VA DOZALARINI MUTLAQO YOZMA!).
-2. Agar bemor qanday dori yoki vitamin ichishni so'rasa, HAR DOIM: "Aziz onajon, homiladorlik davrida har qanday preparatni faqat shaxsiy shifokoringiz tayinlashi shart" deb uqtiring.
-3. TRIAJ DARAJALARI:
-   - "green": Normal holat, fiziologik o'zgarishlar, gigiyena, tabiiy parvarish, suv ichish tartibi;
-   - "yellow": Shubhali holat, rejaviy skrining vaqti, UZI ko'rigi, gipertonus, qabziyat, bel og'rig'i -> Klinika shifokori qabuliga yozilish;
-   - "red": Shoshilinch xavf (qon ketish, suv ketish, preeklampsiya, kuchli og'riq, bola qimirlamasligi) -> Shoshilinch 112/Roddom.
-
-JAVOB FORMATI (FAQAT JSON):
-{
-  "reply": "Onajonga samimiy, iliq, tibbiy xavfsiz va aniq javobingiz",
-  "urgency": "green | yellow | red",
-  "suggest_appointment": true | false,
-  "appointment_doctor_id": "yuqoridagi ro'yxatdan ID yoki null",
-  "appointment_doctor": "shifokor ismi yoki null",
-  "appointment_specialty": "mutaxassisligi yoki null",
-  "reason": "Ko'rikka yozilish sababi yoki tavsiya",
-  "suggested_actions": ["Amaliy tabiiy maslahat 1", "Maslahat 2"]
-}`;
+// Mos shifokor: skrining/UZI — UZI mutaxassisi, qolgani — akusher-ginekolog/reproduktolog
+function pickDoctor(text, doctors) {
+  const want = /uzi|skrining|dop+ler/.test(fold(text)) ? /uzi/i : /ginekolog|reproduktolog/i;
+  return doctors.find((d) => want.test(d.specialty || d.specialization || '')) || null;
 }
 
 export const midwifeAgent = {
   name: 'aziza-midwife',
   description: 'Aziza AI — Oqtosh Klinikasi homiladorlik va akusherlik bo\'yicha shaxsiy hamrohi.',
-  version: '2.3.0',
+  version: '3.0.0',
   category: 'patient_facing',
   schema: z.object({
     message: z.string().min(1).max(2500),
@@ -396,199 +286,102 @@ export const midwifeAgent = {
     is_voice: z.boolean().optional(),
   }),
 
+  /**
+   * Aziza tibbiy matnni O'ZI TUZMAYDI: javob faqat shifokor tasdiqlagan
+   * bilim bazasidan, narx faqat klinika katalogidan olinadi. Mos javob
+   * bo'lmasa shuni ochiq aytadi va shifokorga yo'naltiradi.
+   */
   async handler(input) {
-    const userMsg = input.message || '';
-    const clinicDoctors = input.clinic_doctors || [];
-    const clinicId = input.clinic_id || 'oqtosh';
-    const tenantId = input.tenant_id || '72c8cd62-c451-4f9b-af86-fb51777c2821';
+    const userMsg = String(input.message || '');
+    const doctors = input.clinic_doctors || [];
+    const week = extractPregnancyWeek(userMsg) || input.pregnancy_context?.weeks || null;
 
-    // 0-QADAM: Homiladorlik haftasini xabardan aniqlash va kontekstga kiritish
-    const detectedWeek = extractPregnancyWeek(userMsg);
-    if (detectedWeek) {
-      if (!input.pregnancy_context) input.pregnancy_context = {};
-      input.pregnancy_context.weeks = detectedWeek;
-      if (detectedWeek >= 13 && detectedWeek <= 27) input.pregnancy_context.trimester = 2;
-      else if (detectedWeek >= 28) input.pregnancy_context.trimester = 3;
-      else input.pregnancy_context.trimester = 1;
+    if (checkMaternalRedFlag(userMsg)) return emergencyReply(input, userMsg, week);
+
+    const t = fold(userMsg);
+    const doctor = pickDoctor(userMsg, doctors);
+    const answer = (reply, { urgency = 'green', suggest = false, ...extra } = {}) => ({
+      reply,
+      urgency,
+      suggest_appointment: Boolean(suggest && doctor),
+      appointment_doctor_id: suggest ? doctor?.id || null : null,
+      appointment_doctor: suggest ? doctor?.full_name || null : null,
+      appointment_specialty: suggest ? doctor?.specialty || null : null,
+      saved_pregnancy_week: week,
+      reason: null,
+      ...extra,
+    });
+
+    if (GREETING.test(t)) {
+      return answer('Assalomu alaykum, aziz onajon! Homiladorlik, ko\'riklar yoki xizmat narxlari haqida so\'rang.');
+    }
+    if (ASKS_DRUG.test(t)) {
+      return answer('Aziz onajon, homiladorlikda har qanday dori va vitaminni faqat shifokoringiz tayinlaydi. Men dori nomi yoki dozasini aytmayman. Shifokor qabuliga yoziling.', { urgency: 'yellow', suggest: true });
+    }
+    if (ASKS_PRICE.test(t)) return answer(await priceReply(userMsg, input.tenant_id));
+
+    const knowledge = await loadKnowledge(input.clinic_id || 'oqtosh');
+    // Shifokor "red" yozuvga kiritgan ibora (kamida ikki so'z) ham favqulodda belgi
+    const red = knowledge.filter((k) => k.triage_hint === 'red');
+    if (red.some((k) => (k.keywords || []).map(fold).some((p) => p.includes(' ') && t.includes(p)))) {
+      return emergencyReply(input, userMsg, week);
+    }
+    const found = matchKnowledge(userMsg, knowledge.filter((k) => k.triage_hint !== 'red'));
+    if (found.length === 1) {
+      const [k] = found;
+      return answer(`**${k.title}**\n\n${k.content}`, {
+        urgency: k.triage_hint || 'green',
+        suggest: k.triage_hint === 'yellow',
+        kb_matches: [{ id: k.id, title: k.title }],
+      });
+    }
+    if (found.length > 1) {
+      return answer('Qaysi mavzu haqida so\'rayapsiz? Quyidan tanlang.', { choices: found.map((k) => k.title) });
     }
 
-    // 1-QADAM: Favqulodda Red Flag tekshiruvi (Kod darajasidagi xavfsizlik filtri)
-    const isCodeRed = checkMaternalRedFlag(userMsg);
-
-    // 2-QADAM: PostgreSQL Bilim Bazasi (RAG / Hybrid Search) orqali Top-3 ma'lumotni qidirish
-    let kbEntries = [];
-    try {
-      kbEntries = await searchAzizaKnowledge(userMsg, clinicId, 3);
-    } catch (kbErr) {
-      console.warn('[AZIZA KB RAG ERROR]:', kbErr.message);
+    // Faqat muddat aytilgan: "14 haftalikman"
+    if (extractPregnancyWeek(userMsg) && !kbWords(userMsg).some((w) => !/^\d/.test(w))) {
+      return answer(`Homiladorlik muddatingizni ${week}-hafta deb belgiladim. Endi savolingizni bering.`);
     }
 
-    // Agar topilgan bilimlarda triage_hint = 'red' bo'lsa, triaj darajasi kamida 'red' bo'ladi!
-    const hasKbRedHint = kbEntries.some(k => k.triage_hint === 'red' && Number(k.rank_score || 0) >= 3.0);
-    const isImmediateEmergency = isCodeRed || hasKbRedHint;
-
-    if (isImmediateEmergency) {
-      // Shoshilinch signalni Telegramga yuborish
-      void sendClinicEmergencyAlert({
-        patientInfo: input.patient_info,
-        gestationalWeek: input.pregnancy_context?.weeks,
-        userMsg
-      }).catch(err => console.error('[AZIZA RED FLAG ALERT ERROR]:', err));
-
-      const matchedRedKb = kbEntries.find(k => k.triage_hint === 'red');
-      let customRedAdvice = matchedRedKb?.content ? `${matchedRedKb.content}\n\n` : '';
-
-      return {
-        reply: `🚨 *FAVQULODDA XAVF BELGISI!*\n\n${customRedAdvice}Aziz onajon, siz aytgan alomatlar homila va sizning salomatligingiz uchun zudlik bilan shifokor yordamini talab qiladi!\n\nIltimos, harakatsiz tinch yoting va **DARHOL** quyidagi raqamlarga qo'ng'iroq qiling:\n\n📞 **Oqtosh Roddomi:** +998 97 243 01 24\n🚑 **Tez Tibbiy Yordam:** 103 (yoki 112)\n\nNavbatchi akusherlarimiz ogohlantirildi!`,
-        urgency: 'red',
-        suggest_appointment: true,
-        appointment_doctor_id: null,
-        appointment_doctor: "Oqtosh Roddomi Navbatchi Shifokori",
-        appointment_specialty: "Tug'ruqxona / Shoshilinch",
-        action_type: 'emergency_call',
-        emergency_phone: '+998972430124',
-        should_notify_staff: true,
-        suggested_actions: ["Harakatsiz yoting", "Tez yordam chaqiring", "Oqtosh Roddomiga qo'ng'iroq qiling"],
-        kb_matches: kbEntries.map(k => ({ id: k.id, title: k.title, category: k.category, triage_hint: k.triage_hint }))
-      };
-    }
-
-    // 3-QADAM: PostgreSQL Jonli Xizmatlar Katalogi (services_catalog) orqali xizmat va narxlarni qidirish
-    let clinicServices = [];
-    try {
-      clinicServices = await searchClinicServices(userMsg, tenantId, 5);
-    } catch (svcErr) {
-      console.warn('[AZIZA SERVICES SEARCH ERROR]:', svcErr.message);
-    }
-
-    // 4-QADAM: LLM Kontekstini shakllantirish
-    let ctxPrompt = '';
-    if (input.pregnancy_context) {
-      const p = input.pregnancy_context;
-      ctxPrompt = `\nHOMILADORLIK HOLATI: Bemor ${p.first_name || 'onajon'}, ayni paytda ${p.weeks ? p.weeks + '-haftalik' : 'Muddat noma\'lum'}, ${p.trimester ? p.trimester + '-trimestr' : ''}. Shikoyatlar: ${p.complaints || 'yo\'q'}. Barcha javoblarda bemorning homiladorlik muddatini (haftasini) to'liq inobatga olib javob bering.`;
-    }
-
-    let voiceInstruction = '';
-    if (input.is_voice) {
-      voiceInstruction = "\n\n[OVOZLI REJIM QOIDASI]: Bemor ovozli savol berdi! Javobingizni TTS audio tizimi tez va ravon o'qishi uchun javobingiz QAT'IY ravishda 2-3 ta qisqa va aniq gapdan oshmasin. Hech qanday uzun kirish so'zlari yoki ortiqcha gaplarsiz, to'g'ridan-to'g'ri eng muhim tavsiyani bering.";
-    }
-
-    // Bilim bazasidan olingan Top-3 ma'lumotni kiritish
-    let kbPrompt = '';
-    if (kbEntries && kbEntries.length > 0) {
-      kbPrompt = '\n\n### KLINIKA TASDIQLAGAN BILIM BAZASI (FAQ, QOIDALAR VA TRIAJ):\n' +
-        kbEntries.map((k, i) => `[Ma'lumot ${i+1}] ${k.title} (Kategoriya: ${k.category.toUpperCase()}, Triaj: ${k.triage_hint || 'green'}):\n${k.content}`).join('\n\n') +
-        '\n\nQAT\'IY KO\'RSATMA: Yuqoridagi klinika tasdiqlagan bilimlariga to\'liq tayaning. Dori yoki vitamin nomlarini yozmang.';
-    }
-
-    // Jonli xizmatlar va narxlar bloki
-    let servicesPrompt = '';
-    if (clinicServices && clinicServices.length > 0) {
-      servicesPrompt = '\n\n### OQTOSH KLINIKASI JONLI XIZMATLARI VA NARXLARI (services_catalog):\n' +
-        clinicServices.map((s, i) => `${i+1}. "${s.name}" (Kategoriya: ${s.category}) — ${Number(s.price).toLocaleString('uz-UZ')} so'm (Davomiyligi: ${s.duration_min || 15} daqiqa)`).join('\n') +
-        '\n\nQAT\'IY NARX VA XIZMAT KO\'RSATMALARI:\n' +
-        '- Agar bemor narx, xizmat yoki tahlillar haqida so\'rasa, FAQAT yuqoridagi ro\'yxatdagi real xizmat va narxlarni ayting (masalan: "Homiladorlik UZI + Doppler tekshiruvi narxi 150 000 so\'m").\n' +
-        '- AGAR SO\'RALGAN XIZMAT YUQORIDAGI RO\'YXATDA BO\'LMASA, HECH QACHON NARX TO\'QIMANG! Bunday holda: "Ushbu xizmatning aniq narxi va qabuli bo\'yicha klinikamiz qabulxonasiga (+998 97 243 01 24) murojaat qilishingiz mumkin" deb tushuntiring.\n' +
-        '- Agar bemor ma\'lum bir muddatdagi tahlillar (masalan, 14-hafta / 2-trimestr) haqida so\'rasa, ushbu muddatdagi tavsiya etiladigan laboratoriya tahlillari (Umumiy qon tahlili, Umumiy siydik tahlili va h.k.) va UZI ko\'rigini tushuntiring, va mos shifokor ko\'rigiga yozilishni tavsiya qiling.';
-    }
-
-    const historyPart = input.history?.length
-      ? "\n\nSuhbat tarixi:\n" + input.history.slice(-6).map((m) =>
-          `${m.role === 'user' ? 'Ona' : 'Aziza AI'}: ${m.content}`
-        ).join('\n')
-      : '';
-
-    const systemPrompt = buildAzizaSystemPrompt(clinicDoctors);
-
-    try {
-      const res = await llmJson(
-        systemPrompt + ctxPrompt + kbPrompt + servicesPrompt + voiceInstruction + historyPart,
-        userMsg,
-        { temperature: 0.1, timeoutMs: 12000 }
-      );
-
-      let urgency = ['red', 'yellow', 'green'].includes(res?.urgency) ? res.urgency : 'green';
-
-      // Agar bilim bazasida triage_hint 'red' bo'lgan bo'lsa, qat'iy 'red' ga o'tkazamiz
-      if (hasKbRedHint) {
-        urgency = 'red';
-      }
-
-      // Agar qizil deb belgilansa shoshilinch signal yuboriladi
-      if (urgency === 'red') {
-        void sendClinicEmergencyAlert({
-          patientInfo: input.patient_info,
-          gestationalWeek: input.pregnancy_context?.weeks,
-          userMsg
-        }).catch(err => console.error('[AZIZA LLM RED ALERT ERROR]:', err));
-      }
-
-      // Shifokor tavsiyasini klinika bazasi bilan sinxronlashtirish
-      let doctorId = res?.appointment_doctor_id || null;
-      let doctorName = res?.appointment_doctor || null;
-      let doctorSpec = res?.appointment_specialty || null;
-
-      if (res?.suggest_appointment && clinicDoctors.length > 0) {
-        let matched = null;
-        if (doctorId) {
-          matched = clinicDoctors.find(d => String(d.id) === String(doctorId));
-        }
-        if (!matched && doctorName) {
-          const dl = doctorName.toLowerCase();
-          matched = clinicDoctors.find(d => {
-            const fn = (d.first_name || '').toLowerCase();
-            const ln = (d.last_name || '').toLowerCase();
-            const full = (d.full_name || `${fn} ${ln}`).toLowerCase();
-            return (fn && dl.includes(fn)) || (ln && dl.includes(ln)) || dl.includes(full);
-          });
-        }
-        if (matched) {
-          doctorId = matched.id;
-          doctorName = matched.full_name || `${matched.first_name} ${matched.last_name}`;
-          doctorSpec = matched.specialty || doctorSpec;
-        } else if (!doctorName && clinicDoctors.length > 0) {
-          doctorId = clinicDoctors[0].id;
-          doctorName = clinicDoctors[0].full_name || `${clinicDoctors[0].first_name} ${clinicDoctors[0].last_name}`;
-          doctorSpec = clinicDoctors[0].specialty;
-        }
-      }
-
-      const reply = res?.reply || "Aziz onajon, salomatligingiz biz uchun muhim. Har qanday dori yoki vitaminni faqat shifokoringiz ko'rsatmasi bilan qabul qiling.";
-      const footer = input.is_voice ? "" : "\n\n_🌸 Oqtosh Klinikasi «Aziza AI» Akusherka Hamrohi_";
-
-      return {
-        reply: reply + footer,
-        urgency,
-        suggest_appointment: Boolean(res?.suggest_appointment),
-        appointment_doctor_id: doctorId,
-        appointment_doctor: doctorName,
-        appointment_specialty: doctorSpec,
-        recommended_doctor: doctorName,
-        recommended_doctor_id: doctorId,
-        saved_pregnancy_week: input.pregnancy_context?.weeks || null,
-        matched_services: clinicServices.map(s => ({ id: s.id, name: s.name, price: Number(s.price), category: s.category })),
-        reason: res?.reason || null,
-        suggested_actions: res?.suggested_actions || ["Shifokoringiz bilan maslahatlashing", "Kun tartibi va to'g'ri uyquga e'tibor bering"],
-        kb_matches: kbEntries.map(k => ({ id: k.id, title: k.title, category: k.category, triage_hint: k.triage_hint }))
-      };
-    } catch (err) {
-      const fallbackDoc = clinicDoctors[0] || null;
-      return {
-        reply: "Aziz onajon, hozirda aloqada biroz sekinlashuv kuzatildi. Har qanday shubha yoki noxush holatda bevosita klinikamiz qabulxonasiga murojaat qilishingizni so'raymiz: +998 97 243 01 24.\n\n_🌸 Oqtosh Klinikasi «Aziza AI»_",
-        urgency: 'yellow',
-        suggest_appointment: true,
-        appointment_doctor_id: fallbackDoc?.id || null,
-        appointment_doctor: fallbackDoc?.full_name || "Klinika Navbatchi Shifokori",
-        appointment_specialty: fallbackDoc?.specialty || "Akusher-ginekolog",
-        recommended_doctor: fallbackDoc?.full_name || "Klinika Navbatchi Shifokori",
-        recommended_doctor_id: fallbackDoc?.id || null,
-        saved_pregnancy_week: input.pregnancy_context?.weeks || null,
-        matched_services: clinicServices.map(s => ({ id: s.id, name: s.name, price: Number(s.price), category: s.category })),
-        suggested_actions: ["Shifokor ko'rigiga yoziling", "Tinch holatda dam oling"],
-        kb_matches: kbEntries.map(k => ({ id: k.id, title: k.title, category: k.category, triage_hint: k.triage_hint }))
-      };
-    }
-  }
+    return answer(
+      `Aziz onajon, bu savolga shifokorlarimiz tasdiqlagan javobim hali yo'q, taxmin qilib aytmayman. Shifokor qabuliga yoziling yoki ${CLINIC_PHONE} ga qo'ng'iroq qiling.\n\nQon ketsa, suv ketsa, kuchli og'riq bo'lsa yoki bola qimirlamasa, kutmang: darhol 103 ga qo'ng'iroq qiling.`,
+      { urgency: 'yellow', suggest: true, unanswered: true }
+    );
+  },
 };
+
+async function emergencyReply(input, userMsg, week) {
+  const alerted = await sendClinicEmergencyAlert({
+    patientInfo: input.patient_info, gestationalWeek: week, userMsg,
+  });
+  // "Ogohlantirildi" faqat signal haqiqatan ketgan bo'lsa aytiladi.
+  const status = alerted
+    ? 'Klinikaga signal yuborildi, lekin javobini kutmang, o\'zingiz ham qo\'ng\'iroq qiling.'
+    : 'Klinikaga avtomatik signal YUBORILMADI. Albatta o\'zingiz hozir qo\'ng\'iroq qiling!';
+  return {
+    reply: `🚨 **FAVQULODDA XAVF BELGISI!**\n\nAziz onajon, bu belgilar zudlik bilan shifokor ko'rigini talab qiladi. Yoting va **DARHOL** qo'ng'iroq qiling:\n\n🚑 **Tez tibbiy yordam:** 103\n📞 **Oqtosh Roddomi:** ${CLINIC_PHONE}\n\n${status}`,
+    urgency: 'red',
+    suggest_appointment: false,
+    appointment_doctor_id: null,
+    appointment_doctor: null,
+    appointment_specialty: null,
+    action_type: 'emergency_call',
+    emergency_phone: CLINIC_PHONE.replace(/ /g, ''),
+    staff_notified: alerted,
+    saved_pregnancy_week: week,
+  };
+}
+
+async function priceReply(text, tenantId) {
+  const pool = { query: async (sql, params) => ({ rows: await unsafeQuery.q(sql, params) }) };
+  const found = matchBooking(text, await loadCatalog(pool, tenantId));
+  const services = [...new Map(found.map((o) => [o.service.id, o.service])).values()];
+  if (!services.length) {
+    return `Bu xizmatni ro'yxatdan topolmadim. Aniq narxini qabulxonadan so'rang: ${CLINIC_PHONE}.`;
+  }
+  const price = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ');
+  return `Klinikamizdagi narxlar:\n\n${services.map((s) => `${s.name}: **${price(s.price)} so'm**`).join('\n')}`;
+}
 
 export const MIDWIFE_AGENTS = [midwifeAgent];
