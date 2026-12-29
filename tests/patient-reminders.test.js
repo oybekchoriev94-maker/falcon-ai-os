@@ -33,12 +33,19 @@ describe('Tungi soat', () => {
 });
 
 describe('Xabar matni', () => {
-  const base = { clinic_name: 'Oqtosh', doctor_name: 'Sinov_ov *A*', scheduled_at: '2026-12-29T20:00:00.000Z', hours_before: 24, clinic_phone: '+998 88 849 03 30' };
+  const base = { clinic_name: 'Oqtosh', doctor_name: 'Sinov_ov *A*', scheduled_at: '2030-01-02T20:00:00.000Z', hours_before: 24, clinic_phone: '+998 88 849 03 30' };
   it('Toshkent vaqti va hafta kuni, klinika raqami, Markdown belgilarisiz ism', () => {
     const { message } = appointmentReminder.handler(base);
-    expect(message).toContain('30-dekabr (chorshanba) soat 01:00');
+    expect(message).toContain('3-yanvar (payshanba) soat 01:00');
     expect(message).toContain('+998 88 849 03 30');
     expect(message).toContain('Shifokor: Sinov ov A\n');
+  });
+  it('"Bugun" Toshkent sanasi bo\'yicha', () => {
+    vi.useFakeTimers({ now: new Date('2030-01-02T18:00:00Z') }); // Toshkentda 23:00, 2-yanvar
+    try {
+      expect(appointmentReminder.handler(base).message).not.toContain('Bugun');
+      expect(appointmentReminder.handler({ ...base, scheduled_at: '2030-01-02T04:00:00.000Z' }).message).toContain('Bugun soat 09:00');
+    } finally { vi.useRealTimers(); }
   });
   it('havoladagi pastki chiziq buzilmaydi', () => {
     const { message } = labResultReady.handler({ clinic_name: 'O', test_name: 'T', patient_name: 'A', result_url: 'https://x.uz/a_b' });

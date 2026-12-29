@@ -58,7 +58,8 @@ export const appointmentReminder = {
   handler(input) {
     const dateStr = fmtDate(input.scheduled_at);
     const timeStr = fmtTime(input.scheduled_at);
-    const isToday = new Date(input.scheduled_at).toDateString() === new Date().toDateString();
+    const day = (d) => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' });
+    const isToday = day(input.scheduled_at) === day(Date.now());
     const whenPart = isToday
       ? `Bugun soat ${timeStr}`
       : `${dateStr} (${fmtWeekday(input.scheduled_at)}) soat ${timeStr}`;
