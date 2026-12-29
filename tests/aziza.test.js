@@ -119,7 +119,7 @@ describe('Aziza: faqat tasdiqlangan javob', () => {
   });
 
   it('narx katalogdan, o\'zbekcha so\'rov ruscha nomga ulanadi', async () => {
-    expect((await ask('Homiladorlik UZI narxi qancha?')).reply).toMatch(/Beremennost: \*\*150 000 so'm/);
+    expect((await ask('Homiladorlik UZI narxi qancha?')).reply).toMatch(/Homiladorlik UZI: \*\*150 000 so'm/);
   });
 });
 

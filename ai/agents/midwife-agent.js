@@ -17,9 +17,23 @@
 import { z } from 'zod';
 import { unsafeQuery } from '../../backend/db.js';
 import { normalizeNumbersInText } from '../../backend/services/itn-normalizer.js';
-import { fold, loadCatalog, matchBooking } from '../../backend/services/voice-booking.js';
+import {
+  fold, loadCatalog, matchBooking, parseDate, parseTime, todayInTashkent,
+} from '../../backend/services/voice-booking.js';
 
 const CLINIC_PHONE = '+998 88 849 03 30';
+const MAX_SERVICES = 6;
+const dbPool = { query: async (sql, params) => ({ rows: await unsafeQuery.q(sql, params) }) };
+
+// Doimiy javoblarning o'qiladigan matni (aziza-voice.js oldindan yozilganini chaladi).
+// Telefon raqami o'qilmaydi — u ekranda tugma bo'lib turadi.
+export const SPOKEN = {
+  emergency: "Aziz onajon, bu belgilar zudlik bilan shifokor ko'rigini talab qiladi. Yoting va darhol 103 ga yoki tug'ruqxonamizga qo'ng'iroq qiling. Raqam ekranda turibdi.",
+  greeting: "Assalomu alaykum, aziz onajon! Homiladorlik, ko'riklar yoki xizmat narxlari haqida so'rang. Qabulga ham yozib qo'yaman.",
+  drug: "Aziz onajon, homiladorlikda har qanday dori va vitaminni faqat shifokoringiz tayinlaydi. Men dori nomi yoki dozasini aytmayman. Shifokor qabuliga yoziling.",
+  booking: "Yozib qo'yaman. Xizmatni tanlang, keyin vaqtni tasdiqlaysiz.",
+  unanswered: "Aziz onajon, bu savolga shifokorlarimiz tasdiqlagan javobim hali yo'q. Shifokor qabuliga yoziling yoki klinikaga qo'ng'iroq qiling.",
+};
 
 // Favqulodda belgilar. fold() dan o'tgan matnda qidiriladi: kirill → lotin,
 // apostrof yo'q, q → k, x → h, qo'sh harf bitta ("qattiq" → "katik").
@@ -168,7 +182,7 @@ async function loadKnowledge(clinicId) {
   return unsafeQuery.q(
     `SELECT id, category, title, content, triage_hint, keywords
        FROM aziza_knowledge_base
-      WHERE is_active = true AND (clinic_id IS NULL OR clinic_id = $1 OR clinic_id = 'default')`,
+      WHERE is_active = true AND (clinic_id IS NULL OR LOWER(clinic_id) = LOWER($1) OR clinic_id = 'default')`,
     [clinicId]
   );
 }
@@ -247,6 +261,22 @@ export function extractPregnancyWeek(text) {
   return null;
 }
 
+/**
+ * Ayol O'Z muddatini aytganmi: "14 haftalikman", "homilam 12 hafta", "14 hafta".
+ * "30 haftada nima bo'ladi?" — savol, muddat emas: kartaga yozilmaydi va
+ * eslatmalar noto'g'ri haftaga ketib qolmaydi.
+ */
+export function statedOwnWeek(text) {
+  const week = extractPregnancyWeek(text);
+  if (!week) return null;
+  const t = fold(text);
+  return /haft\w*man\b|\bhomila(m|dorligim)\b|\bmudat(im|)\b|^\d{1,2} haft(a|alik)$/.test(t) ? week : null;
+}
+
+// Yozilish niyati. "yozib bering" (retsept) va "yozilgan" bu yerga tushmaydi.
+const WANTS_BOOKING = /\byoz(ing|dir|ib koy)|\byozil(ish|mok|sam|ay|aman|sa)|\bkabul(ga|iga) (yoz|bor|kel)|\bnavbat (ol|kerak|bor)|\bband kil|\bzapis|\b(bor|korin|tush)mokchi/;
+const NO_DOCTOR_LIST = { uzi: 'uzi', laboratoriya: 'laborant', rentgen: 'rentgen' };
+
 const ASKS_DRUG = /\b(dori|tabletka|vitamin|preparat|ukol|antibiotik|yodomarin|foli|noshpa|no shpa|paratsetamol|duphaston|utrojestan|magniy|lekarstv)/;
 const ASKS_PRICE = /\bnarh|\bpuli\b|necha (pul|som)|kancha (tur|pul|som)|kanchadan|skolko|stoit/;
 const GREETING = /^(asalomu? ?alaykum|asalom|salom|zdravstvuyte|privet)( aziza| yahshimisiz| kalaysiz)*$/;
@@ -294,7 +324,7 @@ export const midwifeAgent = {
   async handler(input) {
     const userMsg = String(input.message || '');
     const doctors = input.clinic_doctors || [];
-    const week = extractPregnancyWeek(userMsg) || input.pregnancy_context?.weeks || null;
+    const week = statedOwnWeek(userMsg) || input.pregnancy_context?.weeks || null;
 
     if (checkMaternalRedFlag(userMsg)) return emergencyReply(input, userMsg, week);
 
@@ -312,13 +342,7 @@ export const midwifeAgent = {
       ...extra,
     });
 
-    if (GREETING.test(t)) {
-      return answer('Assalomu alaykum, aziz onajon! Homiladorlik, ko\'riklar yoki xizmat narxlari haqida so\'rang.');
-    }
-    if (ASKS_DRUG.test(t)) {
-      return answer('Aziz onajon, homiladorlikda har qanday dori va vitaminni faqat shifokoringiz tayinlaydi. Men dori nomi yoki dozasini aytmayman. Shifokor qabuliga yoziling.', { urgency: 'yellow', suggest: true });
-    }
-    if (ASKS_PRICE.test(t)) return answer(await priceReply(userMsg, input.tenant_id));
+    if (GREETING.test(t)) return answer(SPOKEN.greeting, { speech: SPOKEN.greeting });
 
     const knowledge = await loadKnowledge(input.clinic_id || 'oqtosh');
     // Shifokor "red" yozuvga kiritgan ibora (kamida ikki so'z) ham favqulodda belgi
@@ -326,12 +350,30 @@ export const midwifeAgent = {
     if (red.some((k) => (k.keywords || []).map(fold).some((p) => p.includes(' ') && t.includes(p)))) {
       return emergencyReply(input, userMsg, week);
     }
+    if (ASKS_DRUG.test(t)) return answer(SPOKEN.drug, { urgency: 'yellow', suggest: true, speech: SPOKEN.drug });
+
+    const wantsBooking = WANTS_BOOKING.test(t);
+    if (wantsBooking || ASKS_PRICE.test(t)) {
+      const catalog = await loadCatalog(dbPool, input.tenant_id);
+      const booking = bookingOffer(userMsg, catalog);
+      if (!wantsBooking) return answer(priceReply(booking), booking.services.length ? { booking } : {});
+      if (booking.services.length > MAX_SERVICES) {
+        return answer('Bunday xizmat bir nechta. Aniq nomini ayting yoki quyidan tanlang.', {
+          choices: booking.services.slice(0, MAX_SERVICES).map((s) => `${s.name}: yozing`),
+        });
+      }
+      if (booking.services.length) {
+        return answer(SPOKEN.booking, { booking, speech: SPOKEN.booking });
+      }
+    }
+
     const found = matchKnowledge(userMsg, knowledge.filter((k) => k.triage_hint !== 'red'));
     if (found.length === 1) {
       const [k] = found;
       return answer(`**${k.title}**\n\n${k.content}`, {
         urgency: k.triage_hint || 'green',
         suggest: k.triage_hint === 'yellow',
+        speech: k.content,
         kb_matches: [{ id: k.id, title: k.title }],
       });
     }
@@ -339,14 +381,20 @@ export const midwifeAgent = {
       return answer('Qaysi mavzu haqida so\'rayapsiz? Quyidan tanlang.', { choices: found.map((k) => k.title) });
     }
 
+    if (wantsBooking) {
+      return answer('Qaysi shifokor yoki tekshiruvga yozay?', {
+        choices: ['Ginekologga yozing', 'Homiladorlik UZIga yozing', 'Qonning umumiy tahliliga yozing'],
+      });
+    }
+
     // Faqat muddat aytilgan: "14 haftalikman"
-    if (extractPregnancyWeek(userMsg) && !kbWords(userMsg).some((w) => !/^\d/.test(w))) {
+    if (statedOwnWeek(userMsg) && !kbWords(userMsg).some((w) => !/^\d/.test(w))) {
       return answer(`Homiladorlik muddatingizni ${week}-hafta deb belgiladim. Endi savolingizni bering.`);
     }
 
     return answer(
       `Aziz onajon, bu savolga shifokorlarimiz tasdiqlagan javobim hali yo'q, taxmin qilib aytmayman. Shifokor qabuliga yoziling yoki ${CLINIC_PHONE} ga qo'ng'iroq qiling.\n\nQon ketsa, suv ketsa, kuchli og'riq bo'lsa yoki bola qimirlamasa, kutmang: darhol 103 ga qo'ng'iroq qiling.`,
-      { urgency: 'yellow', suggest: true, unanswered: true }
+      { urgency: 'yellow', suggest: true, unanswered: true, speech: SPOKEN.unanswered }
     );
   },
 };
@@ -369,19 +417,55 @@ async function emergencyReply(input, userMsg, week) {
     action_type: 'emergency_call',
     emergency_phone: CLINIC_PHONE.replace(/ /g, ''),
     staff_notified: alerted,
+    speech: SPOKEN.emergency,
     saved_pregnancy_week: week,
   };
 }
 
-async function priceReply(text, tenantId) {
-  const pool = { query: async (sql, params) => ({ rows: await unsafeQuery.q(sql, params) }) };
-  const found = matchBooking(text, await loadCatalog(pool, tenantId));
-  const services = [...new Map(found.map((o) => [o.service.id, o.service])).values()];
+/**
+ * Matn → xizmatlar va ularning shifokorlari. Qabul bu yerda YOZILMAYDI:
+ * bemor xizmat, shifokor va vaqtni ekranda o'zi tasdiqlaydi.
+ */
+export function bookingOffer(text, catalog) {
+  let options = matchBooking(text, catalog, 100);
+  // "UZIga yozing" — turi aytilmagan: Aziza homiladorlar uchun, o'shandan boshlaydi
+  const generalUzi = options.length > MAX_SERVICES && options.every((o) => fold(o.service.category) === 'uzi');
+  if (generalUzi) options = matchBooking(`${text} homila`, catalog, 100);
+
+  const services = new Map();
+  for (const { service, doctor } of options) {
+    const name = service.label || service.name;
+    // Katalogda bir xizmat ikki xil yozilgan bo'lishi mumkin (GARMON / GORMONALNIE)
+    const key = `${name.toLowerCase()}|${service.price}`;
+    if (!services.has(key)) {
+      const spec = NO_DOCTOR_LIST[fold(service.category)];
+      services.set(key, {
+        id: service.id,
+        name,
+        price: service.price,
+        doctors: doctor ? [] : catalog.doctors
+          .filter((d) => spec && String(d.specialty || '').toLowerCase() === spec)
+          .map((d) => ({ id: d.id, name: [d.last_name, d.first_name].filter(Boolean).join(' ') })),
+      });
+    }
+    const list = services.get(key).doctors;
+    if (doctor && !list.some((d) => d.id === doctor.id)) list.push({ id: doctor.id, name: doctor.name });
+  }
+  return {
+    services: [...services.values()],
+    date: parseDate(text, todayInTashkent()),
+    time: parseTime(text),
+  };
+}
+
+function priceReply({ services }) {
   if (!services.length) {
     return `Bu xizmatni ro'yxatdan topolmadim. Aniq narxini qabulxonadan so'rang: ${CLINIC_PHONE}.`;
   }
   const price = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ');
-  return `Klinikamizdagi narxlar:\n\n${services.map((s) => `${s.name}: **${price(s.price)} so'm**`).join('\n')}`;
+  const shown = services.slice(0, 10).map((s) => `${s.name}: **${price(s.price)} so'm**`).join('\n');
+  const more = services.length > 10 ? `\n\nYana ${services.length - 10} ta xizmat bor, nomini aniqroq ayting.` : '';
+  return `Klinikamizdagi narxlar:\n\n${shown}${more}`;
 }
 
 export const MIDWIFE_AGENTS = [midwifeAgent];

@@ -8,6 +8,7 @@ import {
   Users,
   ListOrdered,
   Mic,
+  MessageCircleQuestion,
   Sparkles,
   BedDouble,
   FlaskConical,
@@ -52,6 +53,7 @@ const navGroups: NavGroup[] = [
       { title: "Jonli navbat", href: "/queue", icon: ListOrdered, badge: "14" },
       { title: "Ovozli qabul", href: "/voice-intake", icon: Mic },
       { title: "AI Scribe", href: "/ai-scribe", icon: Sparkles, isAi: true },
+      { title: "Aziza savollari", href: "/aziza", icon: MessageCircleQuestion },
     ],
   },
   {

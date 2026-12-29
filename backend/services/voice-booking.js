@@ -9,6 +9,8 @@
 // bemor ekranda tanlab, o'zi tasdiqlaydi. Audio saqlanmaydi.
 // ============================================================
 
+import { serviceLabel } from './service-label.js';
+
 const CYR = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i',
   й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't',
@@ -54,7 +56,7 @@ const SPECIALTIES = [
 const SYNONYMS = [
   [['buyrak', 'почк'], ['pochek', 'pochk', 'buyrak']],
   [['qorin', 'живот', 'брюшн'], ['bryushn', 'korin']],
-  [['homila', 'homilador', 'beremen'], ['beremen', 'homila']],
+  [['homila', 'homilador', 'beremen', 'skrining'], ['beremen', 'homila']],
   [['bachadon', 'tuxumdon', 'chanoq'], ['taz', 'matk', 'yaichnik']],
   [['qalqonsimon', 'buqoq', 'щитовид'], ['shitovidn', 'shchitovid']],
   [['kokrak', 'молочн'], ['molochn', 'kokrak']],
@@ -147,9 +149,10 @@ const doctorName = (d) => [d.last_name, d.first_name].filter(Boolean).join(' ').
 /**
  * @param {string} text  STT matni
  * @param {{doctors: Array, services: Array}} catalog
- * @returns {Array<{service: object, doctor: object|null}>} ko'pi bilan 6 ta taklif
+ * @param {number} [limit]
+ * @returns {Array<{service: object, doctor: object|null}>} ko'pi bilan `limit` ta taklif
  */
-export function matchBooking(text, { doctors, services }) {
+export function matchBooking(text, { doctors, services }, limit = 6) {
   const all = words(text);
   if (!all.length) return [];
 
@@ -184,7 +187,7 @@ export function matchBooking(text, { doctors, services }) {
     : services;
   const scored = pool
     .map((s) => {
-      const nw = words(s.name);
+      const nw = words(`${s.name} ${s.label || ''}`);
       // To'liq so'z qisman moslikdan ustun: "bosh" ≠ "bo'shlig'i".
       const score = terms.reduce((sum, alts) => {
         if (alts.some((a) => nw.some((x) => sameWord(x, a)))) return sum + 2;
@@ -218,7 +221,7 @@ export function matchBooking(text, { doctors, services }) {
     else if (!service.is_consultation) options.push({ service, doctor: null });
   }
 
-  return options.slice(0, 6).map(({ service, doctor }) => ({
+  return options.slice(0, limit).map(({ service, doctor }) => ({
     service,
     doctor: doctor ? { id: doctor.id, name: doctorName(doctor), specialty: doctor.specialty } : null,
   }));
@@ -242,7 +245,7 @@ export async function loadCatalog(pool, tenantId) {
        FROM services_catalog
       WHERE tenant_id = $1 AND active = TRUE`,
     [tenantId]
-  )).rows;
+  )).rows.map((s) => ({ ...s, label: serviceLabel(s.name) }));
   const doctors = (await pool.query(
     `SELECT id, first_name, last_name, specialization AS specialty
        FROM doctors
