@@ -224,14 +224,33 @@ export function matchBooking(text, { doctors, services }) {
   }));
 }
 
-const MAX_AUDIO_BYTES = 3 * 1024 * 1024; // ~1 daqiqalik yozuv yetarli
+export const MAX_AUDIO_BYTES = 3 * 1024 * 1024; // ~1 daqiqalik yozuv yetarli
 
-function decodeAudio(dataUrl) {
+export function decodeAudio(dataUrl) {
   const raw = String(dataUrl || '');
   const mime = (raw.match(/^data:([^;,]+)/i)?.[1] || '').toLowerCase();
   const buffer = Buffer.from(raw.replace(/^data:[^,]*,/, ''), 'base64');
   const ext = /mp4|m4a|aac/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : 'webm';
   return { buffer, filename: `booking.${ext}` };
+}
+
+/** Klinikaning faol xizmatlari va shifokorlari (matchBooking uchun). */
+export async function loadCatalog(pool, tenantId) {
+  const services = (await pool.query(
+    `SELECT id, name, category, specialty, price::float8 AS price, duration_min,
+            COALESCE(is_consultation, false) AS is_consultation
+       FROM services_catalog
+      WHERE tenant_id = $1 AND active = TRUE`,
+    [tenantId]
+  )).rows;
+  const doctors = (await pool.query(
+    `SELECT id, first_name, last_name, specialization AS specialty
+       FROM doctors
+      WHERE tenant_id = $1 AND (status IS NULL OR status = 'Faol')
+      ORDER BY last_name, first_name`,
+    [tenantId]
+  )).rows;
+  return { services, doctors };
 }
 
 /**
@@ -260,20 +279,7 @@ export async function recognizeBooking(pool, tenantId, input, transcribe) {
 
   if (!text) return { status: 422, body: { success: false, error: 'Ovoz eshitilmadi, qayta ayting' } };
 
-  const services = (await pool.query(
-    `SELECT id, name, category, specialty, price::float8 AS price, duration_min,
-            COALESCE(is_consultation, false) AS is_consultation
-       FROM services_catalog
-      WHERE tenant_id = $1 AND active = TRUE`,
-    [tenantId]
-  )).rows;
-  const doctors = (await pool.query(
-    `SELECT id, first_name, last_name, specialization AS specialty
-       FROM doctors
-      WHERE tenant_id = $1 AND (status IS NULL OR status = 'Faol')
-      ORDER BY last_name, first_name`,
-    [tenantId]
-  )).rows;
+  const { services, doctors } = await loadCatalog(pool, tenantId);
 
   return {
     status: 200,

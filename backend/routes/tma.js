@@ -1,5 +1,4 @@
-import { midwifeAgent, calculateGestationalAge, PREGNANCY_WEEKS_DATA, sendClinicEmergencyAlert, extractPregnancyWeek } from '../../ai/agents/midwife-agent.js';
-import { normalizeNumbersInText } from '../services/itn-normalizer.js';
+import { midwifeAgent, calculateGestationalAge, PREGNANCY_WEEKS_DATA, extractPregnancyWeek } from '../../ai/agents/midwife-agent.js';
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { safeError } from '../services/safe-error.js';
@@ -7,7 +6,7 @@ import { verifyTelegramInitData } from '../shared.js';
 import { checkInAppointment } from '../services/appointment-checkin.js';
 import { generateMrn } from '../services/patient-store.js';
 import { listConsultations } from '../services/consultation-catalog.js';
-import { recognizeBooking } from '../services/voice-booking.js';
+import { recognizeBooking, decodeAudio, MAX_AUDIO_BYTES } from '../services/voice-booking.js';
 import { bindTenantDbContext } from '../request-tenant-context.js';
 import { isTtsEnabled, synthesize } from '../services/tts-client.js';
 
@@ -28,7 +27,9 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
   router.use((req, res, next) => {
     const isPublic = ['/services', '/service-categories', '/doctors', '/slots', '/aziza'].some(p => req.path === p || req.path.startsWith(p + '/'));
     if (isPublic && !req.headers['x-telegram-init-data']) {
-      req.telegramUser = { id: req.headers['x-telegram-id'] || 'guest' };
+      // Imzosiz so'rovda ID ga ishonilmaydi: aks holda begona odam sarlavhaga
+      // birovning ID sini yozib, uning kartasini o'zgartira olardi.
+      req.telegramUser = { id: 'guest' };
       return next();
     }
     return verifyTelegramInitData(req, res, next);
@@ -732,78 +733,47 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
 
 
   // ─── AZIZA AI — Shaxsiy AI Akusherka Endpointlari ──────────
+  // Yozma va ovozli savol uchun bitta yo'l: muddatni aniqlash → javob.
+  async function answerAziza(req, message) {
+    const context = req.body?.pregnancy_context || {};
+    const tenantId = getTenantId(req);
+    const telegramId = getTelegramId(req);
+    const known = telegramId && telegramId !== 'guest';
+    const patient = known ? await getPatientByTelegram(telegramId) : null;
+
+    let week = extractPregnancyWeek(message);
+    if (week) {
+      await syncPatientPregnancyWeek(telegramId, tenantId, week);
+    } else {
+      week = context.weeks || patient?.pregnancy_weeks || null;
+      if (!week && known) {
+        const row = await qGet('SELECT pregnancy_weeks FROM telegram_users WHERE telegram_id = $1 AND tenant_id = $2', [telegramId, tenantId]);
+        week = row?.pregnancy_weeks || null;
+      }
+    }
+
+    const user = req.telegramUser || {};
+    const result = await midwifeAgent.handler({
+      message,
+      pregnancy_context: { weeks: week },
+      patient_info: {
+        name: [patient?.first_name, patient?.last_name].filter(Boolean).join(' ') || user.first_name || 'Bemor (Mehmon)',
+        username: user.username ? `@${user.username}` : (known ? `ID: ${telegramId}` : ''),
+        phone: patient?.phone || '',
+      },
+      clinic_doctors: await getActiveClinicDoctors(tenantId),
+      clinic_id: req.headers['x-clinic-code'] || 'oqtosh',
+      tenant_id: tenantId,
+    });
+    return { success: true, ...result };
+  }
+
   router.post('/aziza/chat', async (req, res) => {
     try {
-      const { message, history, pregnancy_context } = req.body || {};
-      if (!message) {
-        return res.status(400).json({ success: false, error: "Xabar matni talab qilinadi" });
-      }
-
-      const tenantId = getTenantId(req);
-      const clinicDoctors = await getActiveClinicDoctors(tenantId);
-
-      const telegramId = getTelegramId(req);
-      let patient = null;
-      if (telegramId && telegramId !== 'guest') {
-        try { patient = await getPatientByTelegram(telegramId); } catch (_) {}
-      }
-
-      // Homiladorlik haftasini xabardan aniqlash va bazaga sinxronlash
-      const detectedWeek = extractPregnancyWeek(message);
-      let effectiveWeek = pregnancy_context?.weeks || null;
-      let effectiveLmp = pregnancy_context?.lmp_date || null;
-
-      if (detectedWeek) {
-        effectiveWeek = detectedWeek;
-        const synced = await syncPatientPregnancyWeek(telegramId, tenantId, detectedWeek);
-        if (synced) effectiveLmp = synced.lmp_date;
-      } else if (!effectiveWeek && patient?.pregnancy_weeks) {
-        effectiveWeek = patient.pregnancy_weeks;
-        effectiveLmp = patient.lmp_date;
-      } else if (!effectiveWeek && telegramId && telegramId !== 'guest') {
-        try {
-          const tgU = await qGet('SELECT pregnancy_weeks, lmp_date FROM telegram_users WHERE telegram_id = $1 AND tenant_id = $2', [telegramId, tenantId]);
-          if (tgU?.pregnancy_weeks) {
-            effectiveWeek = tgU.pregnancy_weeks;
-            effectiveLmp = tgU.lmp_date;
-          }
-        } catch (_) {}
-      }
-
-      let calcTrimester = pregnancy_context?.trimester || 1;
-      if (effectiveWeek) {
-        if (effectiveWeek >= 13 && effectiveWeek <= 27) calcTrimester = 2;
-        else if (effectiveWeek >= 28) calcTrimester = 3;
-        else calcTrimester = 1;
-      }
-
-      const activePregnancyContext = {
-        ...(pregnancy_context || {}),
-        weeks: effectiveWeek,
-        trimester: calcTrimester,
-        lmp_date: effectiveLmp,
-        first_name: patient?.first_name || req.telegramUser?.first_name || 'Ona'
-      };
-
-      const patientInfo = {
-        name: [patient?.first_name, patient?.last_name].filter(Boolean).join(' ') || req.telegramUser?.first_name || 'Bemor (Mehmon)',
-        username: req.telegramUser?.username ? `@${req.telegramUser.username}` : (req.telegramUser?.id ? `ID: ${req.telegramUser.id}` : ''),
-        phone: patient?.phone || ''
-      };
-
-      const result = await midwifeAgent.handler({
-        message,
-        history: history || [],
-        pregnancy_context: activePregnancyContext,
-        patient_info: patientInfo,
-        clinic_doctors: clinicDoctors,
-        clinic_id: req.headers['x-clinic-code'] || 'oqtosh',
-        tenant_id: tenantId
-      });
-      res.json({ success: true, saved_pregnancy_week: effectiveWeek, ...result });
-    } catch (e) {
-      safeError(res, e);
-    }
+      const message = String(req.body?.message || '').trim().slice(0, 1000);
+      if (!message) return res.status(400).json({ success: false, error: 'Xabar matni talab qilinadi' });
+      res.json(await answerAziza(req, message));
+    } catch (e) { safeError(res, e); }
   });
 
   // Matndan Markdown belgilarini tozalash (TTS ovoz ravon chiqishi uchun)
@@ -826,296 +796,23 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
       .trim();
   }
 
-  // Ovozni transkripsiya qilish (1-urinish: Klinika GPU-STT 2500ms timeout; 2-urinish: Groq Whisper)
-  async function transcribeAzizaAudio(audioBuffer, filename = 'voice.webm', mimeType = 'audio/webm') {
-    const gpuUrls = [
-      process.env.GPU_STT_URL || 'http://host.docker.internal:8081',
-      'http://172.17.0.1:8081',
-      'http://localhost:8081'
-    ];
-
-    // 1-URINISH: Klinika GPU-STT (Reverse Tunnel orqali)
-    for (const baseUrl of gpuUrls) {
-      try {
-        const form = new FormData();
-        form.append('file', new Blob([audioBuffer], { type: mimeType }), filename);
-        form.append('language', 'uz');
-
-        const res = await fetch(`${baseUrl}/transcribe`, {
-          method: 'POST',
-          body: form,
-          signal: AbortSignal.timeout(2500)
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.text) {
-            console.log(`[AZIZA STT] GPU-STT muvaffaqiyatli transkripsiya qildi (${baseUrl}, ${filename}): "${data.text}"`);
-            return { text: normalizeNumbersInText(data.text), provider: 'clinic-gpu-stt' };
-          }
-        }
-      } catch (err) {
-        console.warn(`[AZIZA STT] GPU-STT (${baseUrl}) xatosi yoki 2.5s timeout: ${err.message}`);
-      }
-    }
-
-    // 2-URINISH: Groq Whisper (whisper-large-v3) Fallback
-    const groqKey = process.env.GROQ_API_KEY;
-    if (groqKey && groqKey !== '***') {
-      try {
-        console.log(`[AZIZA STT] Groq Whisper (whisper-large-v3) fallback ga o'tilmoqda (${filename}, ${mimeType})...`);
-        const form = new FormData();
-        form.append('file', new Blob([audioBuffer], { type: mimeType }), filename);
-        form.append('model', 'whisper-large-v3');
-        form.append('language', 'uz');
-
-        const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${groqKey}`,
-            'User-Agent': 'Mozilla/5.0 (compatible; FalconAI/1.0)'
-          },
-          body: form,
-          signal: AbortSignal.timeout(10000)
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.text) {
-            console.log(`[AZIZA STT] Groq Whisper transkripsiya qildi: "${data.text}"`);
-            return { text: normalizeNumbersInText(data.text), provider: 'groq-whisper' };
-          }
-        } else {
-          const errBody = await res.text().catch(() => '');
-          console.error(`[AZIZA STT] Groq Whisper HTTP ${res.status}: ${errBody}`);
-        }
-      } catch (err) {
-        console.error('[AZIZA STT] Groq Whisper xatosi:', err.message);
-      }
-    }
-
-    return { text: '', error: 'Ovoz aniqlanmadi' };
-  }
-
-  // Vision tahlil: UZI yoki laboratoriya tahlilini Groq Vision (qwen/qwen3.8-27b) orqali o'rganish
-  async function analyzeAzizaVisionDocument({ imageBase64, imageUrl, documentType, textContent, patientInfo, pregnancyContext, clinicDoctors = [] }) {
-    const groqKey = process.env.GROQ_API_KEY;
-    if (!groqKey) {
-      throw new Error("Vision tahlili uchun GROQ_API_KEY sozlanmagan");
-    }
-
-    const doctorsListText = clinicDoctors.length > 0
-      ? clinicDoctors.map(d => `- ID: "${d.id}", Ismi: "${d.full_name || d.first_name}", Mutaxassisligi: "${d.specialty || 'Shifokor'}"`).join('\n')
-      : `- ID: "default", Ismi: "Navbatchi Akusher-ginekolog", Mutaxassisligi: "Akusher-ginekolog"`;
-
-    const systemPrompt = `Siz "Aziza AI" — Oqtosh Klinikasi ("Gulnigor Shifomed" XK) virtual akusherkasisiz.
-Bemor homilador ayol UZI xulosasi yoki laboratoriya tahlili rasmini yubordi.
-Ushbu rasm/hujjatni diqqat bilan o'rganib, undagi asosiy ko'rsatkichlarni (homila o'lchamlari BPR/KTR, suv miqdori, yo'ldosh joylashuvi yoki gemoglobin, oqsil, leykotsitlar) bo'lajak onaga mehrli, tinchlantiruvchi va tushunarli tilda izohlab bering.
-
-QAT'IY TIBBIY QOIDALAR (BUZISH MUTLAQO TAQIQLANADI):
-1. ANIQ TASHXIS QO'YISH VA ANIQ DORI/VITAMIN NOMI VA DOZASINI TAVSIYA QILISH QAT'IYAN TAQIQLANADI! (Hech qachon dori yoki vitamin nomini yozmang, faqat "shifokoringiz bilan maslahatlashing" deb uqtiring).
-2. KLINIKA SHIFOKORLARI RO'YXATI:
-${doctorsListText}
-Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik nazorati bo'lsa — Akusher-ginekologni) ro'yxatdagi eng mos shifokor(lar)ni tavsiya qiling.
-3. TRIAJ (urgency):
-  * "red": Agar xulosada homila xavfi (suvsizlik, retroxorial gematoma, yurak urishi pastligi yoki yo'qligi, og'ir preeklampsiya) ko'rinsa;
-  * "yellow": Ko'rsatkichlar me'yordan biroz og'ishgan bo'lsa yoki navbatdagi skrining ko'rigi zarur bo'lsa;
-  * "green": Barcha ko'rsatkichlar homiladorlik muddatiga to'liq mos va me'yorda bo'lsa.
-4. Javobni FAQAT quyidagi JSON formatida qaytaring:
-{
-  "reply": "Onajonga mehrli, tushunarli izoh (aniq dori/dozalarsiz)",
-  "urgency": "green | yellow | red",
-  "suggest_appointment": true,
-  "appointment_doctor_id": "yuqoridagi ro'yxatdan shifokor ID si yoki null",
-  "appointment_doctor": "shifokor ismi yoki null",
-  "appointment_specialty": "mutaxassisligi yoki null",
-  "reason": "Ko'rik tavsiya qilish sababi",
-  "suggested_actions": ["Tinchlaning va dam oling", "Shifokor ko'rigiga yoziling"]
-}`;
-
-    let finalImgUrl = imageUrl;
-    if (!finalImgUrl && imageBase64) {
-      finalImgUrl = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
-    }
-
-    const userContent = [
-      { type: 'text', text: `Hujjat turi: ${documentType || 'UZI / Laboratoriya tahlili'}. ${textContent ? 'Izoh: ' + textContent : ''}\nIltimos, ushbu tahlilni homiladorlik nuqtai nazaridan tekshirib bering.` }
-    ];
-    if (finalImgUrl) {
-      userContent.push({ type: 'image_url', image_url: { url: finalImgUrl } });
-    }
-
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; FalconAI/1.0)',
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${groqKey}`
-      },
-      body: JSON.stringify({
-        model: 'qwen/qwen3.8-27b',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userContent }
-        ],
-        temperature: 0.1,
-        response_format: { type: 'json_object' }
-      }),
-      signal: AbortSignal.timeout(30000)
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`Groq Vision HTTP ${res.status}: ${errText}`);
-    }
-
-    const data = await res.json();
-    const rawContent = data.choices?.[0]?.message?.content || '{}';
-    let parsed = {};
-    try {
-      parsed = JSON.parse(rawContent);
-    } catch (_) {
-      parsed = { reply: rawContent, urgency: 'green', suggest_appointment: false };
-    }
-
-    // RED bayroq aniqlanganda darhol Telegram alert
-    if (parsed.urgency === 'red') {
-      void sendClinicEmergencyAlert({
-        patientInfo,
-        gestationalWeek: pregnancyContext?.weeks,
-        userMsg: `[UZI / Tahlil rasmi tahlilida RED Flag]: ${parsed.reason || parsed.reply?.slice(0, 150)}`
-      }).catch(err => console.error('[AZIZA VISION RED ALERT ERROR]:', err));
-    }
-
-    return parsed;
-  }
-
+  // Ovozli savol. Audio saqlanmaydi, matni logga yozilmaydi.
   router.post('/aziza/voice', async (req, res) => {
     try {
-      const { audio_base64, message, text, audio_url, history, pregnancy_context } = req.body || {};
-      let userText = message || text || '';
-      let sttProvider = null;
+      const { buffer, filename } = decodeAudio(req.body?.audio_base64);
+      if (!buffer.length) return res.status(400).json({ success: false, error: "Ovoz bo'sh" });
+      if (buffer.length > MAX_AUDIO_BYTES) return res.status(413).json({ success: false, error: 'Yozuv juda uzun' });
 
-      if (audio_base64) {
-        const mimeMatch = String(audio_base64).match(/^data:([^;]+);base64,/i);
-        const detectedMime = (mimeMatch ? mimeMatch[1] : '').toLowerCase();
-        const cleanB64 = String(audio_base64).replace(/^data:[^;]+;base64,/i, '').trim();
-        const audioBuf = Buffer.from(cleanB64, 'base64');
-
-        if (!audioBuf || audioBuf.length === 0) {
-          return res.status(400).json({ success: false, error: "Audio ma'lumotlari bo'sh (0 bayt)" });
-        }
-
-        let ext = 'webm';
-        let mimeType = 'audio/webm';
-        if (detectedMime.includes('mp4') || detectedMime.includes('m4a') || detectedMime.includes('aac')) {
-          ext = 'm4a';
-          mimeType = 'audio/mp4';
-        } else if (detectedMime.includes('wav')) {
-          ext = 'wav';
-          mimeType = 'audio/wav';
-        } else if (detectedMime.includes('ogg')) {
-          ext = 'ogg';
-          mimeType = 'audio/ogg';
-        } else {
-          // Binarlardan tekshirish (iOS Safari ba'zan data:video/mp4 yuboradi yoki MIME yo'q)
-          if (audioBuf.length >= 8) {
-            const magic = audioBuf.subarray(4, 8).toString('ascii');
-            if (magic === 'ftyp') {
-              ext = 'm4a';
-              mimeType = 'audio/mp4';
-            } else if (audioBuf.subarray(0, 4).toString('ascii') === 'RIFF') {
-              ext = 'wav';
-              mimeType = 'audio/wav';
-            } else if (audioBuf.subarray(0, 4).toString('hex') === '1a45dfa3') {
-              ext = 'webm';
-              mimeType = 'audio/webm';
-            }
-          }
-        }
-
-        const filename = `voice.${ext}`;
-        console.log(`[AZIZA VOICE] Qabul qilindi: ${audioBuf.length} bayt, MIME: ${detectedMime || 'noma\'lum'} -> ${mimeType} (${filename})`);
-
-        const sttRes = await transcribeAzizaAudio(audioBuf, filename, mimeType);
-        if (!sttRes.text) {
-          return res.status(400).json({ success: false, error: sttRes.error || "Ovoz aniqlanmadi" });
-        }
-        userText = sttRes.text;
-        sttProvider = sttRes.provider;
+      const { transcribe } = await import('../../ai/orchestrator.js');
+      const stt = await transcribe(buffer, filename, { language: 'uz' });
+      if (stt.error && !stt.text) {
+        console.warn(`[AZIZA] STT xatosi: ${stt.error}`);
+        return res.status(503).json({ success: false, error: "Ovozni tanib bo'lmadi, savolingizni yozib yuboring" });
       }
-
-      if (!userText && !audio_url) {
-        return res.status(400).json({ success: false, error: "Ovozli xabar yoki matn talab qilinadi" });
-      }
-
-      const tenantId = getTenantId(req);
-      const clinicDoctors = await getActiveClinicDoctors(tenantId);
-
-      const telegramId = getTelegramId(req);
-      let patient = null;
-      if (telegramId && telegramId !== 'guest') {
-        try { patient = await getPatientByTelegram(telegramId); } catch (_) {}
-      }
-
-      // Homiladorlik haftasini audio matnidan aniqlash va bazaga sinxronlash
-      const textToScan = userText || '';
-      const detectedWeek = extractPregnancyWeek(textToScan);
-      let effectiveWeek = pregnancy_context?.weeks || null;
-      let effectiveLmp = pregnancy_context?.lmp_date || null;
-
-      if (detectedWeek) {
-        effectiveWeek = detectedWeek;
-        const synced = await syncPatientPregnancyWeek(telegramId, tenantId, detectedWeek);
-        if (synced) effectiveLmp = synced.lmp_date;
-      } else if (!effectiveWeek && patient?.pregnancy_weeks) {
-        effectiveWeek = patient.pregnancy_weeks;
-        effectiveLmp = patient.lmp_date;
-      } else if (!effectiveWeek && telegramId && telegramId !== 'guest') {
-        try {
-          const tgU = await qGet('SELECT pregnancy_weeks, lmp_date FROM telegram_users WHERE telegram_id = $1 AND tenant_id = $2', [telegramId, tenantId]);
-          if (tgU?.pregnancy_weeks) {
-            effectiveWeek = tgU.pregnancy_weeks;
-            effectiveLmp = tgU.lmp_date;
-          }
-        } catch (_) {}
-      }
-
-      let calcTrimester = pregnancy_context?.trimester || 1;
-      if (effectiveWeek) {
-        if (effectiveWeek >= 13 && effectiveWeek <= 27) calcTrimester = 2;
-        else if (effectiveWeek >= 28) calcTrimester = 3;
-        else calcTrimester = 1;
-      }
-
-      const activePregnancyContext = {
-        ...(pregnancy_context || {}),
-        weeks: effectiveWeek,
-        trimester: calcTrimester,
-        lmp_date: effectiveLmp,
-        first_name: patient?.first_name || req.telegramUser?.first_name || 'Ona'
-      };
-
-      const patientInfo = {
-        name: [patient?.first_name, patient?.last_name].filter(Boolean).join(' ') || req.telegramUser?.first_name || 'Bemor (Mehmon)',
-        username: req.telegramUser?.username ? `@${req.telegramUser.username}` : (req.telegramUser?.id ? `ID: ${req.telegramUser.id}` : ''),
-        phone: patient?.phone || ''
-      };
-
-      const result = await midwifeAgent.handler({
-        message: userText || `[Ovozli xabar: ${audio_url}]`,
-        history: history || [],
-        pregnancy_context: activePregnancyContext,
-        patient_info: patientInfo,
-        clinic_doctors: clinicDoctors,
-        clinic_id: req.headers['x-clinic-code'] || 'oqtosh',
-        tenant_id: tenantId,
-        is_voice: true
-      });
-      res.json({ success: true, user_text: userText, stt_provider: sttProvider, saved_pregnancy_week: effectiveWeek, ...result });
-    } catch (e) {
-      safeError(res, e);
-    }
+      const text = String(stt.text || '').trim().slice(0, 1000);
+      if (!text) return res.status(422).json({ success: false, error: 'Ovoz eshitilmadi, qayta ayting' });
+      res.json({ user_text: text, ...(await answerAziza(req, text)) });
+    } catch (e) { safeError(res, e); }
   });
 
   router.post('/aziza/tts', async (req, res) => {
@@ -1146,56 +843,6 @@ Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik naz
     }
   });
 
-  router.post('/aziza/analyze-document', async (req, res) => {
-    try {
-      const { document_type, text_content, image_url, image_base64, history, pregnancy_context } = req.body || {};
-      if (!text_content && !image_url && !image_base64) {
-        return res.status(400).json({ success: false, error: "Hujjat matni yoki rasmi talab qilinadi" });
-      }
-
-      const tenantId = getTenantId(req);
-      const clinicDoctors = await getActiveClinicDoctors(tenantId);
-
-      const telegramId = getTelegramId(req);
-      let patient = null;
-      if (telegramId && telegramId !== 'guest') {
-        try { patient = await getPatientByTelegram(telegramId); } catch (_) {}
-      }
-
-      const patientInfo = {
-        name: [patient?.first_name, patient?.last_name].filter(Boolean).join(' ') || req.telegramUser?.first_name || 'Bemor (Mehmon)',
-        username: req.telegramUser?.username ? `@${req.telegramUser.username}` : (req.telegramUser?.id ? `ID: ${req.telegramUser.id}` : ''),
-        phone: patient?.phone || ''
-      };
-
-      if (image_base64 || image_url) {
-        const visionResult = await analyzeAzizaVisionDocument({
-          imageBase64: image_base64,
-          imageUrl: image_url,
-          documentType: document_type,
-          textContent: text_content,
-          patientInfo,
-          pregnancyContext: pregnancy_context,
-          clinicDoctors
-        });
-        return res.json({ success: true, ...visionResult });
-      }
-
-      const docPrompt = `[Bemor yuborgan tibbiy hujjat: ${document_type || "UZI / Laboratoriya tahlili"}]\nMatni / Tavsifi: ${text_content}\nIltimos, ushbu tahlilni homiladorlik nuqtai nazaridan tushuntirib bering va agar ko'rik zarur bo'lsa, mos mutaxassisni tavsiya qiling.`;
-
-      const result = await midwifeAgent.handler({
-        message: docPrompt,
-        history: history || [],
-        pregnancy_context: pregnancy_context || {},
-        patient_info: patientInfo,
-        clinic_doctors: clinicDoctors
-      });
-      res.json({ success: true, ...result });
-    } catch (e) {
-      safeError(res, e);
-    }
-  });
-
   router.post('/aziza/calculate-week', (req, res) => {
     try {
       let { lmp_date, weeks } = req.body || {};
@@ -1220,130 +867,6 @@ Tahlil turiga qarab (UZI skrining bo'lsa — UZI mutaxassisini; homiladorlik naz
     res.json({ success: true, weeks: PREGNANCY_WEEKS_DATA });
   });
 
-  // ==========================================
-  // AZIZA AI KNOWLEDGE BASE (RAG CRUD)
-  // ==========================================
-  router.get(['/aziza/kb', '/admin/aziza-kb'], async (req, res) => {
-    try {
-      const { category, is_active, q: searchQ, limit = 50, offset = 0 } = req.query;
-      let conditions = [];
-      let params = [];
-      let idx = 1;
-
-      if (category) {
-        conditions.push(`category = $${idx++}`);
-        params.push(category);
-      }
-      if (is_active !== undefined) {
-        conditions.push(`is_active = $${idx++}`);
-        params.push(is_active === 'true' || is_active === true);
-      }
-      if (searchQ) {
-        conditions.push(`(title ILIKE $${idx} OR content ILIKE $${idx} OR $${idx+1}::text = ANY(keywords))`);
-        params.push(`%${searchQ}%`);
-        params.push(searchQ);
-        idx += 2;
-      }
-
-      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-      const queryParams = [...params, Number(limit), Number(offset)];
-
-      const items = await q(`
-        SELECT id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
-        FROM aziza_knowledge_base
-        ${whereClause}
-        ORDER BY created_at DESC
-        LIMIT $${idx++} OFFSET $${idx++}
-      `, queryParams);
-
-      const countRes = await qGet(`
-        SELECT COUNT(*) as total FROM aziza_knowledge_base ${whereClause}
-      `, params);
-
-      res.json({ success: true, items, total: Number(countRes?.total || 0) });
-    } catch (e) {
-      safeError(res, e);
-    }
-  });
-
-  router.post(['/aziza/kb', '/admin/aziza-kb'], async (req, res) => {
-    try {
-      const { category, title, keywords, content, triage_hint, clinic_id = 'oqtosh', is_active = true } = req.body || {};
-      if (!category || !title || !content) {
-        return res.status(400).json({ success: false, error: 'category, title va content maydonlari majburiy' });
-      }
-
-      const kwArray = Array.isArray(keywords)
-        ? keywords
-        : (typeof keywords === 'string' ? keywords.split(',').map(s => s.trim()).filter(Boolean) : []);
-
-      const validTriage = ['green', 'yellow', 'red'].includes(triage_hint) ? triage_hint : null;
-
-      const newItem = await qGet(`
-        INSERT INTO aziza_knowledge_base (clinic_id, category, title, keywords, content, triage_hint, is_active)
-        VALUES ($1, $2, $3, $4::TEXT[], $5, $6, $7)
-        RETURNING id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
-      `, [clinic_id || 'oqtosh', category, title, kwArray, content, validTriage, is_active ?? true]);
-
-      res.status(201).json({ success: true, item: newItem });
-    } catch (e) {
-      safeError(res, e);
-    }
-  });
-
-  router.put(['/aziza/kb/:id', '/admin/aziza-kb/:id'], async (req, res) => {
-    try {
-      const { id } = req.params;
-      const { category, title, keywords, content, triage_hint, is_active, clinic_id } = req.body || {};
-
-      const existing = await qGet('SELECT * FROM aziza_knowledge_base WHERE id = $1', [id]);
-      if (!existing) {
-        return res.status(404).json({ success: false, error: 'Bilim bazasi yozuvi topilmadi' });
-      }
-
-      const kwArray = keywords !== undefined
-        ? (Array.isArray(keywords) ? keywords : String(keywords).split(',').map(s => s.trim()).filter(Boolean))
-        : existing.keywords;
-
-      const validTriage = triage_hint !== undefined
-        ? (['green', 'yellow', 'red'].includes(triage_hint) ? triage_hint : null)
-        : existing.triage_hint;
-
-      const updated = await qGet(`
-        UPDATE aziza_knowledge_base
-        SET
-          category = COALESCE($1, category),
-          title = COALESCE($2, title),
-          keywords = $3::TEXT[],
-          content = COALESCE($4, content),
-          triage_hint = $5,
-          is_active = COALESCE($6, is_active),
-          clinic_id = COALESCE($7, clinic_id),
-          updated_at = NOW()
-        WHERE id = $8
-        RETURNING id, clinic_id, category, title, keywords, content, triage_hint, is_active, created_at, updated_at
-      `, [category || null, title || null, kwArray, content || null, validTriage, is_active !== undefined ? is_active : null, clinic_id || null, id]);
-
-      res.json({ success: true, item: updated });
-    } catch (e) {
-      safeError(res, e);
-    }
-  });
-
-  router.delete(['/aziza/kb/:id', '/admin/aziza-kb/:id'], async (req, res) => {
-    try {
-      const { id } = req.params;
-      const existing = await qGet('SELECT id FROM aziza_knowledge_base WHERE id = $1', [id]);
-      if (!existing) {
-        return res.status(404).json({ success: false, error: 'Bilim bazasi yozuvi topilmadi' });
-      }
-
-      await q('DELETE FROM aziza_knowledge_base WHERE id = $1', [id]);
-      res.json({ success: true, message: 'Yozuv muvaffaqiyatli o\'chirildi', id });
-    } catch (e) {
-      safeError(res, e);
-    }
-  });
-
+  // Bilim bazasini tahrirlash faqat /api/v1/admin/aziza-kb orqali (login talab qilinadi).
   return router;
 }
