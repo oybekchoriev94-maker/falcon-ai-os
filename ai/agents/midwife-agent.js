@@ -19,7 +19,7 @@ import { unsafeQuery } from '../../backend/db.js';
 import { normalizeNumbersInText } from '../../backend/services/itn-normalizer.js';
 import { fold, loadCatalog, matchBooking } from '../../backend/services/voice-booking.js';
 
-const CLINIC_PHONE = '+998 97 243 01 24';
+const CLINIC_PHONE = '+998 88 849 03 30';
 
 // Favqulodda belgilar. fold() dan o'tgan matnda qidiriladi: kirill → lotin,
 // apostrof yo'q, q → k, x → h, qo'sh harf bitta ("qattiq" → "katik").

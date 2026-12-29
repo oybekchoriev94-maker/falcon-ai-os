@@ -42,7 +42,7 @@ export const AZIZA_GOLDEN_KNOWLEDGE_BASE = [
     category: 'prep_rules',
     title: 'Glyukoza tolerantlik testi (GTT / Qand yuklamasi) qoidalari',
     keywords: ['qand', 'glyukoza', 'qand testi', 'gtt', 'saxar', 'diabet', 'shakar', '24 hafta', '28 hafta', 'glyukoza yuklama'],
-    content: "Homiladorlik diabetini aniqlash uchun glyukoza tolerantlik testi (24–28 haftada) mutlaqo och qoringa (kamida 8-12 soat ochlik) o'tkaziladi. O'zingiz bilan 75 g quruq glyukoza kukuni, 250-300 ml toza suv va yarimta limon olib kelish tavsiya etiladi.",
+    content: "Homiladorlik diabetini aniqlash uchun glyukoza tolerantlik testi (24–28 haftada) mutlaqo och qoringa (kamida 8-12 soat ochlik) o'tkaziladi.",
     triage_hint: 'green'
   },
 

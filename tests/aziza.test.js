@@ -50,6 +50,10 @@ describe('Aziza: xavfli belgilar', () => {
   ])('signal bermaydi: %s', (t) => expect(checkMaternalRedFlag(t)).toBe(false));
 });
 
+it('favqulodda xabarda klinika tasdiqlagan telefon chiqadi', async () => {
+  expect((await ask('qon ketyapti'))).toMatchObject({ emergency_phone: '+998888490330' });
+});
+
 describe('Aziza: signal holati rost aytiladi', () => {
   it('signal ketgan', async () => {
     const r = await ask('qon ketyapti');
