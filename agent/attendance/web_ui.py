@@ -152,7 +152,7 @@ def _make_handler(state):
 
 
 def start_server(state, port=8787, log=print):
-    server = ThreadingHTTPServer(("0.0.0.0", port), _make_handler(state))
+    server = ThreadingHTTPServer(("127.0.0.1", port), _make_handler(state))
     t = threading.Thread(target=server.serve_forever, daemon=True)
     t.start()
     log(f"Veb ekran: http://127.0.0.1:{port}  (klinika kompyuterida brauzerda oching)")

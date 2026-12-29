@@ -22,6 +22,8 @@ Ishga tushirish:
     python agent.py
     python agent.py --preview     # oynada ko'rsatadi (sozlash uchun)
 """
+import glob
+import zlib
 import argparse
 import json
 import os
@@ -33,6 +35,7 @@ from datetime import datetime, date
 import cv2
 import numpy as np
 
+import face_sync
 import faces as faces_mod
 import liveness as liveness_mod
 import web_ui
@@ -104,7 +107,43 @@ class Camera:
     ketma-ket sinaladi va birinchi QORA BO'LMAGAN kadr beradigani
     tanlanadi."""
 
+    # Shuncha kadr bir baytigacha bir xil kelsa — kamera uzilgan. Jonli
+    # kamerada shovqin tufayli ikki kadr hech qachon aynan bir xil bo'lmaydi.
+    STALE_LIMIT = 10
+
     def __init__(self, device, width, height):
+        self.cap = None
+        self._last_sig = None
+        self._same = 0
+        self._args = (device, width, height)
+        self._open(*self._args)
+
+    @staticmethod
+    def _resolve(device):
+        """USB qayta ulanganda /dev/video0 boshqa raqam oladi (video1...).
+        Raqamli qurilma yo'qolgan bo'lsa, doimiy by-id nomidan topamiz."""
+        if isinstance(device, int) and sys.platform.startswith("linux"):
+            if not os.path.exists(f"/dev/video{device}"):
+                found = sorted(glob.glob("/dev/v4l/by-id/*-video-index0"))
+                if found:
+                    return found[0]
+        return device
+
+    def reopen(self):
+        """Uzilgan kamerani qayta ochish. Muvaffaqiyatli bo'lsa True."""
+        self.release()
+        self.cap = None
+        self._last_sig = None
+        self._same = 0
+        try:
+            self._open(*self._args)
+            return True
+        except RuntimeError as e:
+            log(f"Kamera qayta ochilmadi: {e}")
+            return False
+
+    def _open(self, device, width, height):
+        device = self._resolve(device)
         if sys.platform.startswith("win"):
             candidates = [("DSHOW", cv2.CAP_DSHOW), ("MSMF", cv2.CAP_MSMF), ("AUTO", cv2.CAP_ANY)]
         else:
@@ -152,10 +191,18 @@ class Camera:
             log(f"  ! So'ralgan {width}px berilmadi. Yuz kichik chiqishi mumkin.")
 
     def read(self):
+        if self.cap is None:
+            return None
         for _ in range(2):
             self.cap.grab()
         ok, frame = self.cap.retrieve()
-        return frame if ok else None
+        if not ok or frame is None:
+            return None
+        # USB uzilganda OpenCV xato bermaydi — oxirgi kadrni qaytaraveradi.
+        sig = zlib.crc32(frame.tobytes())
+        self._same = self._same + 1 if sig == self._last_sig else 0
+        self._last_sig = sig
+        return None if self._same >= self.STALE_LIMIT else frame
 
     def release(self):
         try:
@@ -554,6 +601,8 @@ def main():
         log(f"Bazada {len(set(db_names))} ta odam ({len(db_names)} surat)")
 
     sender = Sender(cfg)
+    if not sender.offline:
+        face_sync.FaceSync(cfg, faces_mod, DATA_DIR, log=log).start()
 
     # Ekranda "Xush kelibsiz/Xayr" banneri uchun — Attendance hodisa
     # chiqarganda serverga yuborish BILAN BIRGA shu holatni yangilaymiz.
@@ -595,6 +644,7 @@ def main():
     last_sig_check = 0.0
     last_hint = 0.0
     fail_streak = 0
+    last_reopen = 0.0
 
     try:
         while True:
@@ -607,6 +657,10 @@ def main():
                 if fail_streak in (1, 10, 60):
                     log(f"Kadr olinmadi (ketma-ket {fail_streak}) — kamerani tekshiring")
                 write_state(att, False, 0, len(set(db_names)))
+                if fail_streak >= 3 and time.time() - last_reopen >= 10.0:
+                    last_reopen = time.time()
+                    if cam.reopen():
+                        log("Kamera qayta ulandi")
                 time.sleep(min(2.0, poll * fail_streak))
                 continue
             fail_streak = 0
