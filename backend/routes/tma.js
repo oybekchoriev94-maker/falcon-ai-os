@@ -1,4 +1,4 @@
-import { midwifeAgent, calculateGestationalAge, PREGNANCY_WEEKS_DATA, extractPregnancyWeek } from '../../ai/agents/midwife-agent.js';
+import { midwifeAgent, calculateGestationalAge, PREGNANCY_WEEKS_DATA, statedOwnWeek } from '../../ai/agents/midwife-agent.js';
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { safeError } from '../services/safe-error.js';
@@ -6,9 +6,17 @@ import { verifyTelegramInitData } from '../shared.js';
 import { checkInAppointment } from '../services/appointment-checkin.js';
 import { generateMrn } from '../services/patient-store.js';
 import { listConsultations } from '../services/consultation-catalog.js';
-import { recognizeBooking, decodeAudio, MAX_AUDIO_BYTES } from '../services/voice-booking.js';
+import { recognizeBooking, decodeAudio, MAX_AUDIO_BYTES, todayInTashkent } from '../services/voice-booking.js';
+import { findClip, readClip } from '../services/aziza-voice.js';
+import { saveUnanswered } from '../services/aziza-questions.js';
+import { gestationDays } from '../cron/pregnancy-reminders.js';
 import { bindTenantDbContext } from '../request-tenant-context.js';
 import { isTtsEnabled, synthesize } from '../services/tts-client.js';
+
+// Klinika vaqti. toISOString() UTC beradi — bemorga 5 soat oldingi vaqt ko'rinardi.
+const clinicTimeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' });
+const clinicTime = (date) => clinicTimeFormat.format(new Date(date));
+const isUuid = (v) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(v || ''));
 
 // bookingCore - booking.js bilan BIR XIL bron yozish/vaqt hisoblash mantig'i
 // (backend/routes/booking.js: createBookingCore). Shu tufayli Telegram orqali
@@ -58,6 +66,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
       if (!tenant) return res.status(404).json({ success: false, error: 'Klinika topilmadi' });
 
       req.tenant_id = tenant.id;
+      req.clinic_code = tenant.code || tenant.id;
       res.setHeader('x-tenant-id', tenant.id);
       return bindTenantDbContext(tenant.id, res, next);
     } catch (e) { safeError(res, e); }
@@ -83,35 +92,37 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
 
   // Bemor kartasini telegram_id orqali topadi - check-in, navbat va homiladorlik nazorati uchun kerak.
   async function getPatientByTelegram(telegramId) {
-    return qGet('SELECT id, tenant_id, first_name, last_name, phone, pregnancy_weeks, lmp_date, edd_date, pregnancy_updated_at FROM patients WHERE telegram_id = $1', [telegramId]);
+    return qGet('SELECT id, tenant_id, first_name, last_name, phone, lmp_date::text AS lmp_date FROM patients WHERE telegram_id = $1', [telegramId]);
   }
 
-  // Bemorning homila muddatini (haftasini) avtomatik saqlash va sinxronlash (LTV poydevori)
-  async function syncPatientPregnancyWeek(telegramId, tenantId, detectedWeek) {
-    if (!telegramId || telegramId === 'guest' || !detectedWeek) return null;
-    try {
-      const today = new Date();
-      const lmpDate = new Date(today.getTime() - detectedWeek * 7 * 86400 * 1000).toISOString().slice(0, 10);
-      const eddDate = new Date(today.getTime() + (280 - detectedWeek * 7) * 86400 * 1000).toISOString().slice(0, 10);
-
+  // Homiladorlik muddati oxirgi hayz sanasi (lmp_date) ko'rinishida saqlanadi:
+  // hafta raqami eskiradi, sana esa yo'q.
+  async function savePregnancy(telegramId, tenantId, lmpDate) {
+    if (!telegramId || telegramId === 'guest') return false;
+    const days = gestationDays(lmpDate, todayInTashkent());
+    if (days == null) return false;
+    const params = [Math.floor(days / 7), lmpDate, telegramId, tenantId];
+    for (const table of ['patients', 'telegram_users']) {
       await q(
-        `UPDATE patients
-         SET pregnancy_weeks = $1, lmp_date = $2, edd_date = $3, pregnancy_updated_at = NOW()
-         WHERE telegram_id = $4 AND tenant_id = $5`,
-        [detectedWeek, lmpDate, eddDate, telegramId, tenantId]
+        `UPDATE ${table}
+            SET pregnancy_weeks = $1, lmp_date = $2::date, edd_date = $2::date + 280, pregnancy_updated_at = NOW()
+          WHERE telegram_id = $3 AND tenant_id = $4`,
+        params
       );
-      await q(
-        `UPDATE telegram_users
-         SET pregnancy_weeks = $1, lmp_date = $2, edd_date = $3, pregnancy_updated_at = NOW()
-         WHERE telegram_id = $4 AND tenant_id = $5`,
-        [detectedWeek, lmpDate, eddDate, telegramId, tenantId]
-      );
-      console.log(`[AZIZA LTV] Homila muddati saqlandi: ${detectedWeek}-hafta (TG: ${telegramId}, Tenant: ${tenantId})`);
-      return { weeks: detectedWeek, lmp_date: lmpDate, edd_date: eddDate };
-    } catch (err) {
-      console.warn('[AZIZA LTV SYNC ERROR]:', err.message);
-      return null;
     }
+    return true;
+  }
+
+  const lmpFromWeeks = (weeks) => new Date(Date.parse(`${todayInTashkent()}T00:00:00Z`) - weeks * 7 * 86400000).toISOString().slice(0, 10);
+
+  async function getAzizaProfile(telegramId, tenantId) {
+    if (!telegramId || telegramId === 'guest') return null;
+    const row = await qGet(
+      'SELECT lmp_date::text AS lmp_date, aziza_reminders FROM telegram_users WHERE telegram_id = $1 AND tenant_id = $2',
+      [telegramId, tenantId]
+    );
+    const days = row?.lmp_date ? gestationDays(row.lmp_date, todayInTashkent()) : null;
+    return { lmp_date: days == null ? null : row.lmp_date, week: days == null ? null : Math.floor(days / 7), reminders: Boolean(row?.aziza_reminders) };
   }
 
   /**
@@ -189,7 +200,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
       if (!telegramId) return res.status(400).json({ success: false, error: 'Telegram ID topilmadi' });
 
       const patient = await qGet(
-        "SELECT id, tenant_id, first_name, last_name, phone, birth_date, telegram_id, pregnancy_weeks, lmp_date, edd_date, pregnancy_updated_at, created_at FROM patients WHERE tenant_id = $1 AND telegram_id = $2",
+        "SELECT id, tenant_id, first_name, last_name, phone, birth_date, telegram_id, pregnancy_weeks, lmp_date::text AS lmp_date, edd_date::text AS edd_date, pregnancy_updated_at, created_at FROM patients WHERE tenant_id = $1 AND telegram_id = $2",
         [tenantId, telegramId]
       );
       if (!patient) return res.json({ success: true, registered: false, patient: null });
@@ -284,7 +295,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         // Frontend eski nomlarni kutadi — moslikni saqlaymiz
         status: r.status === 'in_progress' ? 'active' : (r.arrived_at ? 'waiting' : 'scheduled'),
         arrived: !!r.arrived_at,
-        appointment_time: new Date(r.scheduled_at).toISOString().slice(11, 16),
+        appointment_time: clinicTime(r.scheduled_at),
         created_at: r.scheduled_at,
       }));
 
@@ -724,7 +735,7 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         payment_status: r.payment_status,
         amount: r.amount,
         appointment_date: r.scheduled_at,
-        appointment_time: new Date(r.scheduled_at).toISOString().slice(11, 16),
+        appointment_time: clinicTime(r.scheduled_at),
       }));
 
       res.json({ success: true, appointments });
@@ -739,18 +750,14 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     const tenantId = getTenantId(req);
     const telegramId = getTelegramId(req);
     const known = telegramId && telegramId !== 'guest';
-    const patient = known ? await getPatientByTelegram(telegramId) : null;
+    const [patient, profile] = known
+      ? [await getPatientByTelegram(telegramId), await getAzizaProfile(telegramId, tenantId)]
+      : [null, null];
 
-    let week = extractPregnancyWeek(message);
-    if (week) {
-      await syncPatientPregnancyWeek(telegramId, tenantId, week);
-    } else {
-      week = context.weeks || patient?.pregnancy_weeks || null;
-      if (!week && known) {
-        const row = await qGet('SELECT pregnancy_weeks FROM telegram_users WHERE telegram_id = $1 AND tenant_id = $2', [telegramId, tenantId]);
-        week = row?.pregnancy_weeks || null;
-      }
-    }
+    const stated = statedOwnWeek(message);
+    // Shu hafta allaqachon yozilgan bo'lsa, aniqroq sana ustiga yozilmaydi
+    if (stated && stated !== profile?.week) await savePregnancy(telegramId, tenantId, lmpFromWeeks(stated));
+    const week = stated || profile?.week || Number(context.weeks) || null;
 
     const user = req.telegramUser || {};
     const result = await midwifeAgent.handler({
@@ -762,10 +769,14 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
         phone: patient?.phone || '',
       },
       clinic_doctors: await getActiveClinicDoctors(tenantId),
-      clinic_id: req.headers['x-clinic-code'] || 'oqtosh',
+      clinic_id: req.clinic_code,
       tenant_id: tenantId,
     });
-    return { success: true, ...result };
+    if (result.unanswered) {
+      await saveUnanswered(pool, tenantId, message).catch((e) => console.warn('[AZIZA] savol saqlanmadi:', e.message));
+    }
+    const { speech, ...reply } = result;
+    return { success: true, ...reply, audio_id: await findClip(speech) };
   }
 
   router.post('/aziza/chat', async (req, res) => {
@@ -843,30 +854,83 @@ export default function tmaRoutes(pool, bookingCore, platformPool = pool) {
     }
   });
 
-  router.post('/aziza/calculate-week', (req, res) => {
+  // Oldindan yozilgan ovoz (aziza-voice.js). Ichida faqat umumiy matn, bemor ma'lumoti yo'q.
+  router.get('/aziza/audio/:id', async (req, res) => {
     try {
-      let { lmp_date, weeks } = req.body || {};
-      if (!lmp_date && weeks) {
-        const d = new Date(Date.now() - Number(weeks) * 7 * 86400 * 1000);
-        lmp_date = d.toISOString().slice(0, 10);
+      const buf = await readClip(req.params.id);
+      if (!buf) return res.status(404).json({ success: false, error: 'Ovoz topilmadi' });
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.send(buf);
+    } catch (e) { safeError(res, e); }
+  });
+
+  // Eng yaqin bo'sh vaqtlar: so'ralgan kun to'la yoki dam olish kuni bo'lsa, keyingisi
+  router.get('/aziza/availability', async (req, res) => {
+    try {
+      const { doctor_id: doctorId, service_id: serviceId, date, time } = req.query;
+      if (!isUuid(doctorId) || !isUuid(serviceId)) return res.status(400).json({ success: false, error: 'Shifokor va xizmat talab qilinadi' });
+      const today = todayInTashkent();
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(String(date)) && !Number.isNaN(Date.parse(date)) && date > today ? date : today;
+      for (let i = 0; i < 14; i += 1) {
+        const day = new Date(Date.parse(`${from}T00:00:00Z`) + i * 86400000).toISOString().slice(0, 10);
+        const r = await bookingCore.computeSlots(getTenantId(req), doctorId, day, [serviceId]);
+        if (r.status !== 200) return res.status(r.status).json(r.body);
+        const free = r.body.slots.filter((s) => s.available).map((s) => s.time);
+        if (!free.length) continue;
+        const min = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+        const want = /^\d{2}:\d{2}$/.test(String(time)) ? min(time) : null;
+        const slots = want === null
+          ? free.slice(0, 6)
+          : [...free].sort((a, b) => Math.abs(min(a) - want) - Math.abs(min(b) - want)).slice(0, 6).sort();
+        return res.json({ success: true, date: day, slots, moved: Boolean(date) && day !== date });
       }
-      if (!lmp_date) {
-        return res.status(400).json({ success: false, error: "Oxirgi hayz sanasi (lmp_date) yoki hafta talab qilinadi" });
+      res.json({ success: true, date: null, slots: [] });
+    } catch (e) { safeError(res, e); }
+  });
+
+  // Muddat va eslatma sozlamasi — faqat Telegram imzosi bilan (mehmonda saqlanmaydi)
+  router.get('/aziza/profile', async (req, res) => {
+    try {
+      res.json({ success: true, profile: await getAzizaProfile(getTelegramId(req), getTenantId(req)) });
+    } catch (e) { safeError(res, e); }
+  });
+
+  router.post('/aziza/reminders', async (req, res) => {
+    try {
+      const telegramId = getTelegramId(req);
+      if (!telegramId || telegramId === 'guest') {
+        return res.status(401).json({ success: false, error: 'Eslatma uchun ilovani Telegram ichida oching' });
       }
-      const data = calculateGestationalAge(lmp_date);
-      if (!data) {
-        return res.status(400).json({ success: false, error: "Noto'g'ri sana formati" });
+      const enabled = req.body?.enabled === true;
+      const profile = await getAzizaProfile(telegramId, getTenantId(req));
+      if (enabled && !profile?.lmp_date) {
+        return res.status(400).json({ success: false, error: 'Avval homiladorlik haftangizni kiriting' });
       }
-      res.json({ success: true, ...data });
-    } catch (e) {
-      safeError(res, e);
-    }
+      await q('UPDATE telegram_users SET aziza_reminders = $1 WHERE telegram_id = $2 AND tenant_id = $3', [enabled, telegramId, getTenantId(req)]);
+      res.json({ success: true, enabled });
+    } catch (e) { safeError(res, e); }
+  });
+
+  // Haftani hisoblash; `save: true` bo'lsa (ayol o'zi kiritdi) kartaga ham yoziladi
+  router.post('/aziza/calculate-week', async (req, res) => {
+    try {
+      const { weeks, save } = req.body || {};
+      let lmp = req.body?.lmp_date;
+      if (!lmp && Number(weeks) >= 1 && Number(weeks) <= 42) lmp = lmpFromWeeks(Number(weeks));
+      if (!lmp) return res.status(400).json({ success: false, error: 'Oxirgi hayz sanasi (lmp_date) yoki hafta talab qilinadi' });
+      const day = String(lmp).slice(0, 10);
+      const data = gestationDays(day, todayInTashkent()) == null ? null : calculateGestationalAge(day);
+      if (!data) return res.status(400).json({ success: false, error: "Sana noto'g'ri: homiladorlik 0–42 hafta oralig'ida bo'lishi kerak" });
+      const saved = save === true && await savePregnancy(getTelegramId(req), getTenantId(req), day);
+      res.json({ success: true, ...data, lmp_date: day, saved });
+    } catch (e) { safeError(res, e); }
   });
 
   router.get('/aziza/weeks', (req, res) => {
     res.json({ success: true, weeks: PREGNANCY_WEEKS_DATA });
   });
 
-  // Bilim bazasini tahrirlash faqat /api/v1/admin/aziza-kb orqali (login talab qilinadi).
+  // Bilim bazasini tahrirlash faqat login bilan: /api/v1/aziza (shifokor), /api/v1/admin/aziza-kb.
   return router;
 }

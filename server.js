@@ -71,6 +71,8 @@ import dutyTemplateRoutes from './backend/routes/duty-templates.js';
 import ocrRoutes from './backend/routes/ocr.js';
 import tmaRoutes from './backend/routes/tma.js';
 import adminRoutes from './backend/routes/admin.js';
+import azizaAdminRoutes from './backend/routes/aziza-admin.js';
+import { tickPregnancyReminders } from './backend/cron/pregnancy-reminders.js';
 import scribeRoutes from './backend/routes/scribe.js';
 import doctorViewRoutes from './backend/routes/doctor.js';
 import b2bRoutes from './backend/routes/b2b.js';
@@ -525,6 +527,15 @@ function initBots() {
       });
 
       // /davomat buyrug'i
+      // Homiladorlik eslatmasidagi "To'xtatish" tugmasi (pregnancy-reminders.js)
+      patientBot.action('aziza_stop', async (ctx) => {
+        try {
+          await unsafeQuery.q('UPDATE telegram_users SET aziza_reminders = false WHERE telegram_id = $1', [String(ctx.from.id)]);
+          await ctx.answerCbQuery("Eslatmalar to'xtatildi");
+          await ctx.reply("🔕 Eslatmalar to'xtatildi. Istasangiz, ilovadagi Aziza bo'limida qayta yoqasiz.");
+        } catch (e) { logger.warn({ err: e }, '[AZIZA] eslatmani to\'xtatishda xato'); }
+      });
+
       patientBot.command('davomat', async (ctx) => {
         const userId = ctx.from?.id;
         const staff = await getStaffUser(userId);
@@ -997,6 +1008,7 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
     scribeRoutes(pool, authMiddleware, checkRole, upload, serverError, logger));
   targetApp.use('/api/doctor', doctorViewRoutes(pool, authMiddleware, checkRole, upload));
   targetApp.use('/api/b2b', b2bRoutes(pool, authMiddleware, checkRole, validate, schemas, serverError, getPlatformPool()));
+  targetApp.use(`${API_PREFIX}/aziza`, authMiddleware, azizaAdminRoutes(pool, checkRole));
   targetApp.use(['/api/tma/voice-booking', '/api/tma/aziza/voice'], aiLimiter);
   targetApp.use('/api/tma', tmaRoutes(pool, createBookingCore(pool, serverError), getPlatformPool()));
 
@@ -1230,6 +1242,9 @@ if (process.env.NODE_ENV !== 'test') {
 // CRON: Medication reminders
 // ============================================================
 export function startBackgroundJobs() {
+// Homiladorlik eslatmalari — har soatda (o'zi 9:00–19:00 ni tekshiradi)
+cron.schedule('20 * * * *', () => tickPregnancyReminders().catch((e) => logger.warn({ err: e }, '[AZIZA ESLATMA] Cron xatosi')));
+
 cron.schedule('* * * * *', async () => {
   try {
     const now = new Date();
