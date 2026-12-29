@@ -33,8 +33,8 @@ export const AZIZA_GOLDEN_KNOWLEDGE_BASE = [
   },
   {
     category: 'prep_rules',
-    title: 'Umumiy siydik tahliliga tayyorgarlik (Oqsil va leykotsitlar nazorati)',
-    keywords: ['siydik', 'tahlil', 'tayyorgarlik', 'siydik tahlili', 'analiz', 'oqsil', 'leykotsit', 'siydik topshirish', 'steril idish'],
+    title: 'Umumiy siydik tahliliga tayyorgarlik',
+    keywords: ['siydik', 'tahlil', 'tayyorgarlik', 'siydik tahlili', 'analiz', 'siydik topshirish', 'steril idish'],
     content: "Umumiy siydik tahlili uchun ertalabki birinchi siydikning o'rta porsiyasi maxsus steril idishga yig'iladi. Tahlil oldidan albatta gigiyenik tozalanish (iliq suv bilan yuvinish) shart, aks holda tahlilda leykotsit yoki bakteriya adashib yuqori chiqishi mumkin.",
     triage_hint: 'green'
   },
@@ -52,21 +52,21 @@ export const AZIZA_GOLDEN_KNOWLEDGE_BASE = [
   {
     category: 'pregnancy_week',
     title: '1-skrining (11 hafta 0 kun – 13 hafta 6 kun) qoidalari',
-    keywords: ['1-skrining', '11 hafta', '12 hafta', '13 hafta', 'yoqa qalinligi', 'nt', 'burun suyagi', 'genetik xavf', 'skrining muddati'],
+    keywords: ['1-skrining', '11 hafta', '12 hafta', '13 hafta', 'yoqa qalinligi', 'nt', 'burun suyagi', 'genetik xavf', 'skrining muddati', 'birinchi skrining', 'qachon qilinadi', 'uzi'],
     content: "1-skrining tekshiruvi homiladorlikning aniq 11 hafta 0 kunidan 13 hafta 6 kunigacha o'tkazilishi shart! Bu davrda homila yoqa bo'shlig'i qalinligi (NT), burun suyagi va genetik xromosoma xavflari tekshiriladi. Muddat o'tib ketsa, bu ko'rsatkichlarni aniqlash imkoni yo'qoladi.",
     triage_hint: 'yellow'
   },
   {
     category: 'pregnancy_week',
     title: '2-skrining (18–21 hafta) Anatomik UZI qoidalari',
-    keywords: ['2-skrining', '18 hafta', '19 hafta', '20 hafta', '21 hafta', 'anatomik uzi', 'a\'zolar', 'yurak 4 kamerali', 'skrining'],
+    keywords: ['2-skrining', '18 hafta', '19 hafta', '20 hafta', '21 hafta', 'anatomik uzi', 'a\'zolar', 'yurak 4 kamerali', 'skrining', 'ikkinchi skrining', 'qachon qilinadi'],
     content: "2-skrining (18–21 hafta) homilaning barcha ichki a'zolari (yurak 4 kamerali ko'rinishi, miya tuzilishi, umurtqa pog'onasi, buyraklar, oyoq-qo'llar) hamda yo'ldoshning joylashuvini batafsil anatomik o'rganish uchun eng muhim davrdir. Oqtosh klinikasida yuqori aniqlikdagi UZI mutaxassisi ko'rigi tavsiya etiladi.",
     triage_hint: 'yellow'
   },
   {
     category: 'pregnancy_week',
     title: '3-skrining (30–34 hafta) Doppler va KTG qoidalari',
-    keywords: ['3-skrining', '30 hafta', '32 hafta', '34 hafta', 'ktg', 'doppler', 'yo\'ldosh qarishi', 'suv miqdori', 'vazn'],
+    keywords: ['3-skrining', '30 hafta', '32 hafta', '34 hafta', 'ktg', 'doppler', 'yo\'ldosh qarishi', 'suv miqdori', 'vazn', 'uchinchi skrining', 'qachon qilinadi', 'uzi'],
     content: "3-skrining (30–34 haftada) homilaning vazni, bachadondagi holati (bosh yoki dum bilan kelishi), yo'ldosh qon oqimi (Doppler) va suv miqdorini aniqlash uchun o'tkaziladi. Shuningdek, homila yurak urishi va kislorod yetarliligini bilish uchun KTG (kardiotokografiya) tavsiya etiladi.",
     triage_hint: 'yellow'
   },
@@ -84,7 +84,7 @@ export const AZIZA_GOLDEN_KNOWLEDGE_BASE = [
   {
     category: 'triage_slang',
     title: 'Ko\'zim oldi qorong\'ilashyapti / Boshim qattiq og\'riyapti / Shish (Preeklampsiya)',
-    keywords: ['ko\'zim oldi qorong\'ilashyapti', 'ko\'z oldim qorong\'i', 'pashshalar uchmoqda', 'boshim qattiq og\'riyapti', 'davleniya', 'qon bosimi', 'yuzim shishdi', 'oyoq shishi', 'preeklampsiya', 'davlennam 140', 'bosim oshdi', 'qorong\'ilashib'],
+    keywords: ['ko\'zim oldi qorong\'ilashyapti', 'ko\'z oldim qorong\'i', 'pashshalar uchmoqda', 'boshim qattiq og\'riyapti', 'yuzim shishdi', 'preeklampsiya', 'davlennam 140', 'bosim oshdi', 'qorong\'ilashib'],
     content: "DIQQAT: Ko'z oldi qorong'ilashishi, pashshalar uchishi, chakka va boshdagi kuchli og'riq, qon bosimining 140/90 dan oshishi va to'satdan yuz/qo'l/oyoq shishishi — preeklampsiya (og'ir asorat) belgilaridir! Bu ona va bola uchun xavfli favqulodda holat. DARHOL 103/112 chaqiring yoki Oqtosh Roddomiga shoshilinch yetib boring!",
     triage_hint: 'red'
   },
@@ -123,7 +123,7 @@ export const AZIZA_GOLDEN_KNOWLEDGE_BASE = [
   {
     category: 'faq',
     title: 'Homiladorlikda qaysi yonboshda uxlash kerak?',
-    keywords: ['uxlash', 'yonbosh', 'yotish', 'qanday yotish kerak', 'chap tomonga yotish', 'chalqancha', 'uyqu'],
+    keywords: ['uxlash', 'yonbosh', 'yotish', 'qanday yotish kerak', 'chap tomonga yotish', 'chalqancha', 'uyqu pozitsiyasi', 'uyqu holati'],
     content: "2- va 3-trimestrda chap yonboshda uxlash eng xavfsiz hisoblanadi. Chunki chalqancha yotganda bachadon pastki kovak venani qisib qo'yishi mumkin, bu esa homilaga qon va kislorod borishini kamaytiradi. Oyoqlar orasiga va qorin ostiga maxsus yostiq qo'yib yotish qulaylik yaratadi.",
     triage_hint: 'green'
   },
@@ -137,7 +137,7 @@ export const AZIZA_GOLDEN_KNOWLEDGE_BASE = [
   {
     category: 'faq',
     title: 'Homiladorlikda qancha suv ichish kerak?',
-    keywords: ['suv ichish', 'qancha suv', 'suv miqdori', 'chanqoq', 'shish', 'suv me\'yori', 'choy'],
+    keywords: ['suv ichish', 'qancha suv', 'suv miqdori', 'chanqoq', 'shish', 'suv me\'yori', 'suyuqlik'],
     content: "Homiladorlikda organizm suvsizlanmasligi uchun kuniga o'rtacha 1.5–2 litr toza gazsiz suv ichish tavsiya etiladi. Suvni birvarakayiga emas, kun bo'yi qultumlab ichish maqsadga muvofiq. Agar buyrakda muammo yoki shishlar bo'lsa, aniq suv miqdorini davolovchi shifokoringiz bilan kelishing.",
     triage_hint: 'green'
   },
@@ -151,7 +151,7 @@ export const AZIZA_GOLDEN_KNOWLEDGE_BASE = [
   {
     category: 'faq',
     title: 'Qachon tug\'ruqxona (Roddom) sumkasini tayyorlash kerak?',
-    keywords: ['roddom sumkasi', 'tug\'ruqxona', 'sumka', 'nimalar olish kerak', '36 hafta', 'tayyorgarlik'],
+    keywords: ['roddom sumkasi', 'tug\'ruqxona', 'sumka', 'nimalar olish kerak', 'olib borish', '36 hafta', 'tayyorgarlik'],
     content: "Homiladorlikning 34–36 haftasidan boshlab barcha kerakli hujjatlar (pasport, almashuv varaqasi/obmennaya karta), o'zingiz va chaqaloq uchun kiyim-kechaklar solingan Roddom sumkasini shaylab qo'yish tavsiya etiladi. Oqtosh Klinikasi Roddomida barcha qulayliklar mavjud.",
     triage_hint: 'green'
   },
@@ -199,36 +199,33 @@ export const AZIZA_GOLDEN_KNOWLEDGE_BASE = [
   }
 ];
 
-export async function seedAzizaKnowledgeBase(clinicId = 'oqtosh') {
+/**
+ * Yangi yozuvlar NOFAOL kiritiladi: Aziza faqat shifokor tasdiqlagan
+ * matnni aytadi. Tasdiqdan keyin: --tasdiqlangan
+ * Bazadagi mavjud yozuv matni o'zgartirilmaydi (klinika tahrirlagan bo'lishi mumkin).
+ */
+export async function seedAzizaKnowledgeBase(clinicId = 'oqtosh', approved = false) {
   await connectPg(process.env.DATABASE_URL);
   const { q } = unsafeQuery;
-
-  console.log(`[SEED] aziza_knowledge_base to'ldirilmoqda (Klinika: ${clinicId})...`);
-
-  // Tozalash yoki mavjudlarini yangilash
-  await q('DELETE FROM aziza_knowledge_base WHERE clinic_id = $1', [clinicId]);
-
-  let count = 0;
+  let added = 0;
   for (const item of AZIZA_GOLDEN_KNOWLEDGE_BASE) {
-    await q(`
-      INSERT INTO aziza_knowledge_base (clinic_id, category, title, keywords, content, triage_hint, is_active)
-      VALUES ($1, $2, $3, $4::TEXT[], $5, $6, true)
-    `, [
-      clinicId,
-      item.category,
-      item.title,
-      item.keywords,
-      item.content,
-      item.triage_hint || null
-    ]);
-    count++;
+    const exists = await q('SELECT id FROM aziza_knowledge_base WHERE clinic_id = $1 AND title = $2', [clinicId, item.title]);
+    if (exists.length) {
+      if (approved) await q('UPDATE aziza_knowledge_base SET is_active = true, updated_at = NOW() WHERE id = $1', [exists[0].id]);
+      continue;
+    }
+    await q(
+      `INSERT INTO aziza_knowledge_base (clinic_id, category, title, keywords, content, triage_hint, is_active)
+       VALUES ($1, $2, $3, $4::TEXT[], $5, $6, $7)`,
+      [clinicId, item.category, item.title, item.keywords, item.content, item.triage_hint || null, approved]
+    );
+    added += 1;
   }
-
-  console.log(`[SEED] Muvaffaqiyatli yakunlandi! Jami ${count} ta yozuv kiritildi.`);
+  console.log(`[SEED] ${added} ta yozuv qo'shildi, holati: ${approved ? 'tasdiqlangan' : 'tasdiq kutilmoqda'}`);
 }
 
 if (process.argv[1]?.endsWith('seed_aziza_knowledge_base.js')) {
-  seedAzizaKnowledgeBase()
+  seedAzizaKnowledgeBase('oqtosh', process.argv.includes('--tasdiqlangan'))
     .then(() => process.exit(0))
     .catch((err) => {
       console.error('[SEED ERROR]:', err);
