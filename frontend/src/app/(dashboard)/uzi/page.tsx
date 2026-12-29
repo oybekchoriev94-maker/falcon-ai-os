@@ -580,7 +580,7 @@ export default function UziPage() {
               <h2 className="text-lg font-bold tracking-tight">
                 Частная клиника «Октош» от ЧП «ГулнигорШифоМед»
               </h2>
-              <p className="text-xs text-gray-700">Сурхандарьинская область, Термезский район • Тел: +998 76 221-00-50</p>
+              <p className="text-xs text-gray-700">Сурхандарьинская область, Термезский район • Тел: +998 88 849 03 30</p>
               <h3 className="text-sm font-bold uppercase mt-2 text-sky-950">
                 {currentTemplate?.title}
               </h3>
