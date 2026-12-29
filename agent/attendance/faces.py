@@ -195,11 +195,24 @@ def build_db(engine=None, faces_dir=FACES_DIR, db_path=DB_PATH, log=print):
     if engine is None:
         engine = FaceEngine(log=log)
     people = _person_images(faces_dir)
-    db = {"people": {}, "signature": folder_signature(faces_dir), "errors": []}
+    db = {"people": {}, "signature": folder_signature(faces_dir), "errors": [], "files": {}}
+    # Yangi rasm qo'shilganda faqat o'sha rasm hisoblanadi: aks holda har bir
+    # yangi xodimda kamera butun baza qurilguncha to'xtab turardi.
+    try:
+        with open(db_path, "r", encoding="utf-8") as f:
+            cache = json.load(f).get("files", {})
+    except (OSError, ValueError):
+        cache = {}
 
     for name, paths in sorted(people.items()):
         embs = []
         for p in paths:
+            st = os.stat(p)
+            key = f"{os.path.relpath(p, faces_dir)}|{int(st.st_mtime)}|{st.st_size}"
+            if key in cache:
+                db["files"][key] = cache[key]
+                embs.append(cache[key])
+                continue
             img = cv2.imread(p)
             if img is None:
                 db["errors"].append(f"{name}: '{os.path.basename(p)}' o'qib bo'lmadi")
@@ -210,7 +223,9 @@ def build_db(engine=None, faces_dir=FACES_DIR, db_path=DB_PATH, log=print):
                 continue
             # Eng katta yuz (guruh suratda asosiy odam)
             faces = sorted(faces, key=lambda f: f[2] * f[3], reverse=True)
-            embs.append(engine.embed(img, faces[0]).tolist())
+            emb = engine.embed(img, faces[0]).tolist()
+            db["files"][key] = emb
+            embs.append(emb)
         if embs:
             db["people"][name] = embs
             log(f"  ✓ {name}: {len(embs)} ta surat")

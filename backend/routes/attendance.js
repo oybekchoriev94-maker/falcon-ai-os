@@ -13,9 +13,8 @@
 // ============================================================
 import { Router } from 'express';
 import { z } from 'zod';
-import fs from 'node:fs';
-import path from 'node:path';
 import { makeDeviceAuth, checkRate } from '../services/device-auth.js';
+import { savePhotos, readPhotos, deletePhotos } from '../services/staff-face-photos.js';
 import { parseFaceSubject, validateFaceEvent } from '../services/face-validation.js';
 import { checkInAppointment } from '../services/appointment-checkin.js';
 import jwt from 'jsonwebtoken';
@@ -205,7 +204,10 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
       if (!tenantId || !staffId) return res.status(403).json({ success: false, error: 'Xodim hisobi topilmadi' });
 
       // Yuz izini (descriptor) server saqlaydi; surat esa ixtiyoriy (Garoo kamera agenti uchun).
-      const { face_image, descriptors } = req.body || {};
+      const { face_image, face_images, descriptors, consent } = req.body || {};
+      if (consent !== true) {
+        return res.status(422).json({ success: false, code: 'CONSENT_REQUIRED', error: 'Yuzni kiritish uchun roziligingiz kerak. Ilovani yopib, qayta oching.' });
+      }
       const check = validateEnrollment(descriptors);
       if (!check.ok) return res.status(422).json({ success: false, code: 'ENROLL_REJECTED', error: check.error });
 
@@ -217,20 +219,13 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
         return res.status(409).json({ success: false, code: 'ALREADY_ENROLLED', error: 'Yuz allaqachon ro\'yxatdan o\'tgan. O\'zgartirish uchun administratorga murojaat qiling.' });
       }
 
-      let photoUrl = null;
-      if (typeof face_image === 'string' && face_image.length >= 100) {
-        const base64Data = face_image.replace(/^data:image\/\w+;base64,/, '');
-        const buffer = Buffer.from(base64Data, 'base64');
-        const dir = path.join(process.cwd(), 'public', 'uploads', 'faces', String(tenantId));
-        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-        const filename = `staff_${staffId}_${Date.now()}.jpg`;
-        fs.writeFileSync(path.join(dir, filename), buffer);
-        photoUrl = `/uploads/faces/${tenantId}/${filename}`;
-      }
+      const images = Array.isArray(face_images) ? face_images : [face_image];
+      const photoUrl = savePhotos(tenantId, staffId, images);
 
       await q(
         `UPDATE staff_members
             SET face_descriptors = $1::jsonb, face_enrolled = true, face_enrolled_at = NOW(),
+                face_consent_at = NOW(),
                 photo_url = COALESCE($2, photo_url), updated_at = NOW()
           WHERE tenant_id = $3 AND id = $4`,
         [JSON.stringify(descriptors), photoUrl, tenantId, staffId]
@@ -259,11 +254,13 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
       const tenantId = req.user?.tenant_id || req.tenant_id;
       const rows = await q(
         `UPDATE staff_members
-            SET face_descriptors = NULL, face_enrolled = false, face_enrolled_at = NULL, updated_at = NOW()
+            SET face_descriptors = NULL, face_enrolled = false, face_enrolled_at = NULL,
+                face_consent_at = NULL, photo_url = NULL, updated_at = NOW()
           WHERE tenant_id = $1 AND id = $2 RETURNING id`,
         [tenantId, req.params.id]
       );
       if (!rows[0]) return res.status(404).json({ success: false, error: 'Xodim topilmadi' });
+      deletePhotos(tenantId, rows[0].id);
       res.json({ success: true });
     } catch (e) {
       console.error('[ATTENDANCE face reset]', e);
@@ -276,7 +273,8 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
     try {
       const tenantId = req.deviceTenantId;
       const rows = await q(
-        `SELECT id, full_name, role, position, photo_url, face_enrolled
+        `SELECT id, full_name, role, position, face_enrolled_at,
+                (face_enrolled = true AND photo_url IS NOT NULL) AS face_enrolled
            FROM staff_members
           WHERE tenant_id = $1 AND is_active = true
           ORDER BY id ASC`,
@@ -286,6 +284,25 @@ export default function attendanceRoutes(pool, authMiddleware, checkRole, platfo
     } catch (e) {
       console.error('[ATTENDANCE staff faces]', e);
       res.status(500).json({ success: false, error: 'Xodimlar ro‘yxatini olib bo‘lmadi' });
+    }
+  });
+
+  // Kamera agenti bitta xodimning rasmlarini oladi va o'z bazasiga qo'shadi.
+  router.get('/staff-faces/:id/photos', deviceAuth, async (req, res) => {
+    try {
+      const tenantId = req.deviceTenantId;
+      if (!/^\d{1,18}$/.test(req.params.id)) return res.status(400).json({ success: false, error: 'Xodim raqami noto‘g‘ri' });
+      const staff = (await q(
+        `SELECT id, photo_url FROM staff_members
+          WHERE tenant_id = $1 AND id = $2 AND is_active = true AND face_enrolled = true`,
+        [tenantId, req.params.id]
+      ))[0];
+      if (!staff) return res.status(404).json({ success: false, error: 'Yuzi kiritilgan xodim topilmadi' });
+      const photos = readPhotos(tenantId, staff.id, staff.photo_url).map((b) => b.toString('base64'));
+      res.set('Cache-Control', 'no-store').json({ success: true, photos });
+    } catch (e) {
+      console.error('[ATTENDANCE staff photos]', e);
+      res.status(500).json({ success: false, error: 'Xodim rasmini olib bo‘lmadi' });
     }
   });
 

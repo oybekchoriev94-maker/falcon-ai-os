@@ -237,3 +237,12 @@ Quyosh ko'zoynagi ham xalaqit beradi.
 **Yorug'lik — asosiy omil.** Qarama-qarshi yorug'likda arzon kamera
 yuzni qorong'i qiladi va tanish ishlamaydi. Bu dasturiy emas, jismoniy
 muammo.
+
+## Yuzlarni Telegram Mini App'dan olish
+
+Xodim `/davomat` ilovasida yuzini kiritsa (rozilik + 3 ta rasm), agent har daqiqada
+`/api/attendance/staff-faces` dan yangilarini olib, `faces/<F.I.Sh.>/ilova_*.jpg` qilib qo'yadi va bazani yangilaydi.
+Yuz bazadagi boshqa odamga o'xshasa qo'shilmaydi, sababi `data/agent.log` da yoziladi.
+Papka nomi platformadagi F.I.Sh. bilan bir xil bo'lishi shart: bir odam ikki xil nomda tursa, umuman tanilmaydi.
+
+Sinov: `python -m unittest test_face_sync`
