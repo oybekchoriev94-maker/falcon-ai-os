@@ -8,7 +8,8 @@ import { tickPregnancyReminders } from '../backend/cron/pregnancy-reminders.js';
 
 /** Haqiqiy bazada: bemor savoli → shifokor javobi; hafta eslatmasi. */
 let app, adminToken, doctorToken, tenantId, code, unsafeQuery, withTenant;
-const word = `sinovmeva${Date.now()}`;
+// Faqat harf: uzun raqam telefon deb yashiriladi
+const word = `sinovmeva${String(Date.now()).replace(/\d/g, (d) => 'abcdefghij'[d])}`;
 const tgId = `9${Date.now()}`;
 const doctorUserId = randomUUID();
 const as = (token, method, path) => request(app)[method](`/api/v1/aziza${path}`).set('Authorization', `Bearer ${token}`);
@@ -44,13 +45,14 @@ describe('Aziza: javobsiz savollar', () => {
 
   it('takror savol bitta qatorda sanaladi va raqam saqlanmaydi', async () => {
     const save = (text) => withTenant(tenantId, (db) => saveUnanswered(db, tenantId, text));
-    await save(`${word} yesa bo'ladimi`);
-    await save(`${word} yesa bo'ladimi`);
+    await save(`${word} yesa bo'ladimi 90 123 45 67`);
+    await save(`${word} yesa bo'ladimi 90 123 45 67`);
     const res = await as(adminToken, 'get', '/questions');
     expect(res.status).toBe(200);
     const mine = res.body.items.filter((q) => q.question.includes(word));
     expect(mine).toHaveLength(1);
     expect(mine[0].times).toBe(2);
+    expect(mine[0].question).not.toMatch(/\d/);
     [question] = mine;
   });
 
