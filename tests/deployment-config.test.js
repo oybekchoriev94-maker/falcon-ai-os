@@ -50,4 +50,17 @@ describe('production deployment contract', () => {
     expect(backendHealthcheck).toContain("path: '/api/health/ready'");
     expect(frontendDockerfile).toContain('HEALTHCHECK');
   });
+
+  it('call-markaz faqat profil bilan yoqiladi, har bir ovozi joyida, xorijga qo\'ng\'iroq yo\'q', () => {
+    const service = read('docker-compose.yml').split('\n  callcenter:')[1].split('\n\n')[0];
+    expect(service).toContain('profiles: ["callcenter"]');
+    const dialplan = read('call-center/conf/extensions.conf');
+    const clips = [...dialplan.matchAll(/falcon\/([a-z-]+)/g)].map((m) => m[1]);
+    expect(clips.length).toBeGreaterThan(6);
+    for (const clip of clips) expect(read(`call-center/sounds/${clip}.wav`).slice(0, 4)).toBe('RIFF');
+    const internal = dialplan.split('\n[ichki]\n')[1].split('\n[chiquvchi]\n')[0];
+    for (const [, ext] of internal.matchAll(/^exten => ([^,]+),/gm)) {
+      expect(['500', '_1XX', '_+998XXXXXXXXX', '_998XXXXXXXXX', '_XXXXXXXXX']).toContain(ext);
+    }
+  });
 });

@@ -13,7 +13,7 @@ import { api } from "@/lib/api-client";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  Monitor, Plus, Copy, Check, Power, Loader2, Tv, ScanLine, AlertTriangle, UserCheck,
+  Monitor, Plus, Copy, Check, Power, Loader2, Tv, ScanLine, AlertTriangle, UserCheck, Phone,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 interface Device {
   id: string;
   name: string;
-  kind: "entry" | "queue_tv" | "result" | "attendance";
+  kind: "entry" | "queue_tv" | "result" | "attendance" | "pbx";
   location: string | null;
   token_prefix: string;
   is_active: boolean;
@@ -48,6 +48,7 @@ const KIND_META = {
   // Kiosk emas — klinika kompyuteridagi davomat agenti. Qurilma tokeni
   // tizimi bir xil bo'lgani uchun shu ro'yxatda boshqariladi.
   attendance: { label: "Davomat kamerasi", Icon: UserCheck, hint: "Xodimlar keldi-ketdi" },
+  pbx:        { label: "Telefon stansiyasi", Icon: Phone, hint: "Call-markaz qo'ng'iroqlari" },
 } as const;
 
 function fmtSeen(iso: string | null): string {

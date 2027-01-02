@@ -26,6 +26,7 @@ import {
   Building2,
   MonitorSmartphone,
   RefreshCw,
+  PhoneCall,
   Activity,
   X,
 } from "lucide-react";
@@ -51,6 +52,7 @@ const navGroups: NavGroup[] = [
       { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { title: "Bemorlar", href: "/patients", icon: Users },
       { title: "Jonli navbat", href: "/queue", icon: ListOrdered, badge: "14" },
+      { title: "Qo'ng'iroqlar", href: "/calls", icon: PhoneCall },
       { title: "Ovozli qabul", href: "/voice-intake", icon: Mic },
       { title: "AI Scribe", href: "/ai-scribe", icon: Sparkles, isAi: true },
       { title: "Aziza savollari", href: "/aziza", icon: MessageCircleQuestion },

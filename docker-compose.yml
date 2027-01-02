@@ -140,6 +140,34 @@ services:
       retries: 3
       start_period: 90s
 
+  # Call-markaz telefon stansiyasi (Asterisk). Profil bilan yopiq: faqat SIP
+  # liniyasi bor klinikada yoqiladi. Yo'riqnoma: docs/call-markaz.md
+  # Host tarmog'i: SIP va ovoz (RTP) Docker NAT'isiz o'tishi uchun.
+  callcenter:
+    profiles: ["callcenter"]
+    image: ${CALLCENTER_IMAGE:-falcon-ai-os-callcenter:local}
+    build: ./call-center
+    restart: unless-stopped
+    network_mode: host
+    extra_hosts: ["${LOCAL_HOST:-localhost}:127.0.0.1"]
+    mem_limit: 256m
+    environment:
+      # Sertifikat LOCAL_HOST nomiga berilgan; nom shu kompyuterning o'ziga boradi
+      CC_EVENTS_URL: ${CC_EVENTS_URL:-https://${LOCAL_HOST:-localhost}/api/calls/events}
+      CC_EVENTS_TLS_CHECK: ${CC_EVENTS_TLS_CHECK:-0}
+      CC_EVENTS_TOKEN: ${CC_EVENTS_TOKEN:-}
+      CC_OPERATORS: ${CC_OPERATORS:-}
+      CC_SIP_HOST: ${CC_SIP_HOST:-}
+      CC_SIP_USER: ${CC_SIP_USER:-}
+      CC_SIP_PASSWORD: ${CC_SIP_PASSWORD:-}
+      CC_SIP_PORT: ${CC_SIP_PORT:-5060}
+      CC_EXTERNAL_IP: ${CC_EXTERNAL_IP:-}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   # TTS (OmniVoice) — navbatni ovoz bilan o'qib berish. ATAYLAB profile
   # bilan yopilgan: image ~3GB (torch+model), oddiy deploy'da VPS'ning
   # tor xotirasida kerak emas. Asosiy joy — klinika GPU kompyuteri

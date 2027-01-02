@@ -1025,7 +1025,8 @@ export default function kioskRoutes(pool, authMiddleware, checkRole, platformPoo
     name: z.string().min(2).max(100),
     // 'attendance' — klinika kompyuteridagi davomat agenti. Kiosk emas,
     // lekin qurilma tokeni tizimi bir xil, shuning uchun shu jadvalda.
-    kind: z.enum(['entry', 'queue_tv', 'result', 'attendance']).default('entry'),
+    // 'pbx' — telefon stansiyasi (call-markaz), xuddi shu sababdan.
+    kind: z.enum(['entry', 'queue_tv', 'result', 'attendance', 'pbx']).default('entry'),
     location: z.string().max(200).optional(),
   });
 
