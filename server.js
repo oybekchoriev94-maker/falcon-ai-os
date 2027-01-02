@@ -86,6 +86,7 @@ import copilotRoutes from './backend/routes/copilot.js';
 import patientBotRoutes from './backend/routes/patient-bot.js';
 import kioskRoutes from './backend/routes/kiosk.js';
 import attendanceRoutes from './backend/routes/attendance.js';
+import callsRoutes from './backend/routes/calls.js';
 import webhookRoutes from './backend/routes/webhooks.js';
 import { startPatientReminderCron } from './backend/cron/patient-reminders.js';
 import { startQueueNotifyCron } from './backend/cron/queue-notify.js';
@@ -1042,6 +1043,8 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
     targetApp.use(`${p}/kiosk`, tenantRateLimit('api'), kioskRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
     // Xodimlar davomati - agent qurilma tokeni bilan hodisa yuboradi, hisobotlar JWT bilan o'qiladi.
     targetApp.use(`${p}/attendance`, tenantRateLimit('api'), attendanceRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
+    // Call-markaz - telefon stansiyasi qurilma tokeni bilan yozadi, registratura JWT bilan o'qiydi.
+    targetApp.use(`${p}/calls`, callsRoutes(pool, authMiddleware, checkRole, getPlatformPool(), createBookingCore(pool, serverError)));
   }
 
   mountRoutes('/api');

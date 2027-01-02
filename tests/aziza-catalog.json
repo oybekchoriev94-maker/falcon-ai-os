@@ -1,0 +1,584 @@
+[
+{
+"name": "EKG",
+"category": "EKG",
+"price": 55000,
+"said": "EKG tushirmoqchiman"
+},
+{
+"name": "elektroforez",
+"category": "Fizioterapiya",
+"price": 40000,
+"said": "Elektroforez kerak"
+},
+{
+"name": "magnitoterapiya",
+"category": "Fizioterapiya",
+"price": 40000,
+"said": "Magnit bilan davolanmoqchiman"
+},
+{
+"name": "parafinaterapiya",
+"category": "Fizioterapiya",
+"price": 40000,
+"said": "Parafin qo'ydirmoqchiman"
+},
+{
+"name": "udarnovolnovaya terapiya",
+"category": "Fizioterapiya",
+"price": 160000,
+"said": "Zarb to'lqinli davolash bormi"
+},
+{
+"name": "uzd terapiya",
+"category": "Fizioterapiya",
+"price": 40000,
+"said": "Ultratovush bilan davolash"
+},
+{
+"name": "Bioximicheskie analizi krovi: Alat",
+"category": "Laboratoriya",
+"price": 25000,
+"said": "ALT tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Asat",
+"category": "Laboratoriya",
+"price": 25000,
+"said": "AST tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Calsiy",
+"category": "Laboratoriya",
+"price": 20000,
+"said": "Kalsiy tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Kaliy",
+"category": "Laboratoriya",
+"price": 25000,
+"said": "Kaliy tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Kaltsiy",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "Kalsiy tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Kreatinin",
+"category": "Laboratoriya",
+"price": 25000,
+"said": "Kreatinin tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Mochevina",
+"category": "Laboratoriya",
+"price": 27000,
+"said": "Mochevina tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Nepryamoy bilirubin",
+"category": "Laboratoriya",
+"price": 17000,
+"said": "Bog'lanmagan bilirubin"
+},
+{
+"name": "Bioximicheskie analizi krovi: Obshiy belok",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "Umumiy oqsil tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Obshiy bilirubin",
+"category": "Laboratoriya",
+"price": 25000,
+"said": "Bilirubin tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Pryamoy bilirubin",
+"category": "Laboratoriya",
+"price": 20000,
+"said": "Bog'langan bilirubin"
+},
+{
+"name": "Bioximicheskie analizi krovi: Saxar",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "Qand topshirmoqchiman"
+},
+{
+"name": "Bioximicheskie analizi krovi: Temir",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "Temir tahlili"
+},
+{
+"name": "Bioximicheskie analizi krovi: Xolesterin",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "Xolesterin tahlili"
+},
+{
+"name": "Follikulostimuliruyushiy garmon(FSH)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "FSG gormoni"
+},
+{
+"name": "GARMON: Estradiol",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Estradiol tahlili"
+},
+{
+"name": "GARMON: Ganadotropin (hCG- XR)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Gonadotropin tahlili"
+},
+{
+"name": "GARMON: Progesteron",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Progesteron tahlili"
+},
+{
+"name": "GARMON: Prolaktin (PRL)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Prolaktin tahlili"
+},
+{
+"name": "GARMON: T 3",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "T3 gormoni"
+},
+{
+"name": "GARMON: T 4",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "T4 gormoni"
+},
+{
+"name": "GARMON: Testosteron (TESTOSTERON)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Testosteron tahlili"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Estradiol (E2)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Estradiol tahlili"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Follikulostimuliruyushego (FSH)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "FSG gormoni"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Ganadotropin (hCG- XR)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Gonadotropin tahlili"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Lyuteiniziruyushiy (LH)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "LG gormoni"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Progesteron",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Progesteron tahlili"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Prolaktin (PRL)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Prolaktin tahlili"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Testosteron",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "Testosteron tahlili"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Tiroksin obshiy (T3)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "T3 gormoni"
+},
+{
+"name": "GORMONALNIE ISSLEDOVANIYa: Tiroksin obshiy (T4)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "T4 gormoni"
+},
+{
+"name": "Immunofermentnoe issledovanie: Gepatit C anti- HCV (Ekspress test)",
+"category": "Laboratoriya",
+"price": 55000,
+"said": "Gepatit C tahlili"
+},
+{
+"name": "Immunofermentnoe issledovanie: Gepatit V HbsAg (Ekspress test)",
+"category": "Laboratoriya",
+"price": 55000,
+"said": "Gepatit B tahlili"
+},
+{
+"name": "Immunofermentnoe issledovanie: OIV (VICh) (Ekspess test)",
+"category": "Laboratoriya",
+"price": 75000,
+"said": "OIV tahlili"
+},
+{
+"name": "Immunofermentnoe issledovanie: RW (Ekspess test)",
+"category": "Laboratoriya",
+"price": 75000,
+"said": "Zaxm tahlili"
+},
+{
+"name": "KOAGULOGRAMMA: Aktivirovannoe chastichnoe tromboplastinovoe vremya (AchTV)",
+"category": "Laboratoriya",
+"price": 26000,
+"said": "Qon ivishi AChTV"
+},
+{
+"name": "KOAGULOGRAMMA: Fibrinogen",
+"category": "Laboratoriya",
+"price": 28000,
+"said": "Fibrinogen tahlili"
+},
+{
+"name": "KOAGULOGRAMMA: Mejdunarodnoe normalizovannoe otnoshenie (MNO)",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "MNO tahlili"
+},
+{
+"name": "KOAGULOGRAMMA: Protrombinoviy indeks",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "Protrombin indeksi"
+},
+{
+"name": "KOAGULOGRAMMA: Protrombinovoe vremiya",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "Protrombin vaqti"
+},
+{
+"name": "KOAGULOGRAMMA: Trombinovoe vremya (TT)",
+"category": "Laboratoriya",
+"price": 28000,
+"said": "Trombin vaqti"
+},
+{
+"name": "KOAGULOGRAMMA: Vremya svyortivaemosti (VSK)",
+"category": "Laboratoriya",
+"price": 22000,
+"said": "Qon ivish vaqti"
+},
+{
+"name": "Lyuteiniziriuyushiygarmon (LH)",
+"category": "Laboratoriya",
+"price": 70000,
+"said": "LG gormoni"
+},
+{
+"name": "Onkomarker: Belok HE4 (marker raka yaichnika)",
+"category": "Laboratoriya",
+"price": 185000,
+"said": "HE4 onkomarker"
+},
+{
+"name": "Onkomarker: PSA (Obshiy) Prostat – spetsifecheskiy antigen",
+"category": "Laboratoriya",
+"price": 85000,
+"said": "PSA tahlili"
+},
+{
+"name": "Onkomarker: SCC (antigen ploskokletochnoy kartsenomi) (marker raka sheyki matki)",
+"category": "Laboratoriya",
+"price": 200000,
+"said": "SCC onkomarker"
+},
+{
+"name": "QON GURUXI REZUS – FAKTOR",
+"category": "Laboratoriya",
+"price": 65000,
+"said": "Qon guruhini aniqlash"
+},
+{
+"name": "QONNING UMUMIY TAXLILI",
+"category": "Laboratoriya",
+"price": 65000,
+"said": "Qonning umumiy tahlili"
+},
+{
+"name": "Rakovo- embrionalniy antegin (SEA) (onkomarker vnutrennix organov)",
+"category": "Laboratoriya",
+"price": 85000,
+"said": "Rak embrion antigeni"
+},
+{
+"name": "Revmaproba: Antistreptolizin O",
+"category": "Laboratoriya",
+"price": 33000,
+"said": "Antistreptolizin tahlili"
+},
+{
+"name": "Revmaproba: Revmatoidniy faktor",
+"category": "Laboratoriya",
+"price": 33000,
+"said": "Revmatoid faktor"
+},
+{
+"name": "SA 15-3 (onkomarker molochnoy jelezi)",
+"category": "Laboratoriya",
+"price": 85000,
+"said": "Sut bezi onkomarkeri"
+},
+{
+"name": "SIYDIKNING UMUMIY TAXLILI",
+"category": "Laboratoriya",
+"price": 35000,
+"said": "Siydik tahlili"
+},
+{
+"name": "TORCN: Gerpes 1-2 IgG",
+"category": "Laboratoriya",
+"price": 40000,
+"said": "Gerpes tahlili"
+},
+{
+"name": "TORCN: Rubella IgG",
+"category": "Laboratoriya",
+"price": 40000,
+"said": "Qizilcha tahlili"
+},
+{
+"name": "TORCN: Toksoplazma IgG",
+"category": "Laboratoriya",
+"price": 40000,
+"said": "Toksoplazma tahlili"
+},
+{
+"name": "TORCN: Tsitomegalovirus IgG",
+"category": "Laboratoriya",
+"price": 40000,
+"said": "Sitomegalovirus tahlili"
+},
+{
+"name": "TORCN: Ureaplazma IgG",
+"category": "Laboratoriya",
+"price": 40000,
+"said": "Ureaplazma tahlili"
+},
+{
+"name": "TORCN: Xlamidiya IgG",
+"category": "Laboratoriya",
+"price": 40000,
+"said": "Xlamidiya tahlili"
+},
+{
+"name": "Uglevodniy antigen SA 125 (onkomarker yaichnikov,yaichka)",
+"category": "Laboratoriya",
+"price": 85000,
+"said": "Tuxumdon onkomarkeri"
+},
+{
+"name": "Antigratnaya rentgenografiya",
+"category": "Rentgen",
+"price": 285000,
+"said": "Antegrad rentgen"
+},
+{
+"name": "Bel umurtqasi",
+"category": "Rentgen",
+"price": 90000,
+"said": "Belimni rentgen qildirmoqchiman"
+},
+{
+"name": "Bo'yin umurtqasi",
+"category": "Rentgen",
+"price": 90000,
+"said": "Bo'yin rentgeni"
+},
+{
+"name": "Boldir suyagi",
+"category": "Rentgen",
+"price": 90000,
+"said": "Boldir rentgeni"
+},
+{
+"name": "Bosh rentgen tekshiruvi",
+"category": "Rentgen",
+"price": 90000,
+"said": "Boshimni rentgen qiling"
+},
+{
+"name": "Burun bo'shlig'i",
+"category": "Rentgen",
+"price": 90000,
+"said": "Burun rentgeni"
+},
+{
+"name": "Elka bo'g'im",
+"category": "Rentgen",
+"price": 90000,
+"said": "Yelka rentgeni"
+},
+{
+"name": "Fistulografiya",
+"category": "Rentgen",
+"price": 285000,
+"said": "Fistulografiya kerak"
+},
+{
+"name": "Gistrosalpingografiya",
+"category": "Rentgen",
+"price": 400000,
+"said": "Gisterosalpingografiya"
+},
+{
+"name": "Kaft suyaklari",
+"category": "Rentgen",
+"price": 90000,
+"said": "Qo'l kaftimni rentgen"
+},
+{
+"name": "Ko'krak qafasi",
+"category": "Rentgen",
+"price": 90000,
+"said": "Ko'krak qafasi rentgeni"
+},
+{
+"name": "Kontrastli urografiya",
+"category": "Rentgen",
+"price": 315000,
+"said": "Kontrastli urografiya"
+},
+{
+"name": "Miksionniy urografiya",
+"category": "Rentgen",
+"price": 315000,
+"said": "Miksion urografiya"
+},
+{
+"name": "O'mrov suyagi",
+"category": "Rentgen",
+"price": 90000,
+"said": "O'mrov suyagi rentgeni"
+},
+{
+"name": "Oshiq boldir bo'g'imi",
+"category": "Rentgen",
+"price": 90000,
+"said": "Oshiq boldir rentgeni"
+},
+{
+"name": "Oyoq kafti",
+"category": "Rentgen",
+"price": 90000,
+"said": "Oyoq kaftimni rentgen"
+},
+{
+"name": "Qorin bo'shlig'i",
+"category": "Rentgen",
+"price": 90000,
+"said": "Qorin rentgeni"
+},
+{
+"name": "Son chanoq bog'imi",
+"category": "Rentgen",
+"price": 90000,
+"said": "Son chanoq rentgeni"
+},
+{
+"name": "Tirsak",
+"category": "Rentgen",
+"price": 90000,
+"said": "Tirsak rentgeni"
+},
+{
+"name": "Tizza bo'g'imi",
+"category": "Rentgen",
+"price": 90000,
+"said": "Tizzamni rentgen qildirmoqchiman"
+},
+{
+"name": "1 organ",
+"category": "UZI",
+"price": 60000,
+"said": "Bitta a'zo UZIsi kerak"
+},
+{
+"name": "Beremennost",
+"category": "UZI",
+"price": 80000,
+"said": "Homiladorlik UZIsiga yozing"
+},
+{
+"name": "Beremennost (dvoynya)",
+"category": "UZI",
+"price": 125000,
+"said": "Egizak homiladorlik UZIsi"
+},
+{
+"name": "Beremennost (troynya)",
+"category": "UZI",
+"price": 150000,
+"said": "Uch egizak UZIsi"
+},
+{
+"name": "Beremenost + dopler",
+"category": "UZI",
+"price": 150000,
+"said": "Doppler UZI kerak"
+},
+{
+"name": "Bryushnaya polost",
+"category": "UZI",
+"price": 100000,
+"said": "Qorin bo'shlig'i UZIsi"
+},
+{
+"name": "Follikulometriya",
+"category": "UZI",
+"price": 80000,
+"said": "Follikulometriya qildirmoqchiman"
+},
+{
+"name": "Maliy taz",
+"category": "UZI",
+"price": 80000,
+"said": "Kichik chanoq UZIsi"
+},
+{
+"name": "Molochnaya jeleza",
+"category": "UZI",
+"price": 80000,
+"said": "Ko'krak bezi UZIsi"
+},
+{
+"name": "Prostata",
+"category": "UZI",
+"price": 80000,
+"said": "Prostata UZIsi"
+},
+{
+"name": "Shitovidnaya jeleza",
+"category": "UZI",
+"price": 80000,
+"said": "Qalqonsimon bez UZIsi"
+}
+]
