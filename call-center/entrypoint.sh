@@ -52,9 +52,9 @@ rtp_symmetric=yes
 force_rport=yes
 rewrite_contact=yes
 callerid=$ext <$ext>
-; Faqat klinika ichki tarmog'i
+; Faqat klinika ichki tarmog'i va Tailscale (100.64.0.0/10)
 deny=0.0.0.0/0
-permit=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8
+permit=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,100.64.0.0/10
 
 [$ext]
 type=auth
