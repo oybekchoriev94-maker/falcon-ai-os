@@ -12,6 +12,7 @@
 //     env:   { catalog, phone, today, address, slots(doctorId, date, serviceId), book(form) }
 // ============================================================
 import { fold, matchBooking, parseDate } from './voice-booking.js';
+import { DEPTS, examName, findExam } from './aziza-exams.js';
 import { phoneFromTranscript } from './voice-register-rules.js';
 import { numberToUz } from './announce-clips.js';
 import { serviceLabel } from './service-label.js';
@@ -29,6 +30,8 @@ const RE = {
   human: /operator|hodim|administrator|registrat|odam bilan|tirik odam|insonga|inson bilan/,
   cancel: /bekor kil|kerak emas|kerakmas|fikrimdan kayt|adash/,
   price: /kancha|narh|\bpuli|tolov/,
+  list: /(kanday|kaysi|nima) (\w+ )?(hizmat|tekshiruv|shifokor|doktor|vrach)\w* (\w+ )?bor(mi)?\b|nimalar bor|hizmatlar\w* (\w+ )?(bor\b|ayting)/,
+  have: /\bbor(mi)?\b|kilasiz(lar)?mi|kilinadimi|kiladimi/,
   address: /kayerda|manzil|adres|joylash|kanday bor/,
   hours: /(ishla|ochik|ochil|yopil|dam ol)/,
   docs: /olib (bor|kel)|hujat|pasport|nima kerak/,
@@ -47,7 +50,14 @@ const isNo = (t) => t.split(' ').some((w) => NO.has(w));
 const isYes = (t) => !isNo(t) && t.split(' ').some((w) => YES.has(w));
 
 const NUMBERS = { bir: 1, iki: 2, uch: 3, tort: 4, besh: 5, olti: 6, yeti: 7, sakiz: 8, tokiz: 9, on: 10, yigirma: 20, otiz: 30, kirk: 40, elik: 50 };
-const bare = (w) => w.replace(/(dagi|larda|larga|lar|da|ga|ni|dan)$/, '');
+/** "to'qqizu", "qirqqa", "yigirmaga" → son */
+const numberWord = (w) => {
+  if (w === undefined) return undefined;
+  const base = w.replace(/(dagi|larda|larga|lar|dan|da|ga|ni)$/, '');
+  const list = [w, base, base.replace(/y?u$/, ''), base.replace(/(?<=k)a$/, '')];
+  const digits = list.find((x) => /^\d{1,2}$/.test(x));
+  return digits !== undefined ? Number(digits) : NUMBERS[list.find((x) => x in NUMBERS)];
+};
 
 /** Aytilgan soat → daqiqa (yarim tundan). "uch yarimda", "15:00", "soat 3 da", "o'n birda". */
 export function spokenTime(text) {
@@ -57,7 +67,7 @@ export function spokenTime(text) {
   const day = (h, m) => (h > 23 || m > 59 ? null : (h >= 1 && h < 8 ? h + 12 : h) * 60 + m);
   if (clock) return day(+clock[1], +clock[2]);
   const w = raw.split(' ');
-  const value = (x) => (/^\d{1,2}$/.test(bare(x)) ? +bare(x) : NUMBERS[bare(x)] ?? NUMBERS[x]);
+  const value = numberWord;
   for (let i = 0; i < w.length; i += 1) {
     let h = value(w[i]);
     if (h === undefined) continue;
@@ -68,7 +78,7 @@ export function spokenTime(text) {
     let j = i + 1;
     if (w[i] === 'on' && value(w[j]) < 10) { h += value(w[j]); j += 1; }
     if (/^yarim/.test(w[j] || '')) return day(h, 30);
-    const m = value(w[j] || '');
+    const m = value(w[j]);
     return day(h, m >= 10 && m < 60 ? m : 0);
   }
   return null;
@@ -123,8 +133,8 @@ export function sayDate(date, today) {
 const ordinal = (n) => { const w = numberToUz(n); return w + (/[aeiou]$/.test(w) ? 'nchi' : 'inchi'); };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const sayService = (name) => cap(serviceLabel(name).toLowerCase()
-  .replace(/\s*[—–]\s*/g, ', ').replace(/\b1-qabul/, 'birinchi qabul').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim());
+const sayService = (name) => (examName(name) ? cap(examName(name)) : cap(serviceLabel(name).toLowerCase()
+  .replace(/\s*[—–]\s*/g, ', ').replace(/\b1-qabul/, 'birinchi qabul').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim()));
 
 const NAME_NOISE = new Set(['men', 'meni', 'mening', 'ismim', 'ismi', 'familiyam', 'familiyasi', 'familya', 'familyam', 'ha', 'hop',
   'boladi', 'yozing', 'deb', 'nomiga', 'uni', 'bu', 'esa', 'va', 'iltimos', 'oti', 'otim', 'mana', 'yaxshi', 'yahshi', 'yozib', 'koying', 'ozim', 'ozimni']);
@@ -151,20 +161,30 @@ function specialtyList(catalog) {
   return join(keys.map((k) => specialtyLabel(k).replace(/\s*\(.*\)/, '').toLowerCase()), 'yoki');
 }
 
-/** Gapda aytilgan shifokor qabuli (kerak bo'lsa bir nechta variant) yoki boshqa xizmat. */
-function findService(said, catalog) {
+/** Gapda aytilgan shifokor qabuli (kerak bo'lsa bir nechta variant) yoki tekshiruv. */
+function findService(said, catalog, within = null) {
   const t = fold(said);
+  const exam = findExam(said, catalog.services, within);
+  // Shu yo'nalishda shifokor qabuli xizmati bo'lsa (masalan, fizioterapevt) — u ustun
+  const visit = exam && !exam.list.length && catalog.services.some((v) => v.is_consultation && String(v.specialty || '').toLowerCase() === DEPTS[exam.dept].specialty);
+  if (exam && !visit) return { visits: [], doctorId: null, other: exam.list, dept: exam.dept };
   const text = `${said} ${SAY_AS.filter(([re]) => re.test(t)).map(([, w]) => w).join(' ')}`;
   const found = matchBooking(text, catalog, 50);
   const visits = found.filter((o) => o.service.is_consultation);
   const unique = (list) => [...new Map(list.map((o) => [o.service.id, o.service])).values()];
   const named = [...new Set(visits.map((o) => o.doctor?.id))];
   const all = catalog.doctors.filter((d) => visits.some((o) => o.service.specialty?.toLowerCase() === String(d.specialty || '').toLowerCase()));
-  return {
-    visits: unique(visits),
-    doctorId: named.length === 1 && all.length > 1 ? named[0] : null,
-    other: unique(found.filter((o) => !o.service.is_consultation)),
-  };
+  return { visits: unique(visits), doctorId: named.length === 1 && all.length > 1 ? named[0] : null, other: [], dept: null };
+}
+
+const hasDoctor = (catalog, specialty) => catalog.doctors.some((d) => String(d.specialty || '').toLowerCase() === specialty);
+const priced = (list) => list.map((v) => `${sayService(v.name)} ${money(v.price)}`).join('. ');
+
+/** Klinikada nima bor — bazadagi xizmatlardan */
+function serviceList(catalog) {
+  const depts = Object.values(DEPTS).filter((d) => catalog.services.some((s) => !s.is_consultation && fold(s.category).startsWith(d.cat)));
+  const names = depts.map((d) => (d.cat === 'laboratoriya' ? 'tahlillar' : d.label));
+  return `Bizda ${specialtyList(catalog).replace(' yoki ', ', ')} qabuli${names.length ? `, ${join(names)}` : ''} bor. `;
 }
 
 function pickVariant(text, variants) {
@@ -227,9 +247,12 @@ async function offer(s, env, near = null) {
 /** Hali aytilmagan narsani so'raydi. */
 async function ask(s, env) {
   if (!s.service_id) {
+    if (s.dept && !s.variants) { s.step = 'exam'; return DEPTS[s.dept].ask; }
     if (s.variants) { s.step = 'variant'; return `Qaysi biri kerak: ${join(s.variants.map((v) => sayService(v.name).replace(/^[^,]+, /, '').toLowerCase()), 'yoki')}?`; }
     s.step = 'service';
-    return `Qaysi shifokorga yozilmoqchisiz: ${specialtyList(env.catalog)}?`;
+    const exams = ['uzi', 'rentgen', 'lab'].filter((k) => hasDoctor(env.catalog, DEPTS[k].specialty)).map((k) => DEPTS[k].label);
+    const list = exams.length ? `${specialtyList(env.catalog).replace(' yoki ', ', ')}, ${join(exams, 'yoki')}` : specialtyList(env.catalog);
+    return `Qaysi shifokorga${exams.length ? ' yoki tekshiruvga' : ''} yozilmoqchisiz: ${list}?`;
   }
   if (!s.date) { s.step = 'date'; return 'Qaysi kunga yozay, bugunmi yoki ertagami?'; }
   if (!s.at) {
@@ -249,14 +272,14 @@ async function ask(s, env) {
   if (!s.phone) { s.step = 'phone'; return "Telefon raqamingizni ayting, masalan: to'qson, bir yuz yigirma uch, qirq besh, oltmish yetti."; }
   s.step = 'confirm';
   const doc = env.catalog.doctors.find((d) => d.id === s.slot_doctor);
-  return `Tekshirib olaylik. ${s.name}, ${sayDate(s.date, env.today)} ${sayTime(s.time)}. ${sayService(s.service_name)}, shifokor ${[doc?.last_name, doc?.first_name].filter(Boolean).join(' ')}. Narxi ${money(s.price)}. To'g'rimi?`;
+  return `Tekshirib olaylik. ${s.name}, ${sayDate(s.date, env.today)} ${sayTime(s.time)}. ${sayService(s.service_name)}, mutaxassis ${[doc?.last_name, doc?.first_name].filter(Boolean).join(' ')}. Narxi ${money(s.price)}. To'g'rimi?`;
 }
 
 function take(s, slot) { s.at = slot.at; s.time = slot.time; s.slot_doctor = slot.doctor_id; s.want = null; }
 function clearSlot(s) { s.at = null; s.time = null; s.slot_doctor = null; s.offered = null; }
 
-function setService(s, v, doctorId = null) {
-  Object.assign(s, { service_id: v.id, service_name: v.name, price: v.price, specialty: String(v.specialty || '').toLowerCase(), doctor_id: doctorId, variants: null });
+function setService(s, v, doctorId = null, specialty = v.specialty) {
+  Object.assign(s, { service_id: v.id, service_name: v.name, price: v.price, specialty: String(specialty || '').toLowerCase(), doctor_id: doctorId, variants: null, dept: null });
   clearSlot(s);
   return `${sayService(v.name)}, narxi ${money(v.price)}. `;
 }
@@ -264,10 +287,15 @@ function setService(s, v, doctorId = null) {
 /** Yo'l-yo'lakay savollar. Javob bo'lsa qaytadi, suhbat to'xtagan joyidan davom etadi. */
 function answerInfo(t, text, s, env) {
   if (RE.who.test(t)) return 'Men Oqtosh klinikasining raqamli yordamchisi Azizaman. ';
+  if (RE.list.test(t)) return serviceList(env.catalog);
   if (RE.price.test(t)) {
-    const { visits, other } = findService(text, env.catalog);
+    const { visits, other, dept } = findService(text, env.catalog, s.dept);
     const list = visits.length ? visits : other;
-    if (list.length && list.length <= 3) return `${list.map((v) => `${sayService(v.name)} ${money(v.price)}`).join('. ')}. `;
+    if (list.length && list.length <= 3) return `${priced(list)}. `;
+    if (!list.length && dept) {
+      const all = env.catalog.services.filter((v) => !v.is_consultation && fold(v.category).startsWith(DEPTS[dept].cat)).map((v) => v.price);
+      return `${cap(DEPTS[dept].label)} narxi ${money(Math.min(...all))}dan boshlanadi. `;
+    }
     if (!list.length && s.price) return `${sayService(s.service_name)} ${money(s.price)}. `;
     return 'Qaysi xizmat narxini bilmoqchisiz, aniqroq ayting. ';
   }
@@ -305,35 +333,54 @@ export async function step(prev, { event, text = '' }, env) {
   let understood = asked;
 
   if (s.step === 'more') {
-    const { visits } = findService(text, env.catalog);
-    if (visits.length && !asked) {
-      // Yana bir yozuv: telefon qoladi, qolgani boshidan
-      for (const k of ['service_id', 'service_name', 'price', 'specialty', 'doctor_id', 'date', 'name', 'part', 'want']) s[k] = null;
+    const { visits, other, dept } = findService(text, env.catalog);
+    if ((visits.length || other.length || dept) && !asked) {
+      // Yana bir yozuv: ism va telefon qoladi, qolgani boshidan
+      for (const k of ['service_id', 'service_name', 'price', 'specialty', 'doctor_id', 'date', 'part', 'want', 'dept', 'variants']) s[k] = null;
       clearSlot(s);
+      s.step = 'service';
     } else if (asked) return out({ ...s, misses: 0 }, `${lead}Yana savolingiz bormi?`);
-    else if (isYes(t) && !RE.bye.test(t)) return out(s, 'Marhamat, eshitaman.');
-    else return out({ ...s, done: true }, "Arzimaydi. Sog' bo'ling!", 'tamom');
+    else if (isNo(t) || RE.bye.test(t)) return out({ ...s, done: true }, "Arzimaydi. Sog' bo'ling!", 'tamom');
+    else if (isYes(t)) return out(s, 'Marhamat, eshitaman.');
+    else {
+      s.misses += 1;
+      return s.misses >= MAX_MISSES ? toHuman(s, 'tushunmadi') : out(s, "Kechirasiz, tushunmadim. Yana nima kerak, yoki yo'q deng.");
+    }
   }
 
-  // --- Qaysi shifokor ---
+  // --- Qaysi shifokor yoki tekshiruv ---
   if (s.step === 'variant' && !asked) {
     const v = pickVariant(text, s.variants);
     if (v) { lead += setService(s, v, s.doctor_id); understood = true; }
-  } else if (s.step !== 'name' && s.step !== 'phone' && (!s.service_id || s.step === 'confirm' || s.step === 'date' || s.step === 'time')) {
-    const { visits, other, doctorId } = findService(text, env.catalog);
-    const fresh = visits.length && !visits.some((v) => v.id === s.service_id) && !(asked && s.service_id);
-    if (fresh) {
+  }
+  if (!understood || (asked && !s.service_id)) {
+    const picking = s.step !== 'name' && s.step !== 'phone' && (!s.service_id || ['confirm', 'date', 'time'].includes(s.step));
+    const { visits, other, doctorId, dept } = picking ? findService(text, env.catalog, s.dept) : { visits: [], other: [] };
+    const fresh = (list) => list.length && !list.some((v) => v.id === s.service_id) && !(asked && s.service_id);
+    if (fresh(visits)) {
       understood = true;
+      Object.assign(s, { dept: null });
       if (visits.length === 1) lead = setService(s, visits[0], doctorId);
       else {
         const v = pickVariant(text, visits);
         if (v) lead = setService(s, v, doctorId);
         else Object.assign(s, { variants: visits.slice(0, 3).map(({ id, name, price, specialty }) => ({ id, name, price, specialty })), service_id: null, doctor_id: doctorId });
       }
-    } else if (!s.service_id && other.length && !asked) {
-      // Tahlil, UZI, rentgen: shifokor biriktirish xodimning ishi
-      const info = other.length <= 2 ? `${other.map((v) => `${sayService(v.name)} ${money(v.price)}`).join('. ')}. ` : '';
-      return { ...toHuman(s, 'boshqa-xizmat'), say: `${info}Bu xizmatga xodimimiz yozib qo'yadi, hozir ulayman.` };
+    } else if (dept && !(asked && s.service_id)) {
+      const { specialty } = DEPTS[dept];
+      if (!hasDoctor(env.catalog, specialty)) {
+        // EKG, fizioterapiya: bazada shu yo'nalishda jadvalli mutaxassis yo'q
+        const info = other.length && other.length <= 2 ? `${priced(other)}. ` : '';
+        return { ...toHuman(s, 'boshqa-xizmat'), say: `${info}Bu xizmatga xodimimiz yozib qo'yadi, hozir ulayman.` };
+      }
+      if (other.length === 1) {
+        if (other[0].id !== s.service_id) { lead = setService(s, other[0], null, specialty); }
+        understood = true;
+      } else if (s.step !== 'exam' && !s.service_id) {
+        // "Rentgen bormi?" — bor, qaysi biri kerakligini so'raymiz
+        s.dept = dept; understood = true;
+        if (!asked && RE.have.test(t)) lead = 'Ha, bor. ';
+      }
     }
   }
 
@@ -344,7 +391,7 @@ export async function step(prev, { event, text = '' }, env) {
     const date = spokenDate(text, env.today);
     const part = spokenPart(t);
     const first = s.offered && /birinchi|ertarok|farki yok|bari bir|istalgan/.test(t) ? s.offered[0] : null;
-    const time = s.step === 'variant' ? null : spokenTime(text);
+    const time = ['variant', 'exam', 'service'].includes(s.step) && !/\bsoat\b/.test(t) ? null : spokenTime(text);
     if (date && date !== s.date) { s.date = date; clearSlot(s); understood = true; }
     else if (date) understood = true;
     if (part) { s.part = part; if (s.step === 'time' && time == null) { clearSlot(s); understood = true; } }

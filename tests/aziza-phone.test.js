@@ -153,9 +153,26 @@ describe('savollar va xodimga ulash', () => {
     expect((await go('voy qon ketyapti')).state.reason).toBe('xavf');
   });
 
-  it('UZI — narxi aytiladi, xodim yozadi', async () => {
+  it('UZI: bazada mutaxassis bo\'lmasa — xodim yozadi', async () => {
     await start();
-    expect(await go('UZIga yozilmoqchiman')).toMatchObject({ next: 'xodim' });
+    expect(await go('UZIga yozilmoqchiman, homiladorlik')).toMatchObject({ next: 'xodim' });
+  });
+
+  it('UZI va rentgenni o\'zi yozadi, "bormi" savoliga javob beradi', async () => {
+    env.catalog = { services: [...catalog.services, svc('g1', 'Tizza bo\'g\'imi', 'x', 90000, false)].map((v) => (v.id === 'g1' ? { ...v, category: 'Rentgen' } : v)),
+      doctors: [...catalog.doctors, { id: 'd8', first_name: 'A', last_name: 'Uziyev', specialty: 'uzi' }, { id: 'd9', first_name: 'B', last_name: 'Nuriyev', specialty: 'rentgen' }] };
+    expect((await start()).say).toMatch(/UZI yoki rentgen\?/);
+    expect((await go('Sizlarda rentgen bormi?')).say).toMatch(/Ha, bor\. Qaysi a'zoning/);
+    expect((await go('tizzamni')).say).toMatch(/Tizza bo'g'imi rentgeni, narxi to'qson ming so'm\. Qaysi kunga/);
+    await go('dushanba kuni', "to'qqizu qirqqa");
+    expect(s.step).toBe('time');
+    s = {}; await start();
+    expect((await go('Homilador ayolimni UZIga yozdirmoqchiman')).say).toMatch(/Homiladorlik UZIsi, narxi sakson ming/);
+    await go('dushanba kuni soat 9 da', 'Karimova Nilufar', 'ha');
+    expect(booked.at(-1)).toMatchObject({ service_id: 'x1', slot_doctor: 'd8' });
+    expect((await go('Sizlarda rentgen bormi, rentgen?')).next).toBe('listen');
+    expect(last.say).toMatch(/rentgeni kerak/);
+    expect((await go('Qanday xizmatlar bor?')).say).toMatch(/qabuli, UZI va rentgen bor/);
   });
 
   it('uch marta tushunmasa yoki jim bo\'lsa — xodim', async () => {
@@ -189,7 +206,7 @@ describe('savollar va xodimga ulash', () => {
 describe('soat, kun, ism', () => {
   it.each([["soat uchda", 900], ['uch yarimda', 930], ["o'n birda", 660], ['15:30 ga', 930], ['soat 9 da', 540], ["o'n bir yarimda", 690],
     ['bir narsa sormoqchiman', null], ['soat birda', 780], ["uch kundan keyin", null], ['10-yanvar kuni', null], ['ikki kishi boramiz', null],
-    ['sakkiz yarimda', 510], ['ikkiga', 840], ['salom', null]])('%s → %s', (t, want) => expect(spokenTime(t)).toBe(want));
+    ["to'qqizu qirqqa", 580], ["Soat dushanba kuni soat to'qqizu qirqqa yaxshi", 580], ["ikkiyu yigirmaga", 860], ['onam bilan boraman', null], ['sakkiz yarimda', 510], ['ikkiga', 840], ['salom', null]])('%s → %s', (t, want) => expect(spokenTime(t)).toBe(want));
   it.each([["o'n beshinchi yanvar", '2027-01-15'], ['beshinchi yanvarga', '2027-01-05'], ['uch kundan keyin', '2027-01-05'], ['ertaga', '2027-01-03'], ['1-marta boraman', null], ['birinchi marta', null], ['1-martga', '2027-03-01'], ['7-yanvar', '2027-01-07'], ['salom', null]])(
     '%s → %s', (t, want) => expect(spokenDate(t, TODAY)).toBe(want));
   it.each([["Mening ismim Karimova Nilufar", 'Karimova Nilufar'], ["Sherzod Karimov bo'laman", 'Sherzod Karimov'], ['Nilufar', null], ['ha', null],
