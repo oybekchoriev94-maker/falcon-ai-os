@@ -26,8 +26,11 @@ const WEEKDAYS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba'
 
 // Hammasi fold() dan o'tgan ko'rinishda: "qon" → "kon", "xodim" → "hodim"
 const RE = {
-  danger: /\bkon\w* (ket|ok|kelyap|tohtam)|hush(i|im|idan|siz)|nafas\w* (ol\w*m|kis|yetm)|bogil(ib|yap)|tutkanok|talvasa|(kokra\w*|yura\w*) (\w+ )?(ogri|sanch|kis)|falaj|suv(i|im|lari)? ket|kimirlama|zaharlan|avariya|(juda|kattik|kuchli|chidab) (\w+ )?ogri|ozimni oldir/,
+  danger: /\bkon\w* (ket|ok|kelyap|tohtam)|hush(i|im|idan|siz)|nafas\w* (ol\w*m|kis|yetm)|bogil(ib|yap)|tutkanok|talvasa|(kokra\w*|yura\w*) (\w+ )?(ogri|sanch|kis)|falaj|suv(i|im|lari)? ket|kimirlama|zaharlan|avariya|(juda|kattik|kuchli|chidab) (\w+ )?ogri|ozimni oldir|tug(ruk\w* (boshlan|boshlandi|tutdi|vakti kel)|yapti|ib koy)|dard\w* (tut|boshlan)/,
   human: /operator|hodim|administrator|registrat|odam bilan|tirik odam|insonga|inson bilan/,
+  // Tug'ruqqa yoki statsionarga yotish — navbat yoziladigan xizmat emas, xodim hal qiladi
+  admit: /tugruk|tugish|tugmokchi|yotmokchi|yotkiz|yotib davola|\bpalata|sta(t)?sionar|stasionar/,
+  doctor: /\b(doktor|doktir|dohtir|shifokor|vrach)\w*/,
   cancel: /bekor kil|kerak emas|kerakmas|fikrimdan kayt|adash/,
   price: /kancha|narh|\bpuli|tolov/,
   list: /(kanday|kaysi|nima) (\w+ )?(hizmat|tekshiruv|shifokor|doktor|vrach)\w* (\w+ )?bor(mi)?\b|nimalar bor|hizmatlar\w* (\w+ )?(bor\b|ayting)/,
@@ -279,7 +282,7 @@ function take(s, slot) { s.at = slot.at; s.time = slot.time; s.slot_doctor = slo
 function clearSlot(s) { s.at = null; s.time = null; s.slot_doctor = null; s.offered = null; }
 
 function setService(s, v, doctorId = null, specialty = v.specialty) {
-  Object.assign(s, { service_id: v.id, service_name: v.name, price: v.price, specialty: String(specialty || '').toLowerCase(), doctor_id: doctorId, variants: null, dept: null });
+  Object.assign(s, { service_id: v.id, service_name: v.name, price: v.price, specialty: String(specialty || '').toLowerCase(), doctor_id: doctorId, variants: null, dept: null, exam: v.is_consultation === false });
   clearSlot(s);
   return `${sayService(v.name)}, narxi ${money(v.price)}. `;
 }
@@ -326,6 +329,9 @@ export async function step(prev, { event, text = '' }, env) {
   }
   if (RE.danger.test(t) || checkMaternalRedFlag(text)) return toHuman(s, 'xavf');
   if (RE.human.test(t)) return toHuman(s, 'soradi');
+  if (RE.admit.test(t)) {
+    return { ...toHuman(s, 'yotqizish'), say: "Tug'ruqqa va yotib davolanishga xodimimiz yozadi, hozir ulayman. Dard boshlangan bo'lsa, darhol bir yuz uchga qo'ng'iroq qiling." };
+  }
   if (RE.cancel.test(t) && s.step !== 'more') return out({ ...s, done: true }, "Tushunarli, hech narsa yozmadim. Sog' bo'ling!", 'tamom');
 
   let lead = s.step === 'name' || s.step === 'phone' ? '' : answerInfo(t, text, s, env);
@@ -334,11 +340,12 @@ export async function step(prev, { event, text = '' }, env) {
 
   if (s.step === 'more') {
     const { visits, other, dept } = findService(text, env.catalog);
-    if ((visits.length || other.length || dept) && !asked) {
+    if ((visits.length || other.length || dept || RE.doctor.test(t)) && !asked && !isNo(t)) {
       // Yana bir yozuv: ism va telefon qoladi, qolgani boshidan
-      for (const k of ['service_id', 'service_name', 'price', 'specialty', 'doctor_id', 'date', 'part', 'want', 'dept', 'variants']) s[k] = null;
+      for (const k of ['service_id', 'service_name', 'price', 'specialty', 'doctor_id', 'date', 'part', 'want', 'dept', 'variants', 'exam', 'also']) s[k] = null;
       clearSlot(s);
       s.step = 'service';
+      if (!visits.length && !other.length && !dept) { lead = 'Albatta. '; understood = true; }
     } else if (asked) return out({ ...s, misses: 0 }, `${lead}Yana savolingiz bormi?`);
     else if (isNo(t) || RE.bye.test(t)) return out({ ...s, done: true }, "Arzimaydi. Sog' bo'ling!", 'tamom');
     else if (isYes(t)) return out(s, 'Marhamat, eshitaman.');
@@ -412,8 +419,12 @@ export async function step(prev, { event, text = '' }, env) {
     if (isYes(t)) {
       const r = await env.book(s);
       if (r.ok) {
-        return out({ ...s, step: 'more', booked: true, misses: 0 },
-          `Siz qabulga yozildingiz. ${cap(sayDate(s.date, env.today))} ${sayTime(s.time)} kutamiz. Yana savolingiz bormi?`);
+        const done = `Siz qabulga yozildingiz. ${cap(sayDate(s.date, env.today))} ${sayTime(s.time)} kutamiz.`;
+        if (!s.also) return out({ ...s, step: 'more', booked: true, misses: 0 }, `${done} Yana savolingiz bormi?`);
+        const next = { ...s, booked: true, misses: 0 };
+        for (const k of ['service_id', 'service_name', 'price', 'specialty', 'doctor_id', 'date', 'part', 'want', 'exam', 'also']) next[k] = null;
+        clearSlot(next);
+        return out(next, `${done} Endi shifokor qabuli. ${await ask(next, env)}`);
       }
       if (!r.taken) return toHuman(s, 'yozilmadi');
       clearSlot(s); understood = true; lead = 'Kechirasiz, bu vaqt hozirgina band bo\'ldi. ';
@@ -424,6 +435,11 @@ export async function step(prev, { event, text = '' }, env) {
     else if (isNo(t)) { s.misses += 1; return s.misses >= MAX_MISSES ? toHuman(s, 'tushunmadi') : out(s, "Nimani o'zgartiramiz: shifokornimi, kunnimi, vaqtnimi yoki ismni?"); }
   }
 
+  // Tekshiruvga yozilayotib "shifokor qabuli ham kerak" desa — keyin so'raymiz
+  if (s.exam && s.service_id && !s.also && RE.doctor.test(t) && /\bham\b|yana|kerak|kirmok/.test(t)) {
+    s.also = true; understood = true;
+    lead = `Shifokor qabulini ham shundan keyin yozamiz. ${lead}`;
+  } else if (!understood && !s.service_id && RE.doctor.test(t) && !/bilma/.test(t)) understood = true;
   if (!understood && !s.service_id && /bilma|kaysi (doktor|shifokor|vrach)/.test(t)) return toHuman(s, 'yonalish');
   if (!understood) {
     s.misses += 1;

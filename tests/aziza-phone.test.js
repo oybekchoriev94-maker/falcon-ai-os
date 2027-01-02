@@ -218,3 +218,45 @@ describe('soat, kun, ism', () => {
     expect(sayDate('2027-01-20', TODAY)).toBe('chorshanba kuni, yigirmanchi yanvar');
   });
 });
+
+describe("tug'ruq va yotqizish", () => {
+  it.each(["Ayolim tug'yapti", 'Dard tutyapti', "Tug'ruq boshlandi shekilli", "Ayolimning to'lg'og'i boshlandi", 'Suvi ketdi'])('xavf: %s → 103', async (t) => {
+    await start();
+    expect(await go(t)).toMatchObject({ next: 'xodim', say: expect.stringContaining('bir yuz uch') });
+    expect(s.reason).toBe('xavf');
+  });
+  it.each(["Ayolimni tug'ruqqa yotqizmoqchi edik", "Tug'ruqqa yotmoqchiman", "Tug'ishga qachon borsam bo'ladi", 'Palata bormi, yotib davolanmoqchiman', "Tug'ruq qancha turadi"])(
+    'yotqizish: %s → xodim', async (t) => {
+      await start();
+      expect((await go(t)).next).toBe('xodim');
+      expect(s.reason).toBe('yotqizish');
+    });
+  it("tug'ilgan sana yoki ism xodimga yubormaydi", async () => {
+    await start();
+    expect((await go('urolog', "tug'ilgan kunim ertaga")).next).toBe('listen');
+  });
+});
+
+describe('tekshiruvdan keyin shifokor qabuli', () => {
+  beforeEach(() => {
+    env.catalog = { services: catalog.services, doctors: [...catalog.doctors, { id: 'd8', first_name: 'A', last_name: 'Uziyev', specialty: 'uzi' }] };
+  });
+  it('yozilgach "doktor qabuliga ham" desa — qaysi shifokorligini so\'raydi', async () => {
+    await start();
+    await go('Homiladorlik UZIsiga', 'dushanba kuni soat 9 da', 'Karimova Nilufar', 'ha');
+    expect((await go('Doktor qabuliga ham kirmoqchi edim')).say).toMatch(/Albatta\. Qaysi shifokorga/);
+    expect((await go('urolog')).say).toMatch(/Urolog qabuli/);
+  });
+  it('suhbat o\'rtasida aytsa — eslab qoladi va yozgandan keyin so\'raydi', async () => {
+    await start();
+    await go('Homiladorlik UZIsiga');
+    expect((await go('Dushanba kunga yozasiz, doktor qabuli ham kerak bizga')).say).toMatch(/shundan keyin yozamiz\. Dushanba/);
+    expect((await go('soat 9 da', 'Karimova Nilufar', 'ha')).say).toMatch(/yozildingiz.*Endi shifokor qabuli\. Qaysi shifokorga/);
+    expect(last.next).toBe('listen');
+    expect(booked).toHaveLength(1);
+  });
+  it('"o\'ziga yozdirmoqchiman" — UZI deb so\'raydi', async () => {
+    await start();
+    expect((await go("Ayolimni o'ziga yozdirmoqchi edim")).say).toMatch(/Qaysi UZI/);
+  });
+});

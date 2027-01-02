@@ -6,7 +6,7 @@
 import { fold } from './voice-booking.js';
 
 export const DEPTS = {
-  uzi: { cat: 'uzi', specialty: 'uzi', label: 'UZI', re: /\b(uzi|uze|uz i|uzays)|ultra ?tovush/,
+  uzi: { cat: 'uzi', specialty: 'uzi', label: 'UZI', re: /\b(uzi|uze|uz i|uzays)|ultra ?tovush|\boziga yozdir/,
     ask: "Qaysi UZI kerak: homiladorlik, qorin bo'shlig'i, kichik chanoq, qalqonsimon bez yoki boshqasimi?" },
   rentgen: { cat: 'rentgen', specialty: 'rentgen', label: 'rentgen', re: /r[ei]nt?gen|ren?gt?en|\br[aei]n(g|j|ch)(in|ni|en)|urografi|fistulografi|salpingografi/,
     ask: "Qaysi a'zoning rentgeni kerak? Masalan: ko'krak qafasi, tizza yoki bel." },
