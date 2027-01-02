@@ -22,11 +22,14 @@ export function callerPhone(raw) {
 /**
  * Qo'ng'iroq yakuni:
  *   answered — xodim javob bergan
+ *   aziza    — Aziza suhbatni oxiriga yetkazgan (yozdi yoki savoliga javob berdi)
  *   info     — bemor narx yoki manzilni eshitib, xodimni kutmay qo'ygan
  *   missed   — qolgan hammasi; registratura qayta qo'ng'iroq qilishi kerak
  */
-export function callOutcome({ answered_at, queued_at, choice }) {
+export function callOutcome({ answered_at, queued_at, choice, ai_next, appointment_id }) {
   if (answered_at) return 'answered';
+  // Yozib bo'lgach go'shakni qo'ysa ham ish bitgan; yozilmay uzilsa — qayta qo'ng'iroq kerak
+  if (!queued_at && (ai_next === 'tamom' || appointment_id)) return 'aziza';
   if (!queued_at && (choice === 'narx' || choice === 'manzil')) return 'info';
   return 'missed';
 }
@@ -55,11 +58,15 @@ export async function recordEvent(pool, tenantId, { call_id, event, from, choice
       [tenantId, call.id, call.outcome]);
   }
   // Bemor o'zi qayta qo'ng'iroq qilib xodim bilan gaplashdi — eski javobsizlari yopiladi
-  if (event === 'answered' && call.phone) {
-    await pool.query(
-      `UPDATE phone_calls SET callback_at = NOW(), callback_by = 'Bemor o''zi qayta qo''ng''iroq qildi'
-        WHERE tenant_id = $1 AND phone = $2 AND outcome = 'missed' AND callback_at IS NULL`,
-      [tenantId, call.phone]);
-  }
+  if (event === 'answered') await closeMissed(pool, tenantId, call.phone, "Bemor o'zi qayta qo'ng'iroq qildi");
   return call;
+}
+
+/** Shu raqamning eski javobsiz qo'ng'iroqlarini "hal bo'ldi" deb yopadi */
+export async function closeMissed(pool, tenantId, phone, by) {
+  if (!phone) return;
+  await pool.query(
+    `UPDATE phone_calls SET callback_at = NOW(), callback_by = $3
+      WHERE tenant_id = $1 AND phone = $2 AND outcome = 'missed' AND callback_at IS NULL`,
+    [tenantId, phone, by]);
 }

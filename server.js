@@ -1044,7 +1044,7 @@ export async function mountApiRoutes(targetApp, pool, { seedUsers = true } = {})
     // Xodimlar davomati - agent qurilma tokeni bilan hodisa yuboradi, hisobotlar JWT bilan o'qiladi.
     targetApp.use(`${p}/attendance`, tenantRateLimit('api'), attendanceRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
     // Call-markaz - telefon stansiyasi qurilma tokeni bilan yozadi, registratura JWT bilan o'qiydi.
-    targetApp.use(`${p}/calls`, callsRoutes(pool, authMiddleware, checkRole, getPlatformPool()));
+    targetApp.use(`${p}/calls`, callsRoutes(pool, authMiddleware, checkRole, getPlatformPool(), createBookingCore(pool, serverError)));
   }
 
   mountRoutes('/api');

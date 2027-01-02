@@ -43,6 +43,79 @@ afterAll(async () => {
   await closeTestApp();
 });
 
+describe('Aziza telefonda', () => {
+  const doctorId = randomUUID(), serviceId = randomUUID();
+  const aziza = (path, body, tok = pbxToken) => request(app).post(`/api/calls/aziza/${path}`).set('X-Device-Token', tok).send(body);
+  const caller = `+99891${String(Date.now()).slice(-7)}`;
+  const call_id = `${run}-ai`;
+  let ai_id;
+  const say = async (text) => (await aziza('turn', { ai_id, event: 'say', text })).body;
+
+  beforeAll(async () => {
+    await unsafeQuery.q(`INSERT INTO doctors (id, tenant_id, first_name, last_name, specialization, status) VALUES ($1,$2,'Sinov','Fiziyev','fizioterapevt','Faol')`, [doctorId, tenantId]);
+    for (const d of [1, 2, 3, 4, 5, 6]) {
+      await unsafeQuery.q(`INSERT INTO doctor_schedules (tenant_id, doctor_id, day_of_week, start_time, end_time, slot_duration) VALUES ($1,$2,$3,'08:00','17:00',20)`, [tenantId, doctorId, d]);
+    }
+    await unsafeQuery.q(`INSERT INTO services_catalog (id, tenant_id, name, category, specialty, price, duration_min, is_consultation, active) VALUES ($1,$2,'Fizioterapevt qabuli','Qabul','fizioterapevt',90000,20,true,true)`, [serviceId, tenantId]);
+  });
+  afterAll(async () => {
+    await unsafeQuery.q(`UPDATE phone_calls SET appointment_id = NULL WHERE external_id = $1`, [call_id]);
+    const where = `(SELECT id FROM appointments WHERE doctor_id = $1)`;
+    await unsafeQuery.q(`DELETE FROM appointment_services WHERE appointment_id IN ${where}`, [doctorId]).catch(() => {});
+    await unsafeQuery.q(`DELETE FROM appointments WHERE doctor_id = $1`, [doctorId]).catch(() => {});
+    await unsafeQuery.q(`DELETE FROM doctor_schedules WHERE doctor_id = $1`, [doctorId]).catch(() => {});
+    await unsafeQuery.q(`DELETE FROM doctors WHERE id = $1`, [doctorId]).catch(() => {});
+    await unsafeQuery.q(`DELETE FROM services_catalog WHERE id = $1`, [serviceId]).catch(() => {});
+    await unsafeQuery.q(`DELETE FROM patients WHERE phone = $1`, [caller]).catch(() => {});
+  });
+
+  it('faqat stansiya tokeni bilan', async () => {
+    expect((await aziza('start', { call_id }, cameraToken)).status).toBe(403);
+    expect((await aziza('turn', { ai_id: randomUUID(), event: 'start' })).status).toBe(404);
+    expect((await aziza('next', { call_id: 'yoq' })).text).toBe('uzildi');
+  });
+
+  it('suhbat qabulga yozish bilan tugaydi va dashboardda ko\'rinadi', async () => {
+    await event('ai0', 'started', { from: caller });
+    await event('ai0', 'ended');
+    expect(mine(await get('/?tab=missed'), caller)).toHaveLength(1);
+    await event('ai', 'started', { from: caller });
+    const res = await aziza('start', { call_id, from: caller });
+    ai_id = res.text;
+    expect(ai_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await aziza('turn', { ai_id, event: 'start' })).body).toMatchObject({ success: true, next: 'listen' });
+    expect((await say('Fizioterapevtga yozilmoqchiman')).say).toMatch(/to'qson ming so'm/);
+    expect((await say('ertaga')).say).toMatch(/bo'sh joy bor/);
+    expect((await say('birinchisi')).say).toMatch(/Familiya/);
+    expect((await say('Sinovov Bemor')).say).toMatch(/To'g'rimi/);
+
+    const [live] = mine(await get('/live'), caller);
+    expect(live).toMatchObject({ ai_name: 'Sinovov Bemor', ai_service: 'Fizioterapevt qabuli', appointment_id: null });
+    expect(live.ai_transcript.at(1)).toMatchObject({ who: 'bemor', text: 'Fizioterapevtga yozilmoqchiman' });
+
+    expect((await say("ha to'g'ri")).say).toMatch(/yozildingiz/);
+    const [appt] = await unsafeQuery.q(`SELECT patient_name, phone, source, status, amount::int AS amount FROM appointments WHERE doctor_id = $1`, [doctorId]);
+    expect(appt).toEqual({ patient_name: 'Sinovov Bemor', phone: caller, source: 'call', status: 'scheduled', amount: 90000 });
+    expect(mine(await get('/?tab=missed'), caller)).toHaveLength(0);
+    expect((await say('rahmat')).next).toBe('tamom');
+    expect((await aziza('next', { call_id })).text).toBe('tamom');
+    await event('ai', 'ended');
+    const [row] = mine(await get('/'), caller);
+    expect(row).toMatchObject({ outcome: 'aziza' });
+    expect(row.appointment_id).toBeTruthy();
+    expect((await aziza('turn', { ai_id, event: 'say', text: 'alo' })).status).toBe(404);
+  });
+
+  it('yozilmay uzilgan suhbat — javobsizlar ro\'yxatida', async () => {
+    const from = `+99893${String(Date.now()).slice(-7)}`;
+    await event('ai2', 'started', { from });
+    const id = (await aziza('start', { call_id: `${run}-ai2`, from })).text;
+    await aziza('turn', { ai_id: id, event: 'start' });
+    await event('ai2', 'ended');
+    expect(mine(await get('/?tab=missed'), from)).toHaveLength(1);
+  });
+});
+
 describe('Call-markaz', () => {
   it('tokensiz yoki boshqa qurilma tokeni bilan hodisa yozib bo\'lmaydi', async () => {
     expect((await request(app).post('/api/calls/events').send({ call_id: 'x', event: 'started' })).status).toBe(401);

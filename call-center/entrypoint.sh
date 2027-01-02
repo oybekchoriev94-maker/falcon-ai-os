@@ -13,6 +13,8 @@ CC_EVENTS_URL=${CC_EVENTS_URL:-https://localhost/api/calls/events}
 # imzosi tekshirilmaydi. Platforma boshqa serverda bo'lsa CC_EVENTS_TLS_CHECK=1 qiling.
 case "${CC_EVENTS_TLS_CHECK:=0}" in 0|1) ;; *) fail "CC_EVENTS_TLS_CHECK 0 yoki 1 bo'lsin";; esac
 clean CC_EVENTS_TOKEN "$CC_EVENTS_TOKEN"; clean CC_EVENTS_URL "$CC_EVENTS_URL"
+# Aziza: bo'sh bo'lsa "1" tugmasi to'g'ridan-to'g'ri xodimga ulaydi
+clean CC_AZIZA "${CC_AZIZA:-}"
 umask 077
 
 {
@@ -129,10 +131,12 @@ fi
 cat > $D/globals.conf <<X
 EVENTS_URL=$CC_EVENTS_URL
 EVENTS_TOKEN=$CC_EVENTS_TOKEN
+AZIZA=${CC_AZIZA:-}
+AZIZA_URL=${CC_EVENTS_URL%/events}/aziza
 EVENTS_TLS_CHECK=$CC_EVENTS_TLS_CHECK
 TRUNK=$TRUNK
 TRUNK_HOST=${CC_SIP_HOST:-}
 TRUNK_NUMBER=${CC_SIP_USER:-}
 X
-echo "[call-markaz] tayyor: tashqi liniya ${TRUNK:-ULANMAGAN}"
+echo "[call-markaz] tayyor: tashqi liniya ${TRUNK:-ULANMAGAN}, Aziza ${CC_AZIZA:-O'CHIQ}"
 exec asterisk -f -C $D/asterisk.conf

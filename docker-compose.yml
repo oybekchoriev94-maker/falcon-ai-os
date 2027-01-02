@@ -157,6 +157,8 @@ services:
       CC_EVENTS_TLS_CHECK: ${CC_EVENTS_TLS_CHECK:-0}
       CC_EVENTS_TOKEN: ${CC_EVENTS_TOKEN:-}
       CC_OPERATORS: ${CC_OPERATORS:-}
+      # Aziza manzili (127.0.0.1:9092); bo'sh bo'lsa "1" xodimga ulaydi
+      CC_AZIZA: ${CC_AZIZA:-}
       CC_SIP_HOST: ${CC_SIP_HOST:-}
       CC_SIP_USER: ${CC_SIP_USER:-}
       CC_SIP_PASSWORD: ${CC_SIP_PASSWORD:-}
@@ -167,6 +169,20 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # Aziza telefonda gaplashadi. tinyasr (eshitish) ham yoqilgan bo'lishi kerak.
+  # Ovoz: Gapiring, gapi.uz (CC BY 4.0). Yoqish: docs/call-markaz.md
+  aziza:
+    <<: *common
+    profiles: ["aziza"]
+    image: ${AZIZA_IMAGE:-falcon-ai-os-aziza:local}
+    build: ./call-center/aziza
+    # Stansiya host tarmog'ida, shuning uchun port faqat shu kompyuterga ochiladi
+    ports: ["127.0.0.1:9092:9092"]
+    mem_limit: 2g
+    environment:
+      CC_EVENTS_TOKEN: ${CC_EVENTS_TOKEN:-}
+      STT_AUTH_TOKEN: ${STT_AUTH_TOKEN:-}
 
   # TTS (OmniVoice) — navbatni ovoz bilan o'qib berish. ATAYLAB profile
   # bilan yopilgan: image ~3GB (torch+model), oddiy deploy'da VPS'ning

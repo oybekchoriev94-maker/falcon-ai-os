@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { makeDeviceAuth } from '../services/device-auth.js';
 import { serverFail } from '../services/safe-error.js';
 import { CHOICES, EVENTS, recordEvent } from '../services/phone-calls.js';
+import { azizaNext, azizaStart, azizaTurn } from '../services/aziza-calls.js';
 
 const eventSchema = z.object({
   call_id: z.string().trim().min(1).max(80),
@@ -16,6 +17,11 @@ const eventSchema = z.object({
   choice: z.enum(CHOICES).optional(),
   ext: z.string().regex(/^\w{1,20}$/).optional(),
 });
+const azizaSchema = z.object({
+  ai_id: z.string().uuid(),
+  event: z.enum(['start', 'say', 'silence']),
+  text: z.string().max(1000).optional(),
+});
 const callbackSchema = z.object({ note: z.string().trim().max(500).optional() });
 const appointmentSchema = z.object({ appointment_id: z.coerce.number().int().positive() });
 const uuid = z.string().uuid();
@@ -23,7 +29,7 @@ const uuid = z.string().uuid();
 // "ended" hodisasi yo'qolsa, qo'ng'iroq ekranda qotib qolmasin. Stansiya javobsiz
 // bemorni ~2 daqiqada qo'yib yuboradi, shuning uchun 5 daqiqadan keyin u javobsiz.
 const ACTIVE = `c.ended_at IS NULL AND
-  COALESCE(c.answered_at + INTERVAL '1 hour', c.started_at + INTERVAL '5 minutes') > NOW()`;
+  COALESCE(c.answered_at + INTERVAL '1 hour', GREATEST(c.started_at, c.ai_at) + INTERVAL '5 minutes') > NOW()`;
 // Ba'zi ko'chirilgan kartalarda telefon "+" siz saqlangan
 const SAME_PHONE = (col) => `${col} IN (c.phone, LTRIM(c.phone, '+'))`;
 const PATIENT = `
@@ -35,6 +41,8 @@ const PATIENT = `
   ) pt ON true`;
 const COLUMNS = `
   c.id, c.phone, c.choice, c.answered_ext, c.started_at, c.queued_at, c.answered_at, c.ended_at,
+  c.ai_transcript, c.ai_next, c.ai_state->>'name' AS ai_name, c.ai_state->>'service_name' AS ai_service,
+  c.ai_state->>'date' AS ai_date, c.ai_state->>'time' AS ai_time, c.ai_state->>'reason' AS ai_reason,
   c.callback_at, c.callback_by, c.callback_note, c.appointment_id::text AS appointment_id,
   CASE WHEN c.outcome IS NULL AND NOT (${ACTIVE}) THEN
          CASE WHEN c.answered_at IS NULL THEN 'missed' ELSE 'answered' END
@@ -42,7 +50,7 @@ const COLUMNS = `
   CASE WHEN pt.id IS NULL THEN NULL ELSE json_build_object(
     'id', pt.id, 'name', pt.name, 'birth_date', pt.birth_date, 'mrn', pt.medical_record_number) END AS patient`;
 
-export default function callsRoutes(pool, authMiddleware, checkRole, platformPool) {
+export default function callsRoutes(pool, authMiddleware, checkRole, platformPool, bookingCore) {
   const router = Router();
   const pbxAuth = makeDeviceAuth(pool, ['pbx'], platformPool || pool);
   const staff = [authMiddleware, checkRole('ceo', 'admin', 'superadmin', 'receptionist')];
@@ -55,6 +63,31 @@ export default function callsRoutes(pool, authMiddleware, checkRole, platformPoo
       await recordEvent(pool, req.deviceTenantId, parsed.data);
       res.json({ success: true });
     } catch (e) { serverFail(res, e, 'Qo\'ng\'iroq hodisasi yozilmadi'); }
+  });
+
+  // ---- Aziza (telefonda gaplashadigan yordamchi) ----
+  // Javoblar ODDIY MATN: stansiya (Asterisk) JSON o'qiy olmaydi
+  const callId = z.object({ call_id: eventSchema.shape.call_id, from: eventSchema.shape.from });
+  const plain = (fn) => async (req, res) => {
+    const parsed = callId.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).type('text').send('');
+    try {
+      res.type('text').send(await fn(req.deviceTenantId, parsed.data) || '');
+    } catch (e) {
+      console.error('[AZIZA]', e.message);
+      res.status(500).type('text').send('');
+    }
+  };
+  router.post('/aziza/start', pbxAuth, plain((tenant, d) => azizaStart(pool, tenant, d)));
+  router.post('/aziza/next', pbxAuth, plain((tenant, d) => azizaNext(pool, tenant, d)));
+  router.post('/aziza/turn', pbxAuth, async (req, res) => {
+    const parsed = azizaSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ success: false, error: 'So\'rov noto\'g\'ri' });
+    try {
+      const out = await azizaTurn(pool, bookingCore, req, req.deviceTenantId, parsed.data);
+      if (!out) return res.status(404).json({ success: false, error: 'Suhbat topilmadi' });
+      res.json({ success: true, ...out });
+    } catch (e) { serverFail(res, e, 'Suhbat davom etmadi'); }
   });
 
   // Hozir davom etayotgan qo'ng'iroqlar + bemorning oxirgi qabullari
@@ -100,7 +133,7 @@ export default function callsRoutes(pool, authMiddleware, checkRole, platformPoo
       const { rows } = await pool.query(sql, [tid(req)]);
       const { rows: [stats] } = await pool.query(
         `SELECT COUNT(*)::int AS total,
-                COUNT(*) FILTER (WHERE answered_at IS NOT NULL)::int AS answered,
+                COUNT(*) FILTER (WHERE answered_at IS NOT NULL OR outcome = 'aziza')::int AS answered,
                 COUNT(*) FILTER (WHERE outcome = 'missed' OR (outcome IS NULL AND answered_at IS NULL AND NOT (${ACTIVE})))::int AS missed,
                 COUNT(appointment_id)::int AS booked
            FROM phone_calls c

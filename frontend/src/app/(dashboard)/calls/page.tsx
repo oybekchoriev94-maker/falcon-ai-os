@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { CalendarPlus, Check, Loader2, Phone, PhoneCall, PhoneIncoming, PhoneMissed, User } from "lucide-react";
+import { Bot, CalendarPlus, Check, Loader2, MessageSquareText, Phone, PhoneCall, PhoneIncoming, PhoneMissed, User } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BookDialog } from "./book-dialog";
+import { AzizaForm, Transcript } from "./transcript";
 import { fmtDuration, fmtPhone, type Call } from "./types";
 
 interface ListResponse {
@@ -26,6 +27,7 @@ const CHOICE = { qabul: "Qabulga yozilmoqchi", narx: "Narxni eshitdi", manzil: "
 const OUTCOME = {
   answered: { label: "Javob berildi", cls: "border-emerald-500/40 text-emerald-700 dark:text-emerald-400" },
   missed: { label: "Javobsiz", cls: "border-rose-500/40 text-rose-700 dark:text-rose-400" },
+  aziza: { label: "Aziza javob berdi", cls: "border-violet-500/40 text-violet-700 dark:text-violet-400" },
   info: { label: "Ma'lumot eshitdi", cls: "border-sky-500/40 text-sky-700 dark:text-sky-400" },
 };
 const fmtWhen = (iso: string) =>
@@ -142,14 +144,14 @@ function LiveCall({ call, onBook }: { call: Call; onBook: () => void }) {
   }, []);
   const talking = !!call.answered_at;
   const state = talking ? `Suhbatda${call.answered_ext ? ` · ${call.answered_ext}` : ""}`
-    : call.queued_at ? "Xodimni kutyapti" : "Menyuni eshityapti";
+    : call.queued_at ? "Xodimni kutyapti" : call.ai_transcript ? "Aziza gaplashyapti" : "Menyuni eshityapti";
 
   return (
     <Card className={cn("border-2", talking ? "border-emerald-500/50" : call.queued_at ? "border-amber-500/70" : "border-border")}>
       <CardContent className="flex flex-wrap items-start justify-between gap-4 p-4">
         <div className="min-w-0 basis-full space-y-2 sm:flex-1 sm:basis-0">
           <div className="flex flex-wrap items-center gap-2">
-            {talking ? <Phone className="size-5 text-emerald-600" /> : <PhoneIncoming className="size-5 text-amber-600" />}
+            {talking ? <Phone className="size-5 text-emerald-600" /> : call.ai_transcript && !call.queued_at ? <Bot className="size-5 text-violet-600" /> : <PhoneIncoming className="size-5 text-amber-600" />}
             <span className="text-lg"><Caller call={call} /></span>
             <Badge variant="outline">{state}</Badge>
             <span className="text-sm tabular-nums text-muted-foreground">{fmtDuration(call.answered_at ?? call.started_at, now)}</span>
@@ -186,6 +188,17 @@ function LiveCall({ call, onBook }: { call: Call; onBook: () => void }) {
             {call.appointment_id ? "Yozildi" : "Qabulga yozish"}
           </Button>
         </div>
+        {call.ai_transcript && (
+          <div className="basis-full space-y-3 border-t pt-3">
+            {call.ai_reason === "xavf" && (
+              <p role="alert" className="rounded-lg border border-rose-500/50 bg-rose-500/5 px-3 py-2 text-sm font-medium text-rose-700 dark:text-rose-400">
+                Bemor xavfli belgi aytdi. Darhol javob bering.
+              </p>
+            )}
+            <AzizaForm call={call} />
+            <Transcript lines={call.ai_transcript} follow />
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -195,6 +208,7 @@ function Row({ call, onBook }: { call: Call; onBook: () => void }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
+  const [reading, setReading] = useState(false);
   const pending = call.outcome === "missed" && !call.callback_at;
   const done = useMutation({
     mutationFn: async () => {
@@ -226,6 +240,11 @@ function Row({ call, onBook }: { call: Call; onBook: () => void }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!!call.ai_transcript?.length && (
+            <Button variant="outline" onClick={() => setReading((v) => !v)} aria-expanded={reading}>
+              <MessageSquareText className="size-4" /> Suhbat matni
+            </Button>
+          )}
           {call.appointment_id && <Badge variant="secondary">Qabulga yozildi</Badge>}
           {pending ? (
             <>
@@ -242,6 +261,7 @@ function Row({ call, onBook }: { call: Call; onBook: () => void }) {
           )}
         </div>
       </div>
+      {reading && call.ai_transcript && <Transcript lines={call.ai_transcript} />}
       {open && pending && (
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); done.mutate(); }}>
           <Input autoFocus aria-label="Izoh" maxLength={500} className="max-w-sm flex-1" value={note}

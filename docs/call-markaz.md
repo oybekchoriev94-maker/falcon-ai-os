@@ -4,7 +4,7 @@ Bemor klinika raqamiga qo'ng'iroq qiladi → salomlashish → menyu:
 
 | Tugma | Nima bo'ladi |
 |---|---|
-| 1 | qabulga yozilish: xodim telefoni jiringlaydi |
+| 1 | qabulga yozilish: Aziza gaplashadi (o'chiq bo'lsa xodim telefoni jiringlaydi) |
 | 2 | narxlar o'qiladi, menyuga qaytadi |
 | 3 | manzil va ish vaqti, menyuga qaytadi |
 | hech narsa / 0 | xodimga ulanadi |
@@ -14,6 +14,27 @@ qo'ng'iroq qilamiz" deyiladi va raqami platformada **Qo'ng'iroqlar → Qayta qo'
 kerak** ro'yxatiga tushadi. Suhbat ovozi yozilmaydi. Platforma ishlamay qolsa ham
 qo'ng'iroqlar ulanaveradi, faqat ro'yxatga yozilmaydi.
 
+## Aziza (1-tugma)
+
+Shifokor, kun, vaqt va ismni so'raydi, bo'sh vaqtni bazadan topadi, qaytarib o'qiydi va
+"ha" degandan keyingina yozadi. Narx, manzil va hujjat haqidagi savolga javob beradi.
+Yo'nalish, narx va vaqtlar faqat klinika bazasidan olinadi; tibbiy maslahat bermaydi.
+
+Xodimga o'tkazadi: bemor so'rasa (yoki 0 bossa), ketma-ket 3 marta tushunmasa, UZI/tahlil/rentgen
+so'ralsa, xavfli belgi aytilsa (avval "103 ga qo'ng'iroq qiling" deydi) yoki Aziza ishlamay qolsa.
+
+Suhbat **ovozi yozilmaydi**, matni 30 kun saqlanadi va **Qo'ng'iroqlar** sahifasida ko'rinadi
+(bemorga suhbat boshida aytiladi).
+
+Yoqish (`tinyasr` ishlab turgan bo'lsin; protsessorda ~1 GB xotira, video karta kerak emas):
+
+1. `.env` ga `CC_AZIZA=127.0.0.1:9092`.
+2. ```
+   docker compose -f docker-compose.yml -f docker-compose.local.yml --profile callcenter --profile aziza build aziza callcenter
+   docker compose -f docker-compose.yml -f docker-compose.local.yml --profile callcenter --profile aziza up -d --no-deps aziza callcenter
+   ```
+O'chirish: `CC_AZIZA=` ni bo'shatib, `callcenter` ni qayta ko'taring.
+
 ## Telefon operatoridan so'raladi
 
 - SIP liniya: server manzili, login, parol (login/parol bilan ro'yxatdan o'tadigan turi)
@@ -22,7 +43,7 @@ qo'ng'iroqlar ulanaveradi, faqat ro'yxatga yozilmaydi.
 
 ## O'rnatish (serverda)
 
-1. `072_phone_calls` migratsiyasi va yangi app/frontend odatdagidek qo'yiladi.
+1. `072_phone_calls` va `073_phone_aziza` migratsiyalari va yangi app/frontend odatdagidek qo'yiladi.
 2. Platformada **Kiosk ekranlari → yangi qurilma → Telefon stansiyasi**. Chiqqan tokenni
    `.env` dagi `CC_EVENTS_TOKEN` ga yozing.
 3. `.env` da `CC_OPERATORS=101:… 102:…` (parollar kamida 12 belgi). SIP liniya bo'lsa

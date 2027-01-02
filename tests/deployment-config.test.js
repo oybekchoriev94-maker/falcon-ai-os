@@ -54,6 +54,9 @@ describe('production deployment contract', () => {
   it('call-markaz faqat profil bilan yoqiladi, har bir ovozi joyida, xorijga qo\'ng\'iroq yo\'q', () => {
     const service = read('docker-compose.yml').split('\n  callcenter:')[1].split('\n\n')[0];
     expect(service).toContain('profiles: ["callcenter"]');
+    // Aziza porti tashqariga ochilmasin: unda parol yo'q
+    const aziza = read('docker-compose.yml').split('\n  aziza:')[1].split('\n\n')[0];
+    expect(aziza).toContain('ports: ["127.0.0.1:9092:9092"]');
     const dialplan = read('call-center/conf/extensions.conf');
     const clips = [...dialplan.matchAll(/falcon\/([a-z-]+)/g)].map((m) => m[1]);
     expect(clips.length).toBeGreaterThan(6);
